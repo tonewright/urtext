@@ -47,12 +47,15 @@ pub fn inline_maps(package: &Package, data: &[u8]) -> Result<Vec<InlineMap>, Ref
     let base = c.at();
     let mut starts: Vec<usize> = located.iter().map(|offset| base + offset).collect();
     starts.sort_unstable();
+    if starts.windows(2).any(|pair| pair[0] == pair[1]) {
+        return Err(Refused::Layout("two shader maps in one place"));
+    }
     let end = |start: usize| starts.get(starts.partition_point(|&next| next <= start)).copied().unwrap_or(data.len());
     located.into_iter().map(|offset| map(data, base + offset..end(base + offset), &names, &frozen)).collect()
 }
 
 fn map(data: &[u8], at: Range<usize>, names: &[String], frozen: &Frozen) -> Result<InlineMap, Refused> {
-    let mut c = Cursor::new(data);
+    let mut c = Cursor::new(data.get(..at.end).ok_or(Refused::Short)?);
     c.seek(at.start)?;
     if c.u32()? != 1 {
         return Err(Refused::Layout("a material resource's header"));

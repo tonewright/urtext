@@ -105,6 +105,22 @@ fn a_walk_asked_to_keep_movement_holds_how_far_each_target_moves_each_vertex() {
 }
 
 #[test]
+fn morph_targets_lying_over_each_other_are_refused() {
+    let mesh = Export { class: -3, outer: 0, name: "SkeletalMesh", flags: 0, data: skeletal_mesh(&[FixtureLod { sections: sections(1), inline: true }], true, 9, 5) };
+    let from = mesh.data.len();
+    let target = |name| Export { class: -4, outer: 1, name, flags: 0, data: morph_target_moving(&[(0, [0.0; 3]); 200], &[0]) };
+    let (mut uasset, uexp) = package(&[mesh, target("MorphTarget"), target("MorphTarget_7")], 3, 0, None);
+    let header = uasset.len();
+    for row in [header - 2 * 104, header - 104] {
+        uasset[row + 28..row + 36].copy_from_slice(&((uexp.len() - from) as u64).to_le_bytes());
+        uasset[row + 36..row + 44].copy_from_slice(&((header + from) as u64).to_le_bytes());
+    }
+    let package = Package::read(&uasset, &DEPARTING).expect("reads");
+    let mesh = SkeletalMesh::read(&package, &uexp).expect("reads").expect("a mesh");
+    assert_eq!(mesh.morphs(&package, &uexp, true), Err(Refused::Layout("morph targets lying over each other")));
+}
+
+#[test]
 fn a_mesh_whose_morph_list_or_a_listed_targets_further_level_does_not_read_keeps_its_levels_and_counts_and_names_no_key() {
     let lods = [FixtureLod { sections: sections(1), inline: true }];
     let near = morph_target_of(&[(3, &[0]), (1, &[1])]);

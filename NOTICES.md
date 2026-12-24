@@ -2,8 +2,8 @@
 
 **Status:** built, 2026-12-24. The work of others that Urtext derives from or was checked against, and what a program that ships it must carry.
 
-Urtext itself is [GPL-3.0-or-later](LICENSE), Copyright 2026 stringwright. A program that ships it ships this file too,
-and the licence texts it links.
+Urtext itself is [GPL-3.0-or-later](LICENSE), Copyright 2026 stringwright. A program that ships it names the projects
+below and carries the licence texts linked here.
 
 ## Kraken
 

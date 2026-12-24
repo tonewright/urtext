@@ -171,7 +171,7 @@ impl SkeletalMesh {
             return Err(Refused::Layout("a mesh with no level"));
         }
         let longer = package.departures().longer_sections.as_deref().is_some_and(|mark| package.holds(mark));
-        let mut lods = Vec::with_capacity(count);
+        let mut lods = Vec::new();
         for _ in 0..count {
             lods.push(lod(&mut c, at, longer, slots.len(), skeleton.len())?);
         }
@@ -184,8 +184,10 @@ impl SkeletalMesh {
     /// `moved`, each target keeps how far it moves each vertex of the first level.
     pub fn morphs(&self, package: &Package, uexp: &[u8], moved: bool) -> Result<(Vec<u32>, Vec<MorphTarget>), Refused> {
         let mut keys = vec![0u32; self.lods[0].sections.len()];
-        let mut whole = BTreeMap::new();
+        let (mut whole, mut left) = (BTreeMap::new(), uexp.len());
         for (at, export) in package.exports().iter().enumerate().filter(|(_, e)| !e.is_default() && package.class(e) == Some("MorphTarget")) {
+            let own = package.data(export, uexp)?.len();
+            left = left.checked_sub(own).ok_or(Refused::Layout("morph targets lying over each other"))?;
             let (target, further) = morph_target(package, export, uexp, moved)?;
             for &section in &target.sections {
                 if let Some(key) = usize::try_from(section).ok().and_then(|at| keys.get_mut(at)) {

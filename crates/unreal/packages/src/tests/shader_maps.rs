@@ -29,6 +29,11 @@ fn a_material_keeping_no_maps_has_none_and_one_whose_maps_are_frozen_otherwise_i
     assert_eq!(read(Vec::new(), &DEPARTING).1, Ok(Vec::new()));
     let maps = inline_maps(&[([1; 20], 0, vec![Some("MainTex")])]);
     assert_eq!(read(maps.clone(), &Departures::STOCK).1, Err(Refused::Layout("a shader map frozen in a layout not stated")));
+    let mut twice = inline_maps(&[([1; 20], 0, vec![Some("MainTex")]), ([2; 20], 0, vec![Some("MainTex")])]);
+    // The maps, the names, then the places are counted.
+    let located = (0..twice.len() - 4).filter(|&at| twice[at..at + 4] == [2, 0, 0, 0]).nth(2).expect("the places are counted") + 4;
+    twice.copy_within(located..located + 4, located + 6);
+    assert_eq!(read(twice, &DEPARTING).1, Err(Refused::Layout("two shader maps in one place")));
     let mut miscounted = maps;
     miscounted[0] = 2;
     assert!(read(miscounted, &DEPARTING).1.is_err());

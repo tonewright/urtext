@@ -27,10 +27,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     for stem in mounted.stems() {
         mounted.read(&format!("{stem}.uasset"), &mut extractor, &mut uasset)?;
         mounted.read(&format!("{stem}.uexp"), &mut extractor, &mut uexp)?;
-        mounted.read(&format!("{stem}.ubulk"), &mut extractor, &mut ubulk)?; // left empty where there is none
+        let apart = mounted.read(&format!("{stem}.ubulk"), &mut extractor, &mut ubulk)?; // false where there is none
         let package = Package::read(&uasset, &Departures::STOCK)?;
         let Ok(Some(texture)) = Texture::read(&package, &uexp) else { continue }; // no texture, or one not read yet
-        let payloads = Payloads { uexp: &uexp, ubulk: Some(&ubulk), uptnl: None };
+        let payloads = Payloads { uexp: &uexp, ubulk: apart.then_some(&ubulk[..]), uptnl: None };
         if let Some(level) = texture.level(0, &payloads, &mut unprep)? {
             println!("{stem}: {} {}x{}, {} bytes", texture.format, texture.levels[0].width, texture.levels[0].height, level.len());
         }

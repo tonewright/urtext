@@ -113,7 +113,7 @@ impl<'a> Cursor<'a> {
     /// The next string where it is a name or a path, refused past the engine's longest: one is told once and named by
     /// many, so its length would multiply.
     pub fn named(&mut self) -> Result<Cow<'a, str>, Refused> {
-        self.fstring().and_then(|name| if name.len() <= 3 * LONGEST_NAME { Ok(name) } else { Err(Refused::Layout("a name's length")) })
+        self.fstring().and_then(|name| if name.len() <= LONGEST_NAME || name.chars().count() <= LONGEST_NAME { Ok(name) } else { Err(Refused::Layout("a name's length")) })
     }
 
     /// The next string: Latin-1 or UTF-8 where its length is positive, UTF-16 where it is negative.

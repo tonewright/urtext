@@ -22,7 +22,7 @@ pub struct Pak {
     loose: Vec<Entry>,
     paths: String,
     files: Vec<(u32, i32)>,
-    deleted: Vec<Box<str>>,
+    deleted: (String, Vec<u32>),
 }
 
 /// What decides each name of a folder a `Keep` keeps.
@@ -73,7 +73,7 @@ impl Pak {
         let key = keys.opening(&first).cloned();
         let lock = if encrypted_index { Some(key.as_ref().ok_or(Refused::NoKey(guid))?) } else { None };
         let primary = read(source, index, lock)?;
-        let mut pak = Pak { guid, key: key.clone(), methods, departures, encoded: Vec::new(), loose: Vec::new(), paths: String::new(), files: Vec::new(), deleted: Vec::new() };
+        let mut pak = Pak { guid, key: key.clone(), methods, departures, encoded: Vec::new(), loose: Vec::new(), paths: String::new(), files: Vec::new(), deleted: Default::default() };
         let mut c = Cursor::new(&primary);
         let mount = c.named().map_err(|_| if lock.is_some() { Refused::WrongKey } else { Refused::Magic })?;
         if !mount.starts_with("../") {
@@ -107,12 +107,9 @@ impl Pak {
                 let name = c.named()?;
                 let at = c.i32()?;
                 if at == DELETED {
-                    pak.deleted.push(format!("{folder}{name}").into_boxed_str());
+                    pak.deleted.1.push(told(&mut pak.deleted.0, &folder, &name)?);
                 } else if kept.as_ref().is_some_and(|kept| kept(&name)) {
-                    pak.paths.push_str(&folder);
-                    pak.paths.push_str(&name);
-                    let end = u32::try_from(pak.paths.len()).map_err(|_| Refused::Layout("an index's paths"))?;
-                    pak.files.push((end, at));
+                    pak.files.push((told(&mut pak.paths, &folder, &name)?, at));
                 }
             }
         }
@@ -150,7 +147,8 @@ impl Pak {
     /// The paths of its delete records, whatever `keep` took: a patch pak's word that each file is gone from every pak
     /// mounted under it.
     pub fn deleted(&self) -> impl Iterator<Item = &str> + '_ {
-        self.deleted.iter().map(|path| &**path)
+        let starts = std::iter::once(0).chain(self.deleted.1.iter().copied());
+        starts.zip(&self.deleted.1).map(|(start, &end)| &self.deleted.0[start as usize..end as usize])
     }
 
     /// Where file `n` lies.
@@ -167,6 +165,13 @@ impl Pak {
     pub(crate) fn method(&self, n: u32) -> &str {
         self.methods.get(n as usize).map_or("unnamed", String::as_str)
     }
+}
+
+// Paths end to end, each known by where it ends.
+fn told(paths: &mut String, folder: &str, name: &str) -> Result<u32, Refused> {
+    paths.push_str(folder);
+    paths.push_str(name);
+    u32::try_from(paths.len()).map_err(|_| Refused::Layout("an index's paths"))
 }
 
 fn read(source: &dyn ReadAt, (offset, size): (u64, u64), key: Option<&Key>) -> Result<Vec<u8>, Refused> {

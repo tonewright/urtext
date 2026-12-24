@@ -9,6 +9,34 @@ use urtext_cursor::{Cursor, Refused};
 const NATIVE: [&str; 12] = ["Guid", "Vector", "Vector2D", "Vector4", "Rotator", "Quat", "LinearColor", "Color", "IntPoint", "Box", "SoftObjectPath", "Transform"];
 // Deeper than any object's, and shallow enough for a small thread's stack.
 const DEEPEST: usize = 64;
+// More than any object spells: a reference of four bytes may name a thousand characters.
+const MOST_TEXT: usize = 256 << 20;
+
+struct Walk<'p, 'a> {
+    package: &'p Package<'a>,
+    text: usize,
+}
+
+impl Walk<'_, '_> {
+    fn took(&mut self, text: usize) -> Result<(), Refused> {
+        self.text = self.text.checked_sub(text).ok_or(Refused::Layout("the names an object spells"))?;
+        Ok(())
+    }
+
+    fn spelled(&mut self, name: Name) -> Result<String, Refused> {
+        let text = self.package.spelled(name);
+        self.took(text.len())?;
+        Ok(text)
+    }
+
+    fn reference(&mut self, index: i32) -> Result<Option<Reference>, Refused> {
+        let held = self.package.reference(index);
+        if let Some(Reference::Imported { class, package, name }) = &held {
+            self.took(class.len() + package.len() + name.len())?;
+        }
+        Ok(held)
+    }
+}
 
 /// A property an object states, read by its tag without the class that declares it: its name and its value.
 #[derive(Clone, Debug, PartialEq)]
@@ -49,21 +77,21 @@ pub enum Value {
 
 /// The properties `export` states in `uexp`, in the order it states them.
 pub fn properties(package: &Package, export: &Export, uexp: &[u8]) -> Result<Vec<Property>, Refused> {
-    stated(&mut Cursor::new(package.data(export, uexp)?), package)
+    stated(&mut Cursor::new(package.data(export, uexp)?), &mut Walk { package, text: MOST_TEXT })
 }
 
 /// The rows of `export`, a data table, in the order it holds them: each its name and its properties.
 pub fn rows(package: &Package, export: &Export, uexp: &[u8]) -> Result<Vec<(String, Vec<Property>)>, Refused> {
     let mut c = Cursor::new(package.data(export, uexp)?);
     property::object(&mut c, package, export)?;
-    let count = c.count()?;
-    (0..count).map(|_| Ok((package.spelled(package.name(&mut c)?), stated(&mut c, package)?))).collect()
+    let (count, mut walk) = (c.count()?, Walk { package, text: MOST_TEXT });
+    (0..count).map(|_| Ok((walk.spelled(package.name(&mut c)?)?, stated(&mut c, &mut walk)?))).collect()
 }
 
-fn stated(c: &mut Cursor, package: &Package) -> Result<Vec<Property>, Refused> {
+fn stated(c: &mut Cursor, walk: &mut Walk) -> Result<Vec<Property>, Refused> {
     let mut out = Vec::new();
-    property::each(c, package, |tag| {
-        out.push(Property { name: package.spelled(tag.name), stored: tag.name, value: value(&tag, package, 0)? });
+    property::each(c, walk.package, |tag| {
+        out.push(Property { name: walk.spelled(tag.name)?, stored: tag.name, value: value(&tag, walk, 0)? });
         Ok(())
     })?;
     Ok(out)
@@ -81,7 +109,8 @@ pub fn find<'a, S>(properties: &'a [Property], path: &[S], is: impl Fn(&Property
     }
 }
 
-fn value(tag: &Tag, package: &Package, depth: usize) -> Result<Value, Refused> {
+fn value(tag: &Tag, walk: &mut Walk, depth: usize) -> Result<Value, Refused> {
+    let package = walk.package;
     let kind = package.text(tag.kind);
     let mut c = Cursor::new(tag.value);
     Ok(match kind {
@@ -93,7 +122,7 @@ fn value(tag: &Tag, package: &Package, depth: usize) -> Result<Value, Refused> {
                 false => {
                     let mut fields = Vec::new();
                     let read = tag.fields(package, |field| {
-                        fields.push(Property { name: package.spelled(field.name), stored: field.name, value: value(&field, package, depth + 1)? });
+                        fields.push(Property { name: walk.spelled(field.name)?, stored: field.name, value: value(&field, walk, depth + 1)? });
                         Ok(())
                     });
                     match read {
@@ -103,14 +132,15 @@ fn value(tag: &Tag, package: &Package, depth: usize) -> Result<Value, Refused> {
                 }
             }
         }
-        "ArrayProperty" => array(tag, package, depth)?,
+        "ArrayProperty" => array(tag, walk, depth)?,
         "ByteProperty" if tag.value.len() == 1 => Value::Int(i64::from(c.u8()?)),
-        "ByteProperty" | "EnumProperty" | "NameProperty" => Value::Name(package.spelled(package.name(&mut c)?)),
-        other => scalar(other, &mut c, package)?.unwrap_or_else(|| Value::Unread(other.to_string())),
+        "ByteProperty" | "EnumProperty" | "NameProperty" => Value::Name(walk.spelled(package.name(&mut c)?)?),
+        other => scalar(other, &mut c, walk)?.unwrap_or_else(|| Value::Unread(other.to_string())),
     })
 }
 
-fn scalar(kind: &str, c: &mut Cursor, package: &Package) -> Result<Option<Value>, Refused> {
+fn scalar(kind: &str, c: &mut Cursor, walk: &mut Walk) -> Result<Option<Value>, Refused> {
+    let package = walk.package;
     Ok(Some(match kind {
         "IntProperty" => Value::Int(i64::from(c.i32()?)),
         "Int8Property" => Value::Int(i64::from(c.u8()? as i8)),
@@ -120,24 +150,25 @@ fn scalar(kind: &str, c: &mut Cursor, package: &Package) -> Result<Option<Value>
         "Int64Property" => Value::Int(c.i64()?),
         "FloatProperty" => Value::Float(c.f32()?),
         "StrProperty" => Value::Text(c.fstring()?.into_owned()),
-        "ObjectProperty" => Value::Object(package.reference(c.i32()?)),
+        "ObjectProperty" => Value::Object(walk.reference(c.i32()?)?),
         "SoftObjectProperty" => {
-            let path = package.spelled(package.name(c)?);
+            let path = walk.spelled(package.name(c)?)?;
             c.fstring()?;
             Value::Soft(path)
         }
-        "NameProperty" | "EnumProperty" => Value::Name(package.spelled(package.name(c)?)),
+        "NameProperty" | "EnumProperty" => Value::Name(walk.spelled(package.name(c)?)?),
         "BoolProperty" => Value::Bool(c.u8()? != 0),
         _ => return Ok(None),
     }))
 }
 
-fn array(tag: &Tag, package: &Package, depth: usize) -> Result<Value, Refused> {
+fn array(tag: &Tag, walk: &mut Walk, depth: usize) -> Result<Value, Refused> {
+    let package = walk.package;
     let inner = tag.inner.map(|inner| package.text(inner).to_string()).unwrap_or_default();
     if inner == "StructProperty" {
         let mut elements = Vec::new();
         let read = tag.tagged_elements(package, |element| {
-            elements.push(value(&element, package, depth)?);
+            elements.push(value(&element, walk, depth)?);
             Ok(())
         });
         return Ok(match read {
@@ -149,7 +180,7 @@ fn array(tag: &Tag, package: &Package, depth: usize) -> Result<Value, Refused> {
     let count = c.count()?;
     let mut elements = Vec::new();
     for _ in 0..count {
-        match scalar(&inner, &mut c, package)? {
+        match scalar(&inner, &mut c, walk)? {
             Some(element) => elements.push(element),
             None => return Ok(Value::Unread(format!("an array of {inner}"))),
         }

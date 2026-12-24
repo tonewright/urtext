@@ -1,0 +1,25 @@
+# Builds, and what a person keeps here unshared
+/target/
+/local/
+
+# A run's output stays on the machine that made it
+*.log
+*.log.*
+*.dmp
+*.etl
+*.exe
+*.dll
+*.pdb
+
+# Machine settings
+/.vscode/
+/.idea/
+.env
+.env.*
+.claude/settings.local.json
+.DS_Store
+Thumbs.db
+
+# The other half of the benchmark, built
+/tools/bench/cue4parse/bin/
+/tools/bench/cue4parse/obj/

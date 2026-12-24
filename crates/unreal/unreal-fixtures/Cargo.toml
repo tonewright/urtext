@@ -1,0 +1,19 @@
+[package]
+name = "urtext-unreal-fixtures"
+version.workspace = true
+edition.workspace = true
+description = "Unreal paks and packages made in memory for tests, as urtext-pak and urtext-packages read them"
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+# A fixture pak's index and entries encrypted as a game's are.
+aes.workspace = true
+
+[dev-dependencies]
+# Fixtures read back as a game's files are.
+urtext-packages.workspace = true
+urtext-pak.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,87 @@
+// SPDX-FileCopyrightText: 2026 stringwright
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+use crate::Package;
+use urtext_cursor::{Cursor, Refused};
+
+const AT_END: u32 = 0x1;
+const ZLIB: u32 = 0x2;
+const UNUSED: u32 = 0x20;
+const SEPARATE: u32 = 0x100;
+const OPTIONAL: u32 = 0x800;
+const WIDE: u32 = 0x2000;
+const DUPLICATE: u32 = 0x4000;
+const BAD_VERSION: u32 = 0x8000;
+const NO_FIX_UP: u32 = 0x1_0000;
+
+/// Where a payload's bytes lie, as an offset and a length.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Place {
+    /// Nowhere: the cook kept no bytes for it.
+    Absent,
+    /// In the package's `.uexp`.
+    Uexp(u64, u64),
+    /// In the package's `.ubulk`.
+    Ubulk(u64, u64),
+    /// In the package's `.uptnl`, the optional payload a lower tier leaves out.
+    Uptnl(u64, u64),
+}
+
+/// The files a package's payloads lie in: its `.uexp`, and its `.ubulk` and `.uptnl` where it has them.
+#[derive(Clone, Copy, Default)]
+pub struct Payloads<'a> {
+    /// The package's `.uexp`.
+    pub uexp: &'a [u8],
+    /// Its `.ubulk`.
+    pub ubulk: Option<&'a [u8]>,
+    /// Its `.uptnl`.
+    pub uptnl: Option<&'a [u8]>,
+}
+
+impl<'a> Payloads<'a> {
+    /// The bytes at `place`; none where it is nowhere or the file it lies in is not there.
+    pub fn at(&self, place: Place) -> Result<Option<&'a [u8]>, Refused> {
+        let (file, offset, len) = match place {
+            Place::Absent => return Ok(None),
+            Place::Uexp(offset, len) => (Some(self.uexp), offset, len),
+            Place::Ubulk(offset, len) => (self.ubulk, offset, len),
+            Place::Uptnl(offset, len) => (self.uptnl, offset, len),
+        };
+        let Some(file) = file else { return Ok(None) };
+        let offset = if file.len() as u64 == len { 0 } else { offset };
+        offset.checked_add(len).and_then(|end| file.get(offset as usize..end as usize)).map(Some).ok_or(Refused::Short)
+    }
+}
+
+pub(crate) fn bulk(c: &mut Cursor, package: &Package, at: u64) -> Result<Place, Refused> {
+    let flags = c.u32()?;
+    let wide = flags & WIDE != 0;
+    let mut sized = || if wide { c.u64() } else { c.u32().map(u64::from) };
+    sized()?;
+    let len = sized()?;
+    let mut offset = c.i64()?;
+    if flags & NO_FIX_UP == 0 {
+        offset = offset.checked_add(package.bulk_start()).ok_or(Refused::Layout("a payload's place"))?;
+    }
+    if flags & BAD_VERSION != 0 {
+        c.skip(2)?;
+    }
+    if flags & DUPLICATE != 0 {
+        c.skip(4 + if wide { 8 } else { 4 } + 8)?;
+    }
+    if flags & ZLIB != 0 {
+        return Err(Refused::Compression("zlib payload".into()));
+    }
+    let offset = u64::try_from(offset).map_err(|_| Refused::Layout("a payload's place"))?;
+    Ok(match flags {
+        _ if flags & UNUSED != 0 || len == 0 => Place::Absent,
+        _ if flags & OPTIONAL != 0 => Place::Uptnl(offset, len),
+        _ if flags & SEPARATE != 0 => Place::Ubulk(offset, len),
+        _ if flags & AT_END != 0 => Place::Uexp(offset.checked_sub(package.header()).ok_or(Refused::Layout("a payload's place"))?, len),
+        _ => {
+            let inline = at + c.at() as u64;
+            c.skip(usize::try_from(len).map_err(|_| Refused::Short)?)?;
+            Place::Uexp(inline, len)
+        }
+    })
+}

@@ -1,0 +1,10 @@
+[package]
+name = "urtext-cursor"
+version.workspace = true
+edition.workspace = true
+description = "What every reader of Unreal's files stands on: how the engine writes a number, a string and a count, a file read by range, and why a file is not read"
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true

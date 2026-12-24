@@ -1,0 +1,41 @@
+// SPDX-FileCopyrightText: 2026 stringwright
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! Unreal Engine 4's cooked packages read without the engine: a package's names, imports and exports, a texture's
+//! levels, a skeletal mesh's sections, buffers and skeleton, a material instance's textures, any object's tagged
+//! properties, a shader library's maps and shaders, and what a shader binds. What a game's engine changed is stated by
+//! its [`Departures`].
+
+mod bulk;
+mod departures;
+mod library;
+mod material;
+mod mesh;
+mod package;
+mod properties;
+mod property;
+mod shader_code;
+mod shader_maps;
+mod skeleton;
+mod texture;
+
+pub use bc7prep::Header;
+pub use bulk::{Payloads, Place};
+pub use departures::{Departures, Frozen};
+pub use library::{Hash, ShaderLibrary};
+pub use material::{MaterialInstance, TextureParameter, CLASSES as MATERIAL_CLASSES};
+pub use mesh::{Buffers, Influence, Lod, MorphTarget, Section, SkeletalMesh, Slot};
+pub use package::{Export, Name, Package, Reference};
+pub use properties::{find, properties, rows, Property, Value};
+pub use shader_code::{parameter_of, texture_binds, TextureBind};
+pub use shader_maps::{inline_maps, InlineMap};
+pub use skeleton::{Bone, Pose};
+pub use texture::{dxgi, Level, Texture, Unprep};
+pub use urtext_cursor::{Ranges, Refused};
+
+#[cfg(test)]
+mod tests;
+
+#[cfg(doctest)]
+#[doc = include_str!("../../../../README.md")]
+struct Readme;

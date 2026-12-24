@@ -1,0 +1,8 @@
+# Urtext's docs and decisions
+
+**Status:** built, 2026-12-24. Every doc, a line each: search it before changing an interface or relying on a rule.
+
+- **Record** · [BENCHMARKS](docs/BENCHMARKS.md): what reading costs beside CUE4Parse, how it was measured, how to measure it again, and what was not measured.
+- **Built** · [BOUNDARIES](docs/BOUNDARIES.md): what is Urtext's and what is its host's: bytes, keys, a game's departures, and what an asset means.
+- **Partly built** · [DESIGN](docs/DESIGN.md): what Urtext is, its layers, a game's departures as fields, why two engines share no interface, Unity's reader, and the steps there.
+- **Built** · [NOTICES](NOTICES.md): the work Urtext derives from, with its licences.

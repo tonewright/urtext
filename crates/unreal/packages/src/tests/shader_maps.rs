@@ -1,0 +1,35 @@
+// SPDX-FileCopyrightText: 2026 stringwright
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+use urtext_unreal_fixtures::{inline_maps, Material};
+use super::DEPARTING;
+use crate::{Departures, InlineMap, Package, Refused};
+
+fn read(maps: Vec<u8>, departures: &'static Departures) -> (Vec<u8>, Result<Vec<InlineMap>, Refused>) {
+    let (uasset, uexp) = Material { class: "MaterialInstanceConstant", textures: vec![("BaseColor", -4)], maps, ..Material::default() }.package();
+    let package = Package::read(&uasset, departures).expect("reads");
+    let export = package.exported("MaterialInstanceConstant").expect("an instance");
+    let data = package.data(export, &uexp).expect("its data").to_vec();
+    let read = crate::inline_maps(&package, &data);
+    (data, read)
+}
+
+#[test]
+fn each_inline_map_names_its_textures_by_parameter_in_resource_order_and_lies_where_its_library_hash_does() {
+    let (data, read) = read(inline_maps(&[([1; 20], 0, vec![Some("MainTex"), None, Some("Mask_2")]), ([2; 20], 3, vec![Some("Ramp")])]), &DEPARTING);
+    let read = read.expect("reads");
+    let named = |names: &[Option<&str>]| names.iter().map(|name| name.map(String::from)).collect::<Vec<_>>();
+    assert_eq!(read.iter().map(|map| map.textures.clone()).collect::<Vec<_>>(), [named(&[Some("MainTex"), None, Some("Mask_2")]), named(&[Some("Ramp")])]);
+    let hashed = |n: u8| data.windows(20).position(|window| window == [n; 20]).expect("held");
+    assert!(read[0].at.contains(&hashed(1)) && read[1].at.contains(&hashed(2)) && read[0].at.end == read[1].at.start && read[1].at.end == data.len());
+}
+
+#[test]
+fn a_material_keeping_no_maps_has_none_and_one_whose_maps_are_frozen_otherwise_is_refused() {
+    assert_eq!(read(Vec::new(), &DEPARTING).1, Ok(Vec::new()));
+    let maps = inline_maps(&[([1; 20], 0, vec![Some("MainTex")])]);
+    assert_eq!(read(maps.clone(), &Departures::STOCK).1, Err(Refused::Layout("a shader map frozen in a layout not stated")));
+    let mut miscounted = maps;
+    miscounted[0] = 2;
+    assert!(read(miscounted, &DEPARTING).1.is_err());
+}

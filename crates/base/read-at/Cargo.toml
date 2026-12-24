@@ -1,0 +1,10 @@
+[package]
+name = "read-at"
+version.workspace = true
+edition.workspace = true
+description = "Bytes read at any offset by several threads at once, from memory, a file or a source of the caller's"
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,42 @@
+[workspace]
+resolver = "2"
+members = ["crates/*/*", "tools/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+publish = false
+
+[workspace.lints.rust]
+unsafe_code = "deny"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[workspace.lints.rustdoc]
+broken_intra_doc_links = "deny"
+private_intra_doc_links = "deny"
+
+[workspace.dependencies]
+aes = "0.9"
+crc32fast = "1"
+hashbrown = { version = "0.17", default-features = false, features = ["default-hasher", "inline-more"] }
+
+bc7prep = { path = "crates/base/bc7prep" }
+kraken = { path = "crates/base/kraken" }
+lz4-block = { path = "crates/base/lz4-block" }
+read-at = { path = "crates/base/read-at" }
+urtext-names = { path = "crates/unreal/names" }
+urtext-cursor = { path = "crates/unreal/cursor" }
+urtext-packages = { path = "crates/unreal/packages" }
+urtext-pak = { path = "crates/unreal/pak" }
+urtext-unreal-fixtures = { path = "crates/unreal/unreal-fixtures" }
+
+[profile.dev.package."*"]
+opt-level = 1
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1

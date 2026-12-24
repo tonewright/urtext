@@ -1,0 +1,10 @@
+[package]
+name = "lz4-block"
+version.workspace = true
+edition.workspace = true
+description = "One LZ4 block decoded into its bytes, refused where it is malformed"
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true

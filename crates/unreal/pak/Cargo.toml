@@ -1,0 +1,26 @@
+[package]
+name = "urtext-pak"
+version.workspace = true
+edition.workspace = true
+description = "Unreal Engine 4's paks read without the engine: an index and its entries, opened with the caller's keys, a file read whole or a range of it, and paks mounted over each other"
+license = "GPL-3.0-or-later AND Apache-2.0"
+publish.workspace = true
+
+[dependencies]
+# AES-256 over a pak's index and entries, several blocks at once where the CPU has AES instructions.
+aes.workspace = true
+# The mounted files by path, each path kept once, by its pak.
+hashbrown.workspace = true
+# Oodle's Kraken, which compressed blocks are in.
+kraken.workspace = true
+# A pak read at any offset by several threads at once.
+read-at.workspace = true
+# How the engine writes an index, and why one is not read.
+urtext-cursor.workspace = true
+
+[dev-dependencies]
+# The paks its tests read, made in memory.
+urtext-unreal-fixtures.workspace = true
+
+[lints]
+workspace = true

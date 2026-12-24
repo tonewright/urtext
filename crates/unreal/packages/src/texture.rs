@@ -1,0 +1,200 @@
+// SPDX-FileCopyrightText: 2026 stringwright
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+use crate::bulk::{bulk, Place};
+use crate::{property, Export, Package, Payloads};
+use bc7prep::Header;
+use urtext_cursor::{Cursor, Refused};
+
+const OPT_DATA: u32 = 1 << 30;
+const MOST_LEVELS: usize = 32;
+
+/// One level of a texture: its size, where its bytes lie and the rearrangement Oodle Texture stored them in.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Level {
+    /// Its width in texels.
+    pub width: u32,
+    /// Its height in texels.
+    pub height: u32,
+    /// Where its bytes lie.
+    pub place: Place,
+    /// The BC7Prep header its bytes are rearranged under, where they are.
+    pub prep: Option<Header>,
+}
+
+/// A cooked `UTexture2D`: its pixel format and its levels, largest first.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Texture {
+    /// Its pixel format, as the engine names it (`PF_BC7`).
+    pub format: String,
+    /// Whether the game samples it as sRGB, as its `SRGB` setting says; the engine's default where it states none.
+    pub srgb: bool,
+    /// Its levels, largest first.
+    pub levels: Vec<Level>,
+}
+
+/// What puts a rearranged level back, keeping its buffer from one level to the next.
+#[derive(Default)]
+pub struct Unprep {
+    decoder: bc7prep::Decoder,
+    out: Vec<u8>,
+}
+
+impl Texture {
+    /// The texture `package` exports, its levels where its own platform data places them or, where it keeps none,
+    /// where the Oodle storage provider beside it does; none where it exports no `Texture2D`.
+    pub fn read(package: &Package, uexp: &[u8]) -> Result<Option<Texture>, Refused> {
+        let Some((n, export)) = package.exports().iter().enumerate().find(|(_, e)| !e.is_default() && package.class(e) == Some("Texture2D")) else {
+            return Ok(None);
+        };
+        let (data, at) = package.located(export, uexp)?;
+        let mut c = Cursor::new(data);
+        let mut srgb = true;
+        property::tagged(&mut c, package, export, |tag| {
+            if package.is(tag.name, "SRGB") {
+                srgb = tag.boolean(package)?;
+            }
+            Ok(())
+        })?;
+        c.skip(2 + 2)?;
+        if !c.bool()? {
+            return Err(Refused::Layout("a texture not cooked"));
+        }
+        let with_data = match package.departures().levels_flagged {
+            // The flag is written only where what follows is not a format's name and offset.
+            true => {
+                let mut peek = Cursor::new(&data[c.at()..]);
+                let (index, number, skip) = (peek.i32()?, peek.i32()?, peek.i32()?);
+                index > 0 && number == 0 && skip > 0 || c.bool()?
+            }
+            false => true,
+        };
+        let mut texture = None;
+        each_format(&mut c, package, at, |c| {
+            let (_, _, packed) = (c.i32()?, c.i32()?, c.u32()?);
+            let format = c.fstring()?.into_owned();
+            if packed & OPT_DATA != 0 {
+                c.skip(8)?;
+            }
+            c.skip(4)?;
+            let mut levels = Vec::new();
+            for _ in 0..counted(c)? {
+                c.bool()?;
+                let place = if with_data { bulk(c, package, at)? } else { Place::Absent };
+                let (width, height) = (c.u32()?, c.u32()?);
+                c.skip(4)?;
+                levels.push(Level { width, height, place, prep: None });
+            }
+            if c.bool()? {
+                return Err(Refused::Virtual);
+            }
+            texture = Some(Texture { format, srgb, levels });
+            Ok(())
+        })?;
+        let Some(mut texture) = texture else { return Ok(None) };
+        if !with_data {
+            texture.levels = provided(package, uexp, n)?.unwrap_or_default();
+        }
+        Ok(Some(texture))
+    }
+
+    /// Level `n`'s bytes as the GPU reads them, read from `payloads` and put back where Oodle Texture rearranged
+    /// them; none where the cook kept none or the file it lies in is not there.
+    pub fn level<'p: 'r, 'r>(&self, n: usize, payloads: &Payloads<'p>, unprep: &'r mut Unprep) -> Result<Option<&'r [u8]>, Refused> {
+        let level = self.levels.get(n).ok_or(Refused::Layout("a level's number"))?;
+        let Some(bytes) = payloads.at(level.place)? else { return Ok(None) };
+        match &level.prep {
+            Some(header) if header.rearranged() => {
+                unprep.decoder.decode(header, bytes, &mut unprep.out).map_err(|_| Refused::Layout("a rearranged level"))?;
+                Ok(Some(&unprep.out))
+            }
+            _ => Ok(Some(bytes)),
+        }
+    }
+}
+
+/// The DXGI format a pixel format's levels are laid out in, as a game creates its textures; none for one this
+/// reader does not map.
+pub fn dxgi(format: &str) -> Option<u32> {
+    Some(match format {
+        "PF_DXT1" => 71,
+        "PF_DXT3" => 74,
+        "PF_DXT5" => 77,
+        "PF_BC4" => 80,
+        "PF_BC5" => 83,
+        "PF_BC6H" => 95,
+        "PF_BC7" => 98,
+        "PF_B8G8R8A8" => 87,
+        "PF_R8G8B8A8" => 28,
+        "PF_G8" => 61,
+        "PF_FloatRGBA" => 10,
+        _ => return None,
+    })
+}
+
+fn counted(c: &mut Cursor) -> Result<usize, Refused> {
+    let n = c.count()?;
+    if n > MOST_LEVELS {
+        return Err(Refused::Layout("a level count"));
+    }
+    Ok(n)
+}
+
+fn each_format(c: &mut Cursor, package: &Package, at: u64, mut first: impl FnMut(&mut Cursor) -> Result<(), Refused>) -> Result<(), Refused> {
+    let mut read = false;
+    loop {
+        let name = package.name(c)?;
+        if package.is(name, "None") {
+            return Ok(());
+        }
+        let here = c.at() as u64;
+        let skip = c.i64()?;
+        let next = match package.departures().offsets_from_here {
+            true => here.checked_add_signed(skip),
+            false => u64::try_from(skip).ok().and_then(|skip| skip.checked_sub(package.header() + at)),
+        };
+        let next = next.filter(|&next| next > here).ok_or(Refused::Layout("a format's end"))?;
+        let next = usize::try_from(next).map_err(|_| Refused::Short)?;
+        if !read {
+            first(c)?;
+            read = true;
+        }
+        c.seek(next)?;
+    }
+}
+
+fn provided(package: &Package, uexp: &[u8], texture: usize) -> Result<Option<Vec<Level>>, Refused> {
+    let providers: Vec<&Export> = package.exports().iter().filter(|e| !e.is_default() && package.class(e) == Some("OodleTextureStorageProviderFactory")).collect();
+    let provider = match providers.iter().find(|e| package.outer(e) == Some(texture)) {
+        Some(provider) => *provider,
+        None if providers.len() == 1 => providers[0],
+        None => return Ok(None),
+    };
+    let (data, at) = package.located(provider, uexp)?;
+    let mut c = Cursor::new(data);
+    property::object(&mut c, package, provider)?;
+    let mut levels = None;
+    each_format(&mut c, package, at, |c| {
+        let mut read = Vec::new();
+        for _ in 0..counted(c)? {
+            let (width, height) = (c.u32()?, c.u32()?);
+            c.skip(4)?;
+            let prep = match c.bool()? {
+                true => {
+                    c.skip(4)?;
+                    let flags = c.u32()?;
+                    let mut modes = [0u32; bc7prep::MODES];
+                    for mode in &mut modes {
+                        *mode = c.u32()?;
+                    }
+                    Some(Header { modes, flags })
+                }
+                false => None,
+            };
+            read.push(Level { width, height, place: bulk(c, package, at)?, prep });
+        }
+        levels = Some(read);
+        Ok(())
+    })?;
+    Ok(levels)
+}

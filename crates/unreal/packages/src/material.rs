@@ -1,0 +1,155 @@
+// SPDX-FileCopyrightText: 2026 stringwright
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+use crate::property::{self, Tag};
+use crate::{Package, Reference};
+use urtext_cursor::{Cursor, Refused};
+
+const CLASS: &str = "MaterialInstanceConstant";
+const MASTER: &str = "Material";
+
+/// The classes a material's package exports one of: an instance, or the material it overrides.
+pub const CLASSES: [&str; 2] = [CLASS, MASTER];
+
+/// A cooked `UMaterialInstanceConstant`, the material it overrides and each texture it binds by parameter in the
+/// order it states them, a parameter it leaves alone taking its parent's; or a cooked `UMaterial`, which overrides
+/// none, and each texture parameter's default.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct MaterialInstance {
+    /// The material or instance it overrides, where it names one.
+    pub parent: Option<Reference>,
+    /// The textures it sets.
+    pub textures: Vec<TextureParameter>,
+    /// Each static switch it overrides, by name, and whether it is on: what the shader it draws with is compiled for.
+    pub switches: Vec<(String, bool)>,
+    /// Whether it is a material, whose textures are its parameters' defaults.
+    pub master: bool,
+}
+
+/// A texture parameter a material instance sets: the parameter's name and the texture it binds, none where it binds
+/// none.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TextureParameter {
+    /// The parameter's name, as the material's author named it (`BaseColor`, `MaskTex`).
+    pub name: String,
+    /// The texture it binds.
+    pub texture: Option<Reference>,
+}
+
+impl MaterialInstance {
+    /// Whether `package` exports a material instance or a material.
+    pub fn in_package(package: &Package) -> bool {
+        CLASSES.iter().any(|class| package.exported(class).is_some())
+    }
+
+    /// The material instance or material `package` exports, read from its `uexp`; none where it exports neither.
+    pub fn read(package: &Package, uexp: &[u8]) -> Result<Option<MaterialInstance>, Refused> {
+        if let Some(export) = package.exported(MASTER) {
+            return master(package.data(export, uexp)?, package).map(Some);
+        }
+        let Some(export) = package.exported(CLASS) else { return Ok(None) };
+        let mut instance = MaterialInstance::default();
+        property::each(&mut Cursor::new(package.data(export, uexp)?), package, |tag| {
+            if package.is(tag.name, "Parent") {
+                instance.parent = package.reference(tag.object(package)?);
+            } else if package.is(tag.name, "StaticParameters") {
+                tag.fields(package, |set| {
+                    if package.is(set.name, "StaticSwitchParameters") {
+                        set.tagged_elements(package, |element| {
+                            instance.switches.extend(switch(&element, package)?);
+                            Ok(())
+                        })?;
+                    }
+                    Ok(())
+                })?;
+            } else if package.is(tag.name, "TextureParameterValues") {
+                tag.tagged_elements(package, |element| {
+                    instance.textures.extend(parameter(&element, package)?);
+                    Ok(())
+                })?;
+            }
+            Ok(())
+        })?;
+        Ok(Some(instance))
+    }
+}
+
+fn master(data: &[u8], package: &Package) -> Result<MaterialInstance, Refused> {
+    let (mut entries, mut defaults): (Vec<Vec<String>>, Vec<i32>) = (Vec::new(), Vec::new());
+    property::each(&mut Cursor::new(data), package, |tag| {
+        if !package.is(tag.name, "CachedExpressionData") {
+            return Ok(());
+        }
+        tag.fields(package, |cached| {
+            if !package.is(cached.name, "Parameters") {
+                return Ok(());
+            }
+            cached.fields(package, |field| {
+                if package.is(field.name, "RuntimeEntries") {
+                    let mut names = Vec::new();
+                    field.fields(package, |entry| {
+                        if package.is(entry.name, "ParameterInfos") {
+                            entry.tagged_elements(package, |element| {
+                                names.push(info(&element, package)?.unwrap_or_default());
+                                Ok(())
+                            })?;
+                        }
+                        Ok(())
+                    })?;
+                    entries.push(names);
+                } else if package.is(field.name, "TextureValues") {
+                    defaults = field.objects(package)?;
+                }
+                Ok(())
+            })
+        })
+    })?;
+    // The engine lists a material's runtime parameters by type, scalars, vectors, then textures.
+    let names = entries.get(2).cloned().unwrap_or_default();
+    if names.len() != defaults.len() {
+        return Err(Refused::Layout("a material's texture defaults, named otherwise than they are listed"));
+    }
+    let textures = names.into_iter().zip(defaults).map(|(name, texture)| TextureParameter { name, texture: package.reference(texture) }).collect();
+    Ok(MaterialInstance { parent: None, textures, switches: Vec::new(), master: true })
+}
+
+fn switch(element: &Tag, package: &Package) -> Result<Option<(String, bool)>, Refused> {
+    let (mut name, mut value, mut set) = (None, false, true);
+    element.fields(package, |field| {
+        if package.is(field.name, "ParameterInfo") {
+            name = info(&field, package)?;
+        } else if package.is(field.name, "Value") {
+            value = field.boolean(package)?;
+        } else if package.is(field.name, "bOverride") {
+            set = field.boolean(package)?;
+        }
+        Ok(())
+    })?;
+    Ok(name.filter(|_| set).map(|name| (name, value)))
+}
+
+fn info(field: &Tag, package: &Package) -> Result<Option<String>, Refused> {
+    let mut name = None;
+    field.fields(package, |info| {
+        if package.is(info.name, "Name") {
+            name = Some(package.spelled(info.name(package)?));
+        }
+        Ok(())
+    })?;
+    Ok(name)
+}
+
+fn parameter(element: &Tag, package: &Package) -> Result<Option<TextureParameter>, Refused> {
+    let (mut name, mut texture) = (None, None);
+    element.fields(package, |field| {
+        if package.is(field.name, "ParameterInfo") {
+            name = info(&field, package)?;
+        } else if package.is(field.name, "ParameterName") {
+            name = Some(package.spelled(field.name(package)?));
+        } else if package.is(field.name, "ParameterValue") {
+            texture = package.reference(field.object(package)?);
+        }
+        Ok(())
+    })?;
+    Ok(name.map(|name| TextureParameter { name, texture }))
+}

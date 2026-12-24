@@ -1,0 +1,28 @@
+[package]
+name = "urtext-packages"
+version.workspace = true
+edition.workspace = true
+description = "Unreal Engine 4's cooked packages read without the engine: a texture's levels, a skeletal mesh's sections and skeleton, a material instance's textures, tagged properties, a shader library's maps and shaders"
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+# A BC7 level Oodle Texture rearranged, put back.
+bc7prep.workspace = true
+# A shader library's shaders, each an LZ4 block.
+lz4-block.workspace = true
+# How the engine compares two names.
+urtext-names.workspace = true
+# How the engine writes a package, a library read by range, and why one is not read.
+urtext-cursor.workspace = true
+
+[dev-dependencies]
+# The README's example, which reads a pak from the disk.
+read-at.workspace = true
+# A shader library read out of a pak.
+urtext-pak.workspace = true
+# The packages its tests read, made in memory.
+urtext-unreal-fixtures.workspace = true
+
+[lints]
+workspace = true

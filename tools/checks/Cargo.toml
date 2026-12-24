@@ -1,0 +1,10 @@
+[package]
+name = "checks"
+version.workspace = true
+edition.workspace = true
+description = "The rules of CLAUDE.md a machine can hold: the layers, the sizes, the headers and the docs"
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true

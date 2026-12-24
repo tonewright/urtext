@@ -1,0 +1,10 @@
+[package]
+name = "bc7prep"
+version.workspace = true
+edition.workspace = true
+description = "Oodle Texture's BC7Prep undone: a level's BC7 blocks back from the rearrangement a game stores them in"
+license = "GPL-3.0-or-later AND Apache-2.0"
+publish.workspace = true
+
+[lints]
+workspace = true

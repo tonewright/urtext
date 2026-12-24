@@ -1,0 +1,52 @@
+# What reading costs
+
+**Status:** record, 2026-12-25. Urtext beside CUE4Parse over one real game's files: what was timed, how, how to run it again, and what was not measured.
+
+## Urtext beside CUE4Parse
+
+[CUE4Parse](https://github.com/FabianFG/CUE4Parse) is the library FModel reads through, and the one most tools use.
+Both read the character files of Wuthering Waves, an Unreal 4.26 game: one package in twelve, the same list for each.
+
+- **The bytes are the same.** Both gave one digest over every extracted file. Over the textures they differ, and CUE4Parse
+  is the one that is wrong: a missing cast in its BC7Prep decoder spoils some levels of about a third of the textures
+  sampled. With the cast added, on the same commit, the digests met.
+- **It is not one trick.** With Urtext's Kraken decoder plugged into CUE4Parse, extracting on one thread was still 1.5
+  times slower than Urtext, so the decoder is about half of the lead there. The rest is copies and memory: Urtext keeps
+  its buffers from one file to the next, where CUE4Parse's interface hands back a new array for each.
+
+## How
+
+- **The machine**: an Intel Core i9-13900KF and an NVMe disk, Windows 11, each program pinned to the eight fast cores and
+  their sixteen threads at high priority, one after the other, the game closed. The machine was in ordinary use.
+- **The builds**: Urtext at its release profile, Rust 1.95. CUE4Parse at commit `158f7469`, release, .NET 10, with the
+  managed Oodle decoder it uses unless told of another, and .NET's memory manager as it is by default.
+- **The work**: *open* reads every pak's index and mounts them. *Extract* reads each package's `.uasset`, `.uexp` and
+  `.ubulk` out whole. *Textures* reads each package that holds a texture and takes every level out as a graphics card
+  reads it, BC7Prep undone. Opening is not in the times of the other two.
+- **The figures**: the median of three rounds, each the median of four passes in one process, five for *open*; from an
+  emptied cache, the median of three first passes. Compare within a row: another machine moves both columns.
+
+## Run it again
+
+It needs a game's paks and its keys, which you supply. Urtext's half, then CUE4Parse's over the list the first wrote:
+
+```sh
+cargo run --release -p bench -- extract --keys keys.txt --under Characters/ --every 12 --threads 16 --list list.txt <folder of paks>
+dotnet build tools/bench/cue4parse -c Release -o target/cue4parse -p:Cue4Parse=<a checkout of CUE4Parse>
+target/cue4parse/bench extract --game GAME_UE4_26 --keys keys.txt --threads 16 --list list.txt <folder of paks>
+```
+
+`digest` in place of `extract` prints what each side read, which is asked before any time is believed. A game whose engine
+departs from the stock one takes the options `cargo run -p bench -- help` lists; for this one they were all of them.
+
+With no arguments the bench times files it makes in memory, for a before and after of a change where no game is
+installed.
+
+## Not measured
+
+- **Oodle's own decoder**, a native library CUE4Parse can be given: its reads would be faster, by how much is not known.
+- **FModel's window**, which adds its own work, and exporting to PNG or glTF, which Urtext does not do.
+- **Any other game**, engine version or container. CUE4Parse reads many that Urtext refuses
+  ([README](../README.md#what-it-reads)).
+- **Meshes and materials**, as CUE4Parse builds every vertex where Urtext leaves slices: not the same work.
+- **A hard disk, and Linux.**

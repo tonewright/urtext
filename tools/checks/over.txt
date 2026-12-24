@@ -1,0 +1,1 @@
+# What is over a ceiling of CLAUDE.md today: a crate or a source by its lines of code, a doc by its characters of text. This list only shrinks.

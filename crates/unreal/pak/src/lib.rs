@@ -1,12 +1,14 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Unreal Engine 4's paks read without the engine: a pak's index and entries, opened with keys the caller brings, one
-//! entry read whole or a range of it, and several paks mounted over each other as the engine mounts them.
+//! Unreal Engine's paks, from 4.20's on, read without the engine: a pak's index and entries, opened with keys the
+//! caller brings, one entry read whole or a range of it, and several paks mounted over each other as the engine mounts
+//! them.
 
 mod departures;
 mod entry;
 mod extract;
+mod footer;
 mod key;
 mod member;
 mod mounted;

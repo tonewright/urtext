@@ -24,6 +24,16 @@ impl<'a> Cursor<'a> {
         self.at
     }
 
+    /// How many bytes are left.
+    pub fn left(&self) -> usize {
+        self.bytes.len() - self.at
+    }
+
+    /// The bytes from `from` to where the next read begins; none where `from` is past it.
+    pub fn since(&self, from: usize) -> &'a [u8] {
+        self.bytes.get(from..self.at).unwrap_or_default()
+    }
+
     /// Goes to `at`, refused past the end.
     pub fn seek(&mut self, at: usize) -> Result<(), Refused> {
         if at > self.bytes.len() {

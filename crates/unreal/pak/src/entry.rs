@@ -2,10 +2,12 @@
 // SPDX-FileCopyrightText: 2026 stringwright, changed
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+use crate::footer::Method;
 use crate::Departures;
 use urtext_cursor::{Cursor, Refused};
 
 const HEADER: u64 = 8 * 3 + 4 + 20 + 1 + 4;
+const DELETED: u8 = 2;
 const COMPRESSION_SIZE: u32 = 0x3f;
 
 /// Where a file's bytes lie in its pak, and how they are stored.
@@ -79,8 +81,22 @@ impl Entry {
         Ok(Entry { data, size, method, encrypted, encrypted_prefix, block_size, blocks })
     }
 
-    pub(crate) fn stock(c: &mut Cursor) -> Result<Entry, Refused> {
-        let (offset, _, size, method) = (c.u64()?, c.u64()?, c.u64()?, c.u32()?);
+    pub(crate) fn passed(c: &mut Cursor, written: Method) -> Result<bool, Refused> {
+        c.skip(8 * 3)?;
+        if written.read(c)? != 0 {
+            c.skip(20)?;
+            let blocks = c.count()?;
+            c.skip(16 * blocks)?;
+        } else {
+            c.skip(20)?;
+        }
+        let flags = c.u8()?;
+        c.skip(4)?;
+        Ok(flags & DELETED != 0)
+    }
+
+    pub(crate) fn record(c: &mut Cursor, written: Method) -> Result<Entry, Refused> {
+        let (offset, _, size, method) = (c.u64()?, c.u64()?, c.u64()?, written.read(c)?);
         c.skip(20)?;
         let mut blocks = Vec::new();
         if method != 0 {
@@ -92,7 +108,7 @@ impl Entry {
         }
         let encrypted = c.u8()? & 1 != 0;
         let block_size = c.u32()? as u64;
-        let data = offset.checked_add(HEADER + if method == 0 { 0 } else { 4 + 16 * blocks.len() as u64 }).ok_or(Refused::Layout("an entry's place"))?;
+        let data = offset.checked_add(HEADER - written.short() + if method == 0 { 0 } else { 4 + 16 * blocks.len() as u64 }).ok_or(Refused::Layout("an entry's place"))?;
         Ok(Entry { data, size, method, encrypted, encrypted_prefix: u64::MAX, block_size, blocks })
     }
 }

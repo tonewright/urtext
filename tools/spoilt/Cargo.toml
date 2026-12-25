@@ -11,6 +11,7 @@ publish.workspace = true
 bc7prep.workspace = true
 kraken.workspace = true
 lz4-block.workspace = true
+urtext-blocks.workspace = true
 # The blocks spoilt, and the right ones.
 kraken-fixtures.workspace = true
 # The readers of an engine's files, through every call a host makes.

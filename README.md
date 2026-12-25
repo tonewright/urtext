@@ -61,15 +61,16 @@ to run both sides over a game of yours.
 
 | Crate | Reads |
 | :--- | :--- |
-| [`urtext-pak`](crates/unreal/pak) | Unreal's paks, versions 10 to 12: encrypted or not, stored or in Oodle's Kraken; a whole file or a range of it; several paks mounted over each other, patches and deletions included |
+| [`urtext-pak`](crates/unreal/pak) | Unreal's paks, versions 5 to 12, from Unreal 4.20 on: encrypted or not, stored or compressed; a whole file or a range of it; several paks mounted over each other, patches and deletions included |
 | [`urtext-packages`](crates/unreal/packages) | Packages cooked by Unreal 4.20 to 4.27: names, imports, exports, tagged properties, data tables; textures with every level, Oodle Texture's BC7Prep undone; skeletal meshes with their skeleton, sections, buffers and morph targets; materials and their instances; shader libraries |
+| [`urtext-blocks`](crates/unreal/blocks) | The compressed blocks in them: Oodle's Kraken, LZ4, Zlib, Gzip and Zstandard |
 | [`kraken`](crates/base/kraken), [`bc7prep`](crates/base/bc7prep), [`lz4-block`](crates/base/lz4-block) | The codecs, each on its own |
 
-It has been run on one game's files, cooked by 4.26, and on files made for its tests; other versions are read by their
-layout and unproven.
+It has been run on one game's files, cooked by 4.26, on files made for its tests, and on paks of versions 5 to 11 written
+by [repak](https://github.com/trumank/repak), which both read alike. No other game's files have been tried.
 
 **What it does not read**, and CUE4Parse mostly does: IoStore (`.utoc`, `.ucas`), which most Unreal 5 games use; packages
-without property names, which need a `.usmap`; paks before 10 or after 12; blocks in Zlib, Zstandard or LZ4, or in Oodle's
+without property names, which need a `.usmap`; paks before 5 or after 12, and those with a frozen index; blocks in Oodle's
 other codecs; static meshes, animation, sound and virtual textures. It writes nothing and exports no PNG or glTF. If you
 need one of those today, use [CUE4Parse](https://github.com/FabianFG/CUE4Parse) from .NET, or
 [repak](https://github.com/trumank/repak) and [retoc](https://github.com/trumank/retoc) from Rust.
@@ -78,12 +79,12 @@ A damaged or hostile file is refused, not trusted: every length is checked befor
 reader over thousands of spoilt files. It has not had a long fuzzing run yet.
 
 Cargo takes a profile from the workspace being built, never from a dependency. A tool built for size or in debug should
-ask for `opt-level = 3` for `kraken`, `bc7prep`, `lz4-block`, `aes`, `urtext-cursor`, `urtext-pak` and
-`urtext-packages`.
+ask for `opt-level = 3` for `kraken`, `bc7prep`, `lz4-block`, `aes`, `zlib-rs`, `zstd-sys`,
+`urtext-cursor`, `urtext-pak` and `urtext-packages`.
 
 ## Build and try it
 
-rustup installs the pinned toolchain. There is nothing else to fetch but a few crates.
+rustup installs the pinned toolchain. A C compiler builds Zstandard, and a few crates are fetched.
 
 ```sh
 cargo test --locked --workspace

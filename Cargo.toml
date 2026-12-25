@@ -24,12 +24,15 @@ private_intra_doc_links = "deny"
 aes = "0.9"
 crc32fast = "1"
 hashbrown = { version = "0.17", default-features = false, features = ["default-hasher", "inline-more"] }
+zlib-rs = "0.6"
+zstd-safe = { version = "8.3", default-features = false }
 
 bc7prep = { path = "crates/base/bc7prep" }
 kraken = { path = "crates/base/kraken" }
 kraken-fixtures = { path = "crates/base/kraken-fixtures" }
 lz4-block = { path = "crates/base/lz4-block" }
 read-at = { path = "crates/base/read-at" }
+urtext-blocks = { path = "crates/unreal/blocks" }
 urtext-names = { path = "crates/unreal/names" }
 urtext-cursor = { path = "crates/unreal/cursor" }
 urtext-packages = { path = "crates/unreal/packages" }

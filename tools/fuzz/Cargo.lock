@@ -164,6 +164,12 @@ name = "lz4-block"
 version = "0.1.0"
 
 [[package]]
+name = "pkg-config"
+version = "0.3.34"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f6b464fbc74e149a392436b17d523f769e057cb6877f6a5c4618bc6f11800548"
+
+[[package]]
 name = "r-efi"
 version = "7.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -187,6 +193,7 @@ dependencies = [
  "kraken",
  "kraken-fixtures",
  "lz4-block",
+ "urtext-blocks",
  "urtext-packages",
  "urtext-pak",
  "urtext-unreal-fixtures",
@@ -197,6 +204,17 @@ name = "typenum"
 version = "1.20.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b6f5e870be6c3b371b77fe0ee0bafb859fa4964b4404c27de1d380043c4dda20"
+
+[[package]]
+name = "urtext-blocks"
+version = "0.1.0"
+dependencies = [
+ "kraken",
+ "lz4-block",
+ "urtext-cursor",
+ "zlib-rs",
+ "zstd-safe",
+]
 
 [[package]]
 name = "urtext-cursor"
@@ -230,8 +248,8 @@ version = "0.1.0"
 dependencies = [
  "aes",
  "hashbrown",
- "kraken",
  "read-at",
+ "urtext-blocks",
  "urtext-cursor",
 ]
 
@@ -240,4 +258,31 @@ name = "urtext-unreal-fixtures"
 version = "0.1.0"
 dependencies = [
  "aes",
+ "zlib-rs",
+ "zstd-safe",
+]
+
+[[package]]
+name = "zlib-rs"
+version = "0.6.10"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7e4ed0bf7436019eef56a2c8f4a7a7b420b63852ef94040b93a82877682feb14"
+
+[[package]]
+name = "zstd-safe"
+version = "8.5.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0f95732a2aa71ff534f91aeeab9563307c63f6cf74e84c6dac899e6bcdec8fcc"
+dependencies = [
+ "zstd-sys",
+]
+
+[[package]]
+name = "zstd-sys"
+version = "2.2.1+zstd.1.6.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f2942abde77c8e89708627091e1001f664c8f50e4979ca99d0d30a4ee5f40127"
+dependencies = [
+ "cc",
+ "pkg-config",
 ]

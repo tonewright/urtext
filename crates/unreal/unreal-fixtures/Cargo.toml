@@ -9,6 +9,9 @@ publish.workspace = true
 [dependencies]
 # A fixture pak's index and entries encrypted as a game's are.
 aes.workspace = true
+# A fixture packed by the codecs a container may name.
+zlib-rs.workspace = true
+zstd-safe.workspace = true
 
 [dev-dependencies]
 # Fixtures read back as a game's files are.

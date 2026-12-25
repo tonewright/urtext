@@ -42,6 +42,21 @@ The most memory each held:
   times slower than Urtext, so the decoder is about half of the lead there. The rest is copies and memory: Urtext keeps
   its buffers from one file to the next, where CUE4Parse's interface hands back a new array for each.
 
+## Urtext beside repak
+
+[repak](https://github.com/trumank/repak) is the pak tool most used from Rust. Both read a pak repak wrote, version 11, of
+64 made files of 4 MB, from memory, pinned to one fast core at high priority; the slowest and quickest of three rounds of nine passes.
+
+| Blocks in | Urtext | repak |
+| :--- | ---: | ---: |
+| Zlib | 0.75 to 0.80 GB/s | 0.32 to 0.39 GB/s |
+| Zstandard | 0.99 to 1.06 GB/s | 0.59 to 0.63 GB/s |
+| LZ4 | 1.56 to 1.71 GB/s | 0.98 to 1.15 GB/s |
+
+Over paks of versions 5 to 11, in every codec repak writes, encrypted and not, both gave back every file as it was. Made
+files say how the readers compare, not how fast a game's are read. repak was at commit `355b5f62`; the program that ran both
+is not in the repository yet, and memory was not compared.
+
 ## How
 
 - **The machine**: one desktop PC with a solid-state disk, Windows 11, each program pinned to the eight fast cores and
@@ -79,7 +94,7 @@ installed.
 
 - **Oodle's own decoder**, a native library CUE4Parse can be given: its reads would be faster, by how much is not known.
 - **FModel's window**, which adds its own work, and exporting to PNG or glTF, which Urtext does not do.
-- **Any other game**, engine version or container. CUE4Parse reads many that Urtext refuses
+- **Any other game**, engine version or container, but for repak's made ones. CUE4Parse reads many that Urtext refuses
   ([README](../README.md#what-it-reads)).
 - **Meshes and materials**, as CUE4Parse builds every vertex where Urtext leaves slices: not the same work.
 - **A hard disk, and Linux.**

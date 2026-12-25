@@ -33,7 +33,8 @@ caller's word, was worked out beside CUE4Parse's readers and checked against a g
 
 ## Built with
 
-The crates Urtext links are under the MIT, Apache 2.0 or Zlib licences. `cargo deny --locked check licenses` holds the
+The crates Urtext links are under the MIT, Apache 2.0, Zlib or BSD licences. Two decode for it: `zlib-rs`, under the Zlib
+licence, and Meta's Zstandard, through `zstd-sys`, under the BSD licence, which a program that ships it names. `cargo deny --locked check licenses` holds the
 list. The benchmark's [other half](tools/bench/cue4parse) builds against a CUE4Parse its reader fetches; none is here.
 
 Oodle, Unreal Engine and Unity are their owners' trademarks. Urtext is not theirs, and none of them had a part in it.

@@ -3,7 +3,7 @@
 
 use crate::{rank, Departures, Extractor, Guid, Keys, Mounted, Pak, Refused};
 use read_at::ReadAt;
-use urtext_unreal_fixtures::{pak, pak_deleting, File, KEY, OTHER};
+use urtext_unreal_fixtures::{pak, pak_as, pak_deleting, File, Layout, Packing, KEY, OTHER};
 
 const REORDERED: Departures = Departures { version: Some(12), bits_reordered: true, partly_encrypted: true, size_first: true };
 
@@ -39,6 +39,55 @@ fn a_stock_pak_gives_back_each_kept_file_stored_whole_or_in_blocks() {
     assert_eq!(read, vec![("Game/a.uasset".to_string(), files[0].data.clone()), ("Game/b.uexp".to_string(), files[1].data.clone())]);
     let pak = Pak::open(&built.bytes, &Keys::default(), Departures::default(), &|_: &str| true).expect("opens");
     assert_eq!(pak.entry(1).expect("an entry").data(), built.data_at[1]);
+}
+
+const PACKINGS: [Packing; 5] = [Packing::Oodle, Packing::Lz4, Packing::Zlib, Packing::Gzip, Packing::Zstd];
+
+#[test]
+fn a_pak_of_every_version_gives_back_its_files_by_the_codec_it_names_encrypted_or_not() {
+    let files = |encrypted| [
+        File { path: "Game/A/whole.uasset", data: data(6_000, 1), compressed: false, encrypted },
+        File { path: "Game/A/blocks.uexp", data: data(9_000, 2), compressed: true, encrypted },
+        File { path: "Game/B/one.uexp", data: data(300, 3), compressed: true, encrypted },
+        File { path: "Game/A/again.uexp", data: data(4_096, 4), compressed: true, encrypted },
+    ];
+    for (version, names) in [(5, 0), (6, 0), (7, 0), (8, 4), (8, 5), (9, 5), (10, 5), (11, 5), (12, 5)] {
+        for (packing, key) in PACKINGS.into_iter().flat_map(|packing| [(packing, None), (packing, Some(&KEY))]) {
+            let files = files(key.map(|_| 0));
+            let built = pak_as(&files, &["Game/A/gone.uasset"], &Layout { version, names, packing, key, ..Layout::default() });
+            let keys = keys(&[&OTHER, &KEY]);
+            let pak = Pak::open(&built.bytes, &keys, Departures::default(), &|path: &str| path != "Game/B/one.uexp").expect("opens");
+            let of = format!("{packing:?} in version {version} naming {names}, encrypted: {}", key.is_some());
+            assert_eq!(pak.paths().map(|(_, path)| path).collect::<Vec<_>>(), ["Game/A/whole.uasset", "Game/A/blocks.uexp", "Game/A/again.uexp"], "{of}");
+            assert_eq!(pak.deleted().collect::<Vec<_>>(), ["Game/A/gone.uasset"], "{of}");
+            for (n, held) in [0, 1, 3].into_iter().enumerate() {
+                let (entry, mut out) = (pak.entry(n).expect("an entry"), Vec::new());
+                assert_eq!(entry.data(), built.data_at[held], "{of}");
+                let read = Extractor::default().read(&pak, &built.bytes, &entry, &mut out);
+                match version < 8 && files[held].compressed && !matches!(packing, Packing::Zlib | Packing::Gzip) {
+                    true => assert_eq!(read, Err(Refused::Compression("a game's own".to_string())), "{of}"),
+                    false => assert!(read == Ok(()) && out == files[held].data, "{of}: {read:?}"),
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn a_folder_is_asked_of_once_for_the_files_that_follow_each_other_in_it() {
+    struct Asked(std::sync::Mutex<Vec<String>>);
+    impl crate::Keep for Asked {
+        fn folder<'k>(&'k self, folder: &'k str) -> Option<crate::Names<'k>> {
+            self.0.lock().expect("one thread").push(folder.to_string());
+            (folder != "Game/B/").then(|| Box::new(|name: &str| name != "b") as crate::Names<'k>)
+        }
+    }
+    let files = ["Game/A/a", "Game/A/b", "Game/B/a", "Game/B/C/a", "Game/A/c"].map(|path| File { path, data: vec![1], compressed: false, encrypted: None });
+    let built = pak_as(&files, &[], &Layout { version: 7, ..Layout::default() });
+    let asked = Asked(Default::default());
+    let pak = Pak::open(&built.bytes, &Keys::default(), Departures::default(), &asked).expect("opens");
+    assert_eq!(pak.paths().map(|(_, path)| path).collect::<Vec<_>>(), ["Game/A/a", "Game/B/C/a", "Game/A/c"]);
+    assert_eq!(asked.0.into_inner().expect("one thread"), ["Game/A/", "Game/B/", "Game/B/C/", "Game/A/"]);
 }
 
 #[test]
@@ -79,6 +128,10 @@ fn a_file_that_is_no_pak_is_refused_for_what_it_lacks() {
     let version = built.len() - 221 + 21;
     built[version..version + 4].copy_from_slice(&9u32.to_le_bytes());
     assert_eq!(open(&built), Some(Refused::Version(9)));
+    let mut frozen = pak_as(&[], &[], &Layout { version: 9, ..Layout::default() }).bytes;
+    let at = frozen.len() - 161;
+    frozen[at] = 1;
+    assert_eq!(open(&frozen), Some(Refused::Layout("a frozen index")));
 }
 
 #[test]

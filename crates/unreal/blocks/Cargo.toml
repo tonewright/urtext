@@ -1,0 +1,26 @@
+[package]
+name = "urtext-blocks"
+version.workspace = true
+edition.workspace = true
+description = "The compressed blocks Unreal Engine cuts a file into, decoded by the codec their container names: Oodle's Kraken, LZ4, Zlib, Gzip and Zstandard"
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+# Oodle's Kraken, what most games ship.
+kraken.workspace = true
+# LZ4's bare blocks.
+lz4-block.workspace = true
+# Why a block is not read.
+urtext-cursor.workspace = true
+# Zlib and Gzip, the engine's own codecs before Oodle came with it.
+zlib-rs.workspace = true
+# Zstandard, which studios add to the engine.
+zstd-safe.workspace = true
+
+[dev-dependencies]
+# The blocks its tests read, packed in memory.
+urtext-unreal-fixtures.workspace = true
+
+[lints]
+workspace = true

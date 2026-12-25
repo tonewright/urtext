@@ -1,31 +1,14 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use crate::W;
-
-/// `data` as an LZ4 block of one run of literals, which every decoder reads.
-pub fn lz4_literals(data: &[u8]) -> Vec<u8> {
-    let mut out = Vec::new();
-    let mut rest = data.len();
-    out.push((rest.min(15) as u8) << 4);
-    if rest >= 15 {
-        rest -= 15;
-        while rest >= 255 {
-            out.push(255);
-            rest -= 255;
-        }
-        out.push(rest as u8);
-    }
-    out.extend(data);
-    out
-}
+use crate::{Packing, W};
 
 /// A shader library holding `shaders` (their bytes and stage byte) and `maps` (each a hash and the shaders it holds, by
-/// their place in `shaders`), the code after a header of the layout Unreal writes, each shader one run of literals.
+/// their place in `shaders`), the code after a header of the layout Unreal writes, each shader a block of LZ4.
 pub fn library(maps: &[([u8; 20], Vec<u32>)], shaders: &[(Vec<u8>, u8)]) -> Vec<u8> {
     let (mut code, mut entries) = (W::default(), W::default());
     for (bytes, stage) in shaders {
-        let packed = lz4_literals(bytes);
+        let packed = Packing::Lz4.pack(bytes);
         entries.u64(code.at()).u32(packed.len() as u32).u32(bytes.len() as u32).u8(*stage);
         code.0.extend(&packed);
     }

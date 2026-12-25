@@ -1,13 +1,14 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+use crate::footer::{Footer, Method, Named};
 use crate::{Departures, Entry, Key, Keys};
 use read_at::ReadAt;
+use urtext_blocks::Codec;
 use urtext_cursor::{Cursor, Guid, Refused};
 
-const FOOTER: usize = 16 + 1 + 4 + 4 + 8 + 8 + 20 + 5 * 32;
-const MAGIC: u32 = 0x5a6f_12e1;
-const VERSIONS: std::ops::RangeInclusive<u32> = 10..=12;
+// The first version whose index encodes its entries and keeps its paths apart.
+const ENCODED: u32 = 10;
 const ROOT: &str = "../../../";
 // The place 4.26's directory index gives a delete record, `FPakEntryLocation::Invalid`.
 const DELETED: i32 = i32::MIN;
@@ -16,8 +17,9 @@ const DELETED: i32 = i32::MIN;
 pub struct Pak {
     pub(crate) guid: Guid,
     pub(crate) key: Option<Key>,
-    methods: Vec<String>,
+    methods: Vec<Named>,
     departures: Departures,
+    records: Option<Method>,
     encoded: Vec<u8>,
     loose: Vec<Entry>,
     paths: String,
@@ -28,8 +30,9 @@ pub struct Pak {
 /// What decides each name of a folder a `Keep` keeps.
 pub type Names<'k> = Box<dyn Fn(&str) -> bool + 'k>;
 
-/// What a walk of a pak's index keeps, asked once of each folder and then of each name in it; any `Fn(&str) -> bool`
-/// over a file's whole path is one.
+/// What a walk of a pak's index keeps, asked once of each folder and then of each name in it, and again where an index
+/// before version 10, which lists whole paths, comes back to a folder; any `Fn(&str) -> bool` over a file's whole path
+/// is one.
 pub trait Keep: Sync {
     /// What decides the names of `folder`, the mount point and the folder with its `/`; none where it keeps none.
     fn folder<'k>(&'k self, folder: &'k str) -> Option<Names<'k>>;
@@ -45,41 +48,63 @@ impl Pak {
     /// Reads `source`'s footer and indexes, decrypted where they are encrypted with the first of `keys` that opens
     /// them, and keeps the files `keep` takes; `departures` is how its game's paks differ.
     pub fn open(source: &dyn ReadAt, keys: &Keys, departures: Departures, keep: &dyn Keep) -> Result<Pak, Refused> {
-        let len = source.len();
-        let mut footer = [0u8; FOOTER];
-        source.read_at(len.checked_sub(FOOTER as u64).ok_or(Refused::Short)?, &mut footer)?;
-        let mut c = Cursor::new(&footer);
-        let guid = Guid(c.guid()?);
-        let encrypted_index = c.u8()? != 0;
-        if c.u32()? != MAGIC {
-            return Err(Refused::Magic);
-        }
-        let version = c.u32()?;
-        if !VERSIONS.contains(&version) || departures.version.is_some_and(|only| only != version) {
-            return Err(Refused::Version(version));
-        }
-        let index = (c.u64()?, c.u64()?);
-        c.skip(20)?;
-        let mut methods = vec![String::new()];
-        for _ in 0..5 {
-            let name = c.take(32)?;
-            let end = name.iter().position(|&b| b == 0).unwrap_or(name.len());
-            if end > 0 {
-                methods.push(String::from_utf8_lossy(&name[..end]).into_owned());
-            }
-        }
+        let Footer { guid, encrypted, version, index, methods, method } = Footer::read(source, departures.version)?;
         let mut first = [0u8; 16];
         source.read_at(index.0, &mut first)?;
         let key = keys.opening(&first).cloned();
-        let lock = if encrypted_index { Some(key.as_ref().ok_or(Refused::NoKey(guid))?) } else { None };
+        let lock = if encrypted { Some(key.as_ref().ok_or(Refused::NoKey(guid))?) } else { None };
         let primary = read(source, index, lock)?;
-        let mut pak = Pak { guid, key: key.clone(), methods, departures, encoded: Vec::new(), loose: Vec::new(), paths: String::new(), files: Vec::new(), deleted: Default::default() };
+        let records = (version < ENCODED).then_some(method);
+        let mut pak = Pak { guid, key: key.clone(), methods, departures, records, encoded: Vec::new(), loose: Vec::new(), paths: String::new(), files: Vec::new(), deleted: Default::default() };
         let mut c = Cursor::new(&primary);
         let mount = c.named().map_err(|_| if lock.is_some() { Refused::WrongKey } else { Refused::Magic })?;
         if !mount.starts_with("../") {
             return Err(if lock.is_some() { Refused::WrongKey } else { Refused::Magic });
         }
         let mount = mount.strip_prefix(ROOT).unwrap_or(&mount).to_string();
+        match records {
+            Some(written) => pak.hold(&mut c, &mount, written, keep)?,
+            None => pak.list(source, &mut c, &mount, lock, keep)?,
+        }
+        pak.paths.shrink_to_fit();
+        pak.files.shrink_to_fit();
+        pak.encoded.shrink_to_fit();
+        Ok(pak)
+    }
+
+    fn hold(&mut self, c: &mut Cursor, mount: &str, written: Method, keep: &dyn Keep) -> Result<(), Refused> {
+        let mut left = c.count()?;
+        let mut next = |c: &mut Cursor<'_>| -> Result<Option<String>, Refused> {
+            let Some(rest) = left.checked_sub(1) else { return Ok(None) };
+            left = rest;
+            c.named().map(|path| Some(path.strip_prefix('/').map_or_else(|| path.to_string(), String::from)))
+        };
+        let mut path = next(c)?;
+        while let Some(first) = path.take() {
+            let within = first.rfind('/').map_or(0, |at| at + 1);
+            let folder = format!("{mount}{}", &first[..within]);
+            let kept = keep.folder(&folder);
+            let mut file = first;
+            loop {
+                let (from, name) = (c.at(), &file[within..]);
+                if Entry::passed(c, written)? {
+                    self.deleted.1.push(told(&mut self.deleted.0, &folder, name)?);
+                } else if kept.as_ref().is_some_and(|kept| kept(name)) {
+                    let at = i32::try_from(self.encoded.len()).map_err(|_| Refused::Layout("an index's records"))?;
+                    self.files.push((told(&mut self.paths, &folder, name)?, at));
+                    self.encoded.extend_from_slice(c.since(from));
+                }
+                path = next(c)?;
+                match path.take_if(|path| path.rfind('/').map_or(0, |at| at + 1) == within && path[..within] == file[..within]) {
+                    Some(beside) => file = beside,
+                    None => break,
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn list(&mut self, source: &dyn ReadAt, c: &mut Cursor, mount: &str, lock: Option<&Key>, keep: &dyn Keep) -> Result<(), Refused> {
         c.skip(4 + 8)?;
         if c.bool()? {
             c.skip(8 + 8 + 20)?;
@@ -90,12 +115,12 @@ impl Pak {
         let directory = (c.u64()?, c.u64()?);
         c.skip(20)?;
         let encoded = c.count()?;
-        pak.encoded = c.take(encoded)?.to_vec();
+        self.encoded = c.take(encoded)?.to_vec();
         for _ in 0..c.count()? {
-            if departures.bits_reordered {
+            if self.departures.bits_reordered {
                 return Err(Refused::Layout("an entry not encoded"));
             }
-            pak.loose.push(Entry::stock(&mut c)?);
+            self.loose.push(Entry::record(c, Method::Word)?);
         }
         let directory = read(source, directory, lock)?;
         let mut c = Cursor::new(&directory);
@@ -107,15 +132,13 @@ impl Pak {
                 let name = c.named()?;
                 let at = c.i32()?;
                 if at == DELETED {
-                    pak.deleted.1.push(told(&mut pak.deleted.0, &folder, &name)?);
+                    self.deleted.1.push(told(&mut self.deleted.0, &folder, &name)?);
                 } else if kept.as_ref().is_some_and(|kept| kept(&name)) {
-                    pak.files.push((told(&mut pak.paths, &folder, &name)?, at));
+                    self.files.push((told(&mut self.paths, &folder, &name)?, at));
                 }
             }
         }
-        pak.paths.shrink_to_fit();
-        pak.files.shrink_to_fit();
-        Ok(pak)
+        Ok(())
     }
 
     /// The GUID its footer names its key by.
@@ -159,11 +182,16 @@ impl Pak {
         }
         let mut c = Cursor::new(&self.encoded);
         c.seek(at as usize)?;
-        Entry::encoded(&mut c, &self.departures)
+        match self.records {
+            Some(written) => Entry::record(&mut c, written),
+            None => Entry::encoded(&mut c, &self.departures),
+        }
     }
 
-    pub(crate) fn method(&self, n: u32) -> &str {
-        self.methods.get(n as usize).map_or("unnamed", String::as_str)
+    pub(crate) fn codec(&self, method: u32) -> Result<Codec, Refused> {
+        let unread = |name: &str| Refused::Compression(name.to_string());
+        let named = self.methods.get(method as usize).ok_or_else(|| unread("unnamed"))?;
+        named.codec.ok_or_else(|| unread(&named.name))
     }
 }
 

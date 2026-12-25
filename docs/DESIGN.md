@@ -43,6 +43,11 @@ music an urtext is an edition that gives a score as its composer wrote it.
    tree, its types kept inside our crate. A reader of our own replaces it where it falls short on speed, copies or
    formats.
 
+9. **Zlib and Zstandard are read by [`zlib-rs`](https://crates.io/crates/zlib-rs) and Zstandard's own library**, Kraken
+   and LZ4 by ours. Both are open, tried for years on hostile files, and faster than what the other pak readers were timed with.
+   Against decoders of our own: more to prove, for formats few large games ship. Against Zstandard in Rust, `ruzstd`:
+   no C compiler needed, and slower than the bar allows.
+
 ## Steps
 
 | Step | Lands | Gate |
@@ -83,11 +88,13 @@ Not read yet, and asked by the bar:
 
 - **IoStore** (`.utoc`, `.ucas`), the container of most Unreal 5 games, and packages without property names, which need a
   mappings file (`.usmap`). They are what most other Unreal games need first.
-- **Paks before version 10 or after 12**, and blocks in Zlib, Zstandard, LZ4 or Oodle's other codecs.
+- **Paks after version 12**, and blocks in Oodle's Mermaid, Selkie and Leviathan.
 - **Static meshes**, and **a command-line tool**. The benchmark is not one.
 
 Outside it:
 
+- **Paks before version 5**, which no engine from Unreal 4.20 on writes, and version 9's frozen index, which an engine
+  writes only where a studio asks it to.
 - **Animation, sound, virtual textures**, and shader maps kept in a material by an engine whose frozen
   layout nobody has stated.
 - **An object followed from one package to the next.** A reference names a package as the game does (`/Game/…`), and what

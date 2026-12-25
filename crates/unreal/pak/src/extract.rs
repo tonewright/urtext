@@ -4,14 +4,15 @@
 use crate::entry::zone;
 use crate::{Entry, Pak};
 use read_at::ReadAt;
+use urtext_blocks::Blocks;
 use urtext_cursor::Refused;
 
-/// What reads a pak's entries, keeping its buffers and its Kraken decoder from one entry to the next: one a worker.
+/// What reads a pak's entries, keeping its buffers and its decoders from one entry to the next: one a worker.
 #[derive(Default)]
 pub struct Extractor {
     stored: Vec<u8>,
     block: Vec<u8>,
-    kraken: kraken::Decoder,
+    blocks: Blocks,
 }
 
 impl Extractor {
@@ -50,10 +51,7 @@ impl Extractor {
             }
             return Ok(());
         }
-        let method = pak.method(entry.method);
-        if !method.eq_ignore_ascii_case("oodle") {
-            return Err(Refused::Compression(method.to_string()));
-        }
+        let codec = pak.codec(entry.method)?;
         if entry.blocks.is_empty() {
             return Err(Refused::Layout("an entry with no blocks"));
         }
@@ -80,7 +78,7 @@ impl Extractor {
         if end.checked_sub(begin).is_none_or(|n| begin.checked_add(n).is_none_or(|stop| stop > source.len())) {
             return Err(Refused::Short);
         }
-        if len > kraken::most(end - begin) {
+        if len > codec.most(end - begin) {
             return Err(Refused::Corrupt);
         }
         room(out, len)?;
@@ -93,7 +91,7 @@ impl Extractor {
             }
             let packed = self.stored.get(at..at + stored as usize).ok_or(Refused::Layout("a block"))?;
             let (start, stop) = (n as u64 * block, ((n as u64 + 1) * block).min(entry.size));
-            if stop - start > kraken::most(stored) {
+            if stop - start > codec.most(stored) {
                 return Err(Refused::Corrupt);
             }
             let (wanted_from, wanted_to) = (start.max(from), stop.min(from + len));
@@ -109,10 +107,7 @@ impl Extractor {
                     &mut self.block[..]
                 }
             };
-            let made = self.kraken.decode(packed, target).map_err(|_| Refused::Corrupt)?;
-            if made != target.len() {
-                return Err(Refused::Corrupt);
-            }
+            self.blocks.decode(codec, packed, target)?;
             if !whole {
                 let part = &self.block[(wanted_from - start) as usize..(wanted_to - start) as usize];
                 out.extend_from_slice(part);

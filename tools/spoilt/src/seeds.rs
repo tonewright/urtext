@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use urtext_unreal_fixtures::{bulk, data_table, formatted, header_len, inline_maps, library, morph_target, object, package, pak, pak_deleting, skeletal_mesh_listing, texture, Bulk, Export, File, FixtureLod, FixtureSection, FrozenMap, Material, KEY, W};
+use urtext_unreal_fixtures::{bulk, data_table, formatted, header_len, inline_maps, library, morph_target, object, package, pak, pak_as, pak_deleting, skeletal_mesh_listing, texture, Bulk, Export, File, FixtureLod, FixtureSection, FrozenMap, Layout, Material, Packing, KEY, W};
 
 use kraken_fixtures::{arrays, huffman, quantum, stream, Back, Distances, Lz, Run, KRAKEN};
 
@@ -13,6 +13,9 @@ pub fn seeds(reader: &str) -> Vec<Vec<u8>> {
         "kraken" => blocks(),
         "runs" => (0..16).map(|flags| [&[flags, 11, 3, 2, 30, 9, 0, 0, 90, 220, 200, 3, 0, 203, 5, 1, 0, 0][..], b"the literals"].concat()).collect(),
         "lz4" => sized(&[(&[0x32, b'a', b'b', b'c', 3, 0], 9), (&[0x80, b'a', b'b', b'c', b'd', b'e', b'f', b'g', b'h', 8, 0], 12)]),
+        "blocks" => [Packing::Lz4, Packing::Zlib, Packing::Gzip, Packing::Zstd].iter().zip(0..).flat_map(|(packing, codec)| {
+            [(0..900u32).map(|n| (n * n / 7 % 40) as u8).collect(), vec![5; 3_000]].map(|data: Vec<u8>| [&[codec][..], &(data.len() as u32).to_le_bytes()[..3], &packing.pack(&data)].concat())
+        }).collect(),
         "bc7" => vec![[&[0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 1][..], &[7; 16], &[9; 16], &[1; 4], &[0x84, 9]].concat()],
         "pak" => paks(),
         "package" => packages(),
@@ -51,7 +54,10 @@ fn paks() -> Vec<Vec<u8>> {
     let sealed = [held("Game/a.uexp", true, None), held("Game/b.uasset", true, Some(2)), held("Game/c.uasset", false, None), held("Game/d.uasset", false, Some(0))];
     let clear = [held("Game/a.uexp", true, None), held("Game/c.uasset", false, None)];
     let both = |reordered: bool| [pak(&sealed, reordered, Some(&KEY)).bytes, pak_deleting(&clear, &["Game/gone.uasset"], reordered, None).bytes];
-    [false, true].into_iter().flat_map(|reordered| both(reordered).map(|pak| [&[u8::from(reordered)][..], &pak].concat())).collect()
+    let older = [(6, 0, Packing::Zlib), (7, 0, Packing::Gzip), (8, 4, Packing::Lz4), (8, 5, Packing::Zstd), (9, 5, Packing::Zlib), (11, 5, Packing::Zstd)];
+    let older = older.map(|(version, names, packing)| pak_as(&clear, &["Game/gone.uasset"], &Layout { version, names, packing, ..Layout::default() }).bytes);
+    let made = [false, true].into_iter().flat_map(|reordered| both(reordered).map(|pak| (u8::from(reordered), pak)));
+    made.chain(older.map(|pak| (0, pak))).map(|(flags, pak)| [&[flags][..], &pak].concat()).collect()
 }
 
 fn packages() -> Vec<Vec<u8>> {

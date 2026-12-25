@@ -40,6 +40,13 @@ doc = false
 bench = false
 
 [[bin]]
+name = "blocks"
+path = "targets/blocks.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
 name = "bc7"
 path = "targets/bc7.rs"
 test = false

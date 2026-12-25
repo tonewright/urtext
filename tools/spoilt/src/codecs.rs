@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+use urtext_blocks::{Blocks, Codec};
+
 use kraken_fixtures::{huffman, stream, Back, Distances, Lz, Run};
 
 const MOST_LZ: usize = 1 << 17;
@@ -64,10 +66,31 @@ pub fn runs(input: &[u8]) -> bool {
 pub fn lz4(input: &[u8]) -> bool {
     let Some((size, block)) = input.split_first_chunk::<3>() else { return false };
     let size = u32::from_le_bytes([size[0], size[1], size[2], 0]) as usize;
-    let mut out = Vec::new();
-    let read = lz4_block::decode(block, size, &mut out).is_ok();
-    assert!(!read || out.len() == size);
-    read
+    if size as u64 > lz4_block::most(block.len() as u64) {
+        return false;
+    }
+    let (mut first, mut second) = (vec![0; size], vec![0xa5; size]);
+    let read = lz4_block::decode(block, &mut first);
+    assert_eq!(read, lz4_block::decode(block, &mut second));
+    assert!(read.is_err() || first == second);
+    read.is_ok()
+}
+
+/// The codecs a container may name beside Oodle: a byte choosing one, three of the size asked for, then the block. A
+/// decoder that a block has spoilt reads the next as a new one does.
+pub fn blocks(input: &[u8]) -> bool {
+    let Some((&[codec, low, high, higher], block)) = input.split_first_chunk::<4>() else { return false };
+    let codec = [Codec::Lz4, Codec::Zlib, Codec::Gzip, Codec::Zstd][usize::from(codec % 4)];
+    let size = u32::from_le_bytes([low, high, higher, 0]) as usize;
+    if size as u64 > codec.most(block.len() as u64) {
+        return false;
+    }
+    let mut decoder = Blocks::default();
+    let (mut first, mut second) = (vec![0; size], vec![0xa5; size]);
+    let read = decoder.decode(codec, block, &mut first);
+    assert_eq!(read, decoder.decode(codec, block, &mut second));
+    assert!(read.is_err() || first == second);
+    read.is_ok()
 }
 
 /// BC7Prep undone: a byte each mode's count is shifted by, the flags, a byte a mode, then the payload.

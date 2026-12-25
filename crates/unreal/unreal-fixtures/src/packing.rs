@@ -1,0 +1,97 @@
+// SPDX-FileCopyrightText: 2026 stringwright
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+use std::collections::HashMap;
+
+use zlib_rs::{compress_bound, compress_slice, DeflateConfig, ReturnCode};
+
+/// A codec a fixture is packed by.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Packing {
+    /// An Oodle block that stores its bytes.
+    Oodle,
+    /// LZ4, a bare block.
+    Lz4,
+    /// Deflate in Zlib's frame.
+    Zlib,
+    /// Deflate in Gzip's frame.
+    Gzip,
+    /// Zstandard.
+    Zstd,
+}
+
+impl Packing {
+    /// The name a container gives it.
+    pub fn name(self) -> &'static str {
+        match self {
+            Packing::Oodle => "Oodle",
+            Packing::Lz4 => "LZ4",
+            Packing::Zlib => "Zlib",
+            Packing::Gzip => "Gzip",
+            Packing::Zstd => "Zstd",
+        }
+    }
+
+    /// `data` as one block.
+    pub fn pack(self, data: &[u8]) -> Vec<u8> {
+        match self {
+            Packing::Oodle => [&[0x4c, 0x06][..], data].concat(),
+            Packing::Lz4 => lz4(data),
+            Packing::Zlib => deflated(data, 15),
+            Packing::Gzip => deflated(data, 31),
+            Packing::Zstd => {
+                let mut out = vec![0; zstd_safe::compress_bound(data.len())];
+                let made = zstd_safe::compress(&mut out[..], data, 3).expect("packs");
+                out.truncate(made);
+                out
+            }
+        }
+    }
+}
+
+fn deflated(data: &[u8], window_bits: i32) -> Vec<u8> {
+    let mut out = vec![0; compress_bound(data.len()) + 32];
+    let (made, end) = compress_slice(&mut out, data, DeflateConfig { window_bits, ..DeflateConfig::default() });
+    assert_eq!(end, ReturnCode::Ok);
+    made.to_vec()
+}
+
+// A block ends on literals, its last match twelve bytes or more before them.
+fn lz4(data: &[u8]) -> Vec<u8> {
+    let (mut out, mut seen) = (Vec::new(), HashMap::new());
+    let (mut from, mut at) = (0, 0);
+    while at + 12 < data.len() {
+        let back = seen.insert(&data[at..at + 4], at).map(|there| at - there).filter(|&back| back <= 0xffff);
+        let Some(back) = back else {
+            at += 1;
+            continue;
+        };
+        let run = (at..data.len() - 5).take_while(|&n| data[n] == data[n - back]).count();
+        sequence(&mut out, &data[from..at], Some((back, run - 4)));
+        at += run;
+        from = at;
+    }
+    sequence(&mut out, &data[from..], None);
+    out
+}
+
+fn sequence(out: &mut Vec<u8>, literals: &[u8], matched: Option<(usize, usize)>) {
+    let run = matched.map_or(0, |(_, run)| run);
+    out.push((literals.len().min(15) << 4 | run.min(15)) as u8);
+    longer(out, literals.len());
+    out.extend(literals);
+    if let Some((back, run)) = matched {
+        out.extend((back as u16).to_le_bytes());
+        longer(out, run);
+    }
+}
+
+fn longer(out: &mut Vec<u8>, len: usize) {
+    if let Some(mut more) = len.checked_sub(15) {
+        while more >= 255 {
+            out.push(255);
+            more -= 255;
+        }
+        out.push(more as u8);
+    }
+}

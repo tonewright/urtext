@@ -189,7 +189,11 @@ impl ShaderLibrary {
             for &shader in &order[at..stop] {
                 let code = self.codes[shader as usize];
                 let place = (code.offset - first.offset) as usize;
-                lz4_block::decode(&stored[place..place + code.size as usize], code.uncompressed as usize, &mut made).map_err(|_| Refused::Corrupt)?;
+                if u64::from(code.uncompressed) > lz4_block::most(u64::from(code.size)) {
+                    return Err(Refused::Corrupt);
+                }
+                made.resize(code.uncompressed as usize, 0);
+                lz4_block::decode(&stored[place..place + code.size as usize], &mut made).map_err(|_| Refused::Corrupt)?;
                 each(shader, &made);
             }
             at = stop;

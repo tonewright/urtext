@@ -26,6 +26,7 @@ runs:
         header="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$SISTERS_TOKEN" | base64 | tr -d '\n')"
         echo "::add-mask::$header"
         unset SISTERS_TOKEN
-        export GIT_TERMINAL_PROMPT=0 GIT_CONFIG_COUNT=1
+        # Cargo's own git reads no setting from the environment.
+        export CARGO_NET_GIT_FETCH_WITH_CLI=true GIT_TERMINAL_PROMPT=0 GIT_CONFIG_COUNT=1
         export GIT_CONFIG_KEY_0=http.https://github.com/tonewright/metronome.extraheader GIT_CONFIG_VALUE_0="$header"
         cargo fetch --locked

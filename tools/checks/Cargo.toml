@@ -2,9 +2,16 @@
 name = "checks"
 version.workspace = true
 edition.workspace = true
-description = "The rules of CLAUDE.md a machine can hold: the layers, the sizes, the headers and the docs"
+description = "The rules of CLAUDE.md a machine can hold, as Metronome's test"
 license.workspace = true
 publish.workspace = true
+
+[dev-dependencies]
+metronome.workspace = true
+
+[[test]]
+name = "rules"
+path = "rules.rs"
 
 [lints]
 workspace = true

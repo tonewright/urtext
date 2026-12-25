@@ -143,7 +143,8 @@ ask for `opt-level = 3` for `kraken`, `bc7prep`, `lz4-block`, `aes`, `zlib-rs`, 
 
 ## Build and try it
 
-rustup installs the pinned toolchain. A C compiler builds Zstandard, and a few crates are fetched.
+rustup installs the pinned toolchain. A C compiler builds Zstandard, and a few crates are fetched, the two
+its tests use from Metronome, a private repository still: git needs an account that reads it.
 
 ```sh
 cargo test --locked --workspace

@@ -22,5 +22,8 @@ urtext-pak.workspace = true
 # The files that are spoilt, and the key of the encrypted ones.
 urtext-unreal-fixtures.workspace = true
 
+[dev-dependencies]
+spoiling.workspace = true
+
 [lints]
 workspace = true

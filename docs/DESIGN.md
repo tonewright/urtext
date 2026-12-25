@@ -92,7 +92,7 @@ music an urtext is an edition that gives a score as its composer wrote it.
 | 3 | A trial of Unity's files on a second game: containers, the Oodle codecs it needs, objects by type tree | every object of the classes tried read to its exact length |
 | 4 | `crates/unity`: bundles, then objects, by what the trial showed | the same, with textures and meshes compared with another reader's |
 | 5 | What [the bar](#the-bar-for-going-public) still asks: containers, codecs, static meshes, a fuzzer, a command-line tool, every public item documented with what it refuses | each row of the bar |
-| 6 | The interface settled, a version, the repository public, crates.io | every row of the bar, then the owner's word |
+| 6 | The interface settled, a version, the repository public and Metronome, which its tests use, before it; crates.io | every row of the bar, then the owner's word |
 
 Steps 3 and 4 do not hold up 5 and 6. A second engine may join after Urtext is public.
 

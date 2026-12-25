@@ -16,6 +16,7 @@ const NO_FIX_UP: u32 = 0x1_0000;
 
 /// Where a payload's bytes lie, as an offset and a length.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Place {
     /// Nowhere: the cook kept no bytes for it.
     Absent,
@@ -27,7 +28,7 @@ pub enum Place {
     Uptnl(u64, u64),
 }
 
-/// The files a package's payloads lie in: its `.uexp`, and its `.ubulk` and `.uptnl` where it has them.
+/// The whole files a package's payloads lie in: its `.uexp`, and its `.ubulk` and `.uptnl` where it has them.
 #[derive(Clone, Copy, Default)]
 pub struct Payloads<'a> {
     /// The package's `.uexp`.
@@ -48,7 +49,6 @@ impl<'a> Payloads<'a> {
             Place::Uptnl(offset, len) => (self.uptnl, offset, len),
         };
         let Some(file) = file else { return Ok(None) };
-        let offset = if file.len() as u64 == len { 0 } else { offset };
         offset.checked_add(len).and_then(|end| file.get(offset as usize..end as usize)).map(Some).ok_or(Refused::Short)
     }
 }

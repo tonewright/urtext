@@ -23,11 +23,10 @@ version = "0.1.0"
 dependencies = [
  "bc7prep",
  "crc32fast",
- "read-at",
- "urtext-iostore",
- "urtext-mounted",
+ "given",
  "urtext-packages",
  "urtext-pak",
+ "urtext-unreal",
  "urtext-unreal-fixtures",
 ]
 
@@ -126,6 +125,13 @@ dependencies = [
  "cfg-if",
  "libc",
  "r-efi",
+]
+
+[[package]]
+name = "given"
+version = "0.1.0"
+dependencies = [
+ "urtext-unreal",
 ]
 
 [[package]]
@@ -232,6 +238,7 @@ dependencies = [
  "urtext-mounted",
  "urtext-packages",
  "urtext-pak",
+ "urtext-unreal",
  "urtext-unreal-fixtures",
 ]
 
@@ -240,6 +247,15 @@ name = "typenum"
 version = "1.20.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b6f5e870be6c3b371b77fe0ee0bafb859fa4964b4404c27de1d380043c4dda20"
+
+[[package]]
+name = "urtext"
+version = "0.1.0"
+dependencies = [
+ "given",
+ "urtext-unreal",
+ "urtext-unreal-fixtures",
+]
 
 [[package]]
 name = "urtext-blocks"
@@ -313,10 +329,8 @@ version = "0.1.0"
 dependencies = [
  "bc7prep",
  "lz4-block",
- "read-at",
  "urtext-cursor",
  "urtext-mappings",
- "urtext-mounted",
  "urtext-names",
  "urtext-pak",
  "urtext-unreal-fixtures",
@@ -330,6 +344,17 @@ dependencies = [
  "urtext-blocks",
  "urtext-cursor",
  "urtext-index",
+ "urtext-unreal-fixtures",
+]
+
+[[package]]
+name = "urtext-unreal"
+version = "0.1.0"
+dependencies = [
+ "read-at",
+ "urtext-mounted",
+ "urtext-names",
+ "urtext-packages",
  "urtext-unreal-fixtures",
 ]
 

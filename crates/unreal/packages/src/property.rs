@@ -9,9 +9,9 @@ use urtext_cursor::{Cursor, Refused};
 use urtext_names::one_name;
 
 /// A property an object states, its bytes found and not read.
-pub(crate) struct Tag<'t> {
-    name: Word<'t>,
-    kind: Kind<'t>,
+pub(crate) struct Tag<'t, 'p> {
+    name: Word<'p>,
+    kind: Kind<'t, 'p>,
     flag: bool,
     // None where every byte of it is zero and none is written.
     value: Option<&'t [u8]>,
@@ -29,7 +29,7 @@ pub(crate) fn object(c: &mut Cursor, package: &Package, export: &Export) -> Resu
 }
 
 /// [`object`], giving `seen` each property.
-pub(crate) fn tagged(c: &mut Cursor, package: &Package, export: &Export, seen: impl FnMut(Tag) -> Result<(), Refused>) -> Result<(), Refused> {
+pub(crate) fn tagged<'p>(c: &mut Cursor, package: &'p Package, export: &Export, seen: impl FnMut(Tag<'_, 'p>) -> Result<(), Refused>) -> Result<(), Refused> {
     stated(c, package, of(package, export), seen)?;
     if !export.is_default() && c.bool()? {
         c.skip(16)?;
@@ -37,7 +37,7 @@ pub(crate) fn tagged(c: &mut Cursor, package: &Package, export: &Export, seen: i
     Ok(())
 }
 
-pub(crate) fn stated(c: &mut Cursor, package: &Package, of: Of, mut seen: impl FnMut(Tag) -> Result<(), Refused>) -> Result<(), Refused> {
+pub(crate) fn stated<'p>(c: &mut Cursor, package: &'p Package, of: Of<'p>, mut seen: impl FnMut(Tag<'_, 'p>) -> Result<(), Refused>) -> Result<(), Refused> {
     let mut walk = Walk::passing(package);
     each(c, package, of, &mut |c, stated| {
         let (value, flag) = match stated.held {
@@ -54,7 +54,7 @@ pub(crate) fn stated(c: &mut Cursor, package: &Package, of: Of, mut seen: impl F
     })
 }
 
-impl Tag<'_> {
+impl<'p> Tag<'_, 'p> {
     pub(crate) fn is(&self, package: &Package, text: &str) -> bool {
         match self.name {
             Word::Stored(name) => package.is(name, text),
@@ -72,7 +72,7 @@ impl Tag<'_> {
 
     pub(crate) fn name(&self, package: &Package) -> Result<String, Refused> {
         match (self.kind.shape(), self.value) {
-            (Shape::Plain("NameProperty"), Some(value)) => Ok(package.spelled(package.name(&mut Cursor::new(value))?)),
+            (Shape::Plain("NameProperty"), Some(value)) => Ok(package.spelled(package.name(&mut Cursor::new(value))?).into_owned()),
             (Shape::Plain("NameProperty"), None) => Ok("None".to_string()),
             _ => Err(Refused::Layout("a name property")),
         }
@@ -85,7 +85,7 @@ impl Tag<'_> {
         }
     }
 
-    pub(crate) fn fields(&self, package: &Package, seen: impl FnMut(Tag) -> Result<(), Refused>) -> Result<(), Refused> {
+    pub(crate) fn fields(&self, package: &'p Package, seen: impl FnMut(Tag<'_, 'p>) -> Result<(), Refused>) -> Result<(), Refused> {
         match (self.kind.shape(), self.value) {
             (Shape::Struct(_), Some(value)) => stated(&mut Cursor::new(value), package, Of { schema: self.kind.schema(), object: false }, seen),
             (Shape::Struct(_), None) => Ok(()),
@@ -105,7 +105,7 @@ impl Tag<'_> {
     }
 
     /// Gives `seen` each element of an array of structs, as a property of that struct.
-    pub(crate) fn elements(&self, package: &Package, mut seen: impl FnMut(Tag) -> Result<(), Refused>) -> Result<(), Refused> {
+    pub(crate) fn elements(&self, package: &'p Package, mut seen: impl FnMut(Tag<'_, 'p>) -> Result<(), Refused>) -> Result<(), Refused> {
         let of = match self.kind.shape() {
             Shape::Array(of) if matches!(of.shape(), Shape::Struct(_)) => of,
             _ => return Err(Refused::Layout("an array of structs")),

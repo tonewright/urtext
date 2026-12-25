@@ -12,6 +12,7 @@ publish = false
 
 [workspace.lints.rust]
 unsafe_code = "deny"
+missing_docs = "warn"
 
 [workspace.lints.clippy]
 all = { level = "warn", priority = -1 }
@@ -36,6 +37,7 @@ kraken = { path = "crates/base/kraken" }
 kraken-fixtures = { path = "crates/base/kraken-fixtures" }
 lz4-block = { path = "crates/base/lz4-block" }
 read-at = { path = "crates/base/read-at" }
+given = { path = "tools/given" }
 urtext-blocks = { path = "crates/unreal/blocks" }
 urtext-index = { path = "crates/unreal/index" }
 urtext-iostore = { path = "crates/unreal/iostore" }
@@ -45,6 +47,7 @@ urtext-names = { path = "crates/unreal/names" }
 urtext-cursor = { path = "crates/unreal/cursor" }
 urtext-packages = { path = "crates/unreal/packages" }
 urtext-pak = { path = "crates/unreal/pak" }
+urtext-unreal = { path = "crates/unreal/unreal" }
 urtext-unreal-fixtures = { path = "crates/unreal/unreal-fixtures" }
 
 [profile.dev.package."*"]

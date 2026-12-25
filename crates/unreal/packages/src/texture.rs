@@ -7,6 +7,7 @@ use bc7prep::Header;
 use crate::package::FIVE;
 use urtext_cursor::{Cursor, Refused};
 
+const NUMBER: Refused = Refused::Layout("a level's number");
 const OPT_DATA: u32 = 1 << 30;
 const CPU_COPY: u32 = 1 << 29;
 // Unreal 5.2 and 5.3, of which the later alone says whether a texture's levels are its own, and those after.
@@ -14,8 +15,9 @@ const FLAGGED: std::ops::RangeInclusive<i32> = 1009..=1011;
 const DERIVED: usize = 16;
 const MOST_LEVELS: usize = 32;
 
-/// One level of a texture: its size, where its bytes lie and the rearrangement Oodle Texture stored them in.
+/// One level of a texture: its size and where its bytes lie.
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Level {
     /// Its width in texels.
     pub width: u32,
@@ -23,12 +25,13 @@ pub struct Level {
     pub height: u32,
     /// Where its bytes lie.
     pub place: Place,
-    /// The BC7Prep header its bytes are rearranged under, where they are.
-    pub prep: Option<Header>,
+    // What its bytes are rearranged under, where they are.
+    pub(crate) prep: Option<Header>,
 }
 
 /// A cooked `UTexture2D`: its pixel format and its levels, largest first.
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Texture {
     /// Its pixel format, as the engine names it (`PF_BC7`).
     pub format: String,
@@ -120,14 +123,18 @@ impl Texture {
     /// Level `n`'s bytes as the GPU reads them, read from `payloads` and put back where Oodle Texture rearranged
     /// them; none where the cook kept none or the file it lies in is not there.
     pub fn level<'p: 'r, 'r>(&self, n: usize, payloads: &Payloads<'p>, unprep: &'r mut Unprep) -> Result<Option<&'r [u8]>, Refused> {
-        let level = self.levels.get(n).ok_or(Refused::Layout("a level's number"))?;
-        let Some(bytes) = payloads.at(level.place)? else { return Ok(None) };
-        match &level.prep {
+        let place = self.levels.get(n).ok_or(NUMBER)?.place;
+        payloads.at(place)?.map(|bytes| self.level_in(n, bytes, unprep)).transpose()
+    }
+
+    /// [`Texture::level`] out of the bytes at its [`Level::place`] alone.
+    pub fn level_in<'r>(&self, n: usize, bytes: &'r [u8], unprep: &'r mut Unprep) -> Result<&'r [u8], Refused> {
+        match &self.levels.get(n).ok_or(NUMBER)?.prep {
             Some(header) if header.rearranged() => {
                 unprep.decoder.decode(header, bytes, &mut unprep.out).map_err(|_| Refused::Layout("a rearranged level"))?;
-                Ok(Some(&unprep.out))
+                Ok(&unprep.out)
             }
-            _ => Ok(Some(bytes)),
+            _ => Ok(bytes),
         }
     }
 }

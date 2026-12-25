@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+use std::borrow::Cow;
 use std::ops::Range;
 
 use crate::stated::Of;
@@ -14,6 +15,7 @@ const NO_INDEX: i32 = -1;
 /// hash a shader library names the map by, and each texture its uniform buffer binds by the parameter's name, in the
 /// order a shader's resource table counts them (resource `2k` is entry `k`), none for a texture no parameter names.
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct InlineMap {
     /// Where its resource lies in the export's bytes.
     pub at: Range<usize>,
@@ -85,7 +87,7 @@ fn map(data: &[u8], at: Range<usize>, names: &[String], frozen: &Frozen) -> Resu
     Ok(InlineMap { textures: textures(content, &spelled, &patched, frozen)?, at })
 }
 
-fn textures(content: &[u8], spelled: &[String], patched: &[(usize, usize)], frozen: &Frozen) -> Result<Vec<Option<String>>, Refused> {
+fn textures(content: &[u8], spelled: &[Cow<str>], patched: &[(usize, usize)], frozen: &Frozen) -> Result<Vec<Option<String>>, Refused> {
     let mut c = Cursor::new(content);
     c.seek(frozen.textures)?;
     let (pointer, count) = (c.i64()?, c.i32()?);
@@ -103,7 +105,7 @@ fn textures(content: &[u8], spelled: &[String], patched: &[(usize, usize)], froz
                 return Err(Refused::Layout("a texture parameter's index"));
             }
             let patch = patched.get(patched.partition_point(|(place, _)| *place < at)).filter(|(place, _)| *place == at);
-            Ok(patch.map(|(_, name)| spelled[*name].clone()))
+            Ok(patch.map(|(_, name)| spelled[*name].to_string()))
         })
         .collect()
 }

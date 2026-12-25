@@ -1,11 +1,11 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use crate::{Departures, Extractor, Guid, Keys, Pak, Refused};
+use crate::{PakDepartures, Extractor, Guid, Keys, Pak, Refused};
 use read_at::ReadAt;
 use urtext_unreal_fixtures::{pak, pak_as, pak_deleting, File, Layout, Packing, KEY, OTHER};
 
-const REORDERED: Departures = Departures { version: Some(12), bits_reordered: true, partly_encrypted: true, size_first: true };
+const REORDERED: PakDepartures = PakDepartures { version: Some(12), bits_reordered: true, partly_encrypted: true, size_first: true };
 
 fn data(n: usize, seed: usize) -> Vec<u8> {
     (0..n).map(|i| ((i * 31 + seed * 7) % 251) as u8).collect()
@@ -15,7 +15,7 @@ fn keys(keys: &[&[u8; 32]]) -> Keys {
     keys.iter().map(|key| **key).collect()
 }
 
-fn read_back(bytes: &dyn ReadAt, keys: &Keys, departures: Departures, keep: &dyn crate::Keep) -> Vec<(String, Vec<u8>)> {
+fn read_back(bytes: &dyn ReadAt, keys: &Keys, departures: PakDepartures, keep: &dyn crate::Keep) -> Vec<(String, Vec<u8>)> {
     let pak = Pak::open(bytes, keys, departures, keep).expect("opens");
     let mut extractor = Extractor::default();
     pak.paths()
@@ -35,9 +35,9 @@ fn a_stock_pak_gives_back_each_kept_file_stored_whole_or_in_blocks() {
         File { path: "Game/c.ubulk", data: data(50, 3), compressed: true, encrypted: None },
     ];
     let built = pak(&files, false, None);
-    let read = read_back(&built.bytes, &Keys::default(), Departures::default(), &|path: &str| !path.ends_with(".ubulk"));
+    let read = read_back(&built.bytes, &Keys::default(), PakDepartures::STOCK, &|path: &str| !path.ends_with(".ubulk"));
     assert_eq!(read, vec![("Game/a.uasset".to_string(), files[0].data.clone()), ("Game/b.uexp".to_string(), files[1].data.clone())]);
-    let pak = Pak::open(&built.bytes, &Keys::default(), Departures::default(), &|_: &str| true).expect("opens");
+    let pak = Pak::open(&built.bytes, &Keys::default(), PakDepartures::STOCK, &|_: &str| true).expect("opens");
     assert_eq!(pak.entry(1).expect("an entry").data(), built.data_at[1]);
 }
 
@@ -56,7 +56,7 @@ fn a_pak_of_every_version_gives_back_its_files_by_the_codec_it_names_encrypted_o
             let files = files(key.map(|_| 0));
             let built = pak_as(&files, &["Game/A/gone.uasset"], &Layout { version, names, packing, key, ..Layout::default() });
             let keys = keys(&[&OTHER, &KEY]);
-            let pak = Pak::open(&built.bytes, &keys, Departures::default(), &|path: &str| path != "Game/B/one.uexp").expect("opens");
+            let pak = Pak::open(&built.bytes, &keys, PakDepartures::STOCK, &|path: &str| path != "Game/B/one.uexp").expect("opens");
             let of = format!("{packing:?} in version {version} naming {names}, encrypted: {}", key.is_some());
             assert_eq!(pak.paths().map(|(_, path)| path).collect::<Vec<_>>(), ["Game/A/whole.uasset", "Game/A/blocks.uexp", "Game/A/again.uexp"], "{of}");
             assert_eq!(pak.deleted().collect::<Vec<_>>(), ["Game/A/gone.uasset"], "{of}");
@@ -77,15 +77,15 @@ fn a_pak_of_every_version_gives_back_its_files_by_the_codec_it_names_encrypted_o
 fn a_folder_is_asked_of_once_for_the_files_that_follow_each_other_in_it() {
     struct Asked(std::sync::Mutex<Vec<String>>);
     impl crate::Keep for Asked {
-        fn folder<'k>(&'k self, folder: &'k str) -> Option<crate::Names<'k>> {
+        fn folder<'k>(&'k self, folder: &'k str) -> Option<crate::KeptNames<'k>> {
             self.0.lock().expect("one thread").push(folder.to_string());
-            (folder != "Game/B/").then(|| Box::new(|name: &str| name != "b") as crate::Names<'k>)
+            (folder != "Game/B/").then(|| Box::new(|name: &str| name != "b") as crate::KeptNames<'k>)
         }
     }
     let files = ["Game/A/a", "Game/A/b", "Game/B/a", "Game/B/C/a", "Game/A/c"].map(|path| File { path, data: vec![1], compressed: false, encrypted: None });
     let built = pak_as(&files, &[], &Layout { version: 7, ..Layout::default() });
     let asked = Asked(Default::default());
-    let pak = Pak::open(&built.bytes, &Keys::default(), Departures::default(), &asked).expect("opens");
+    let pak = Pak::open(&built.bytes, &Keys::default(), PakDepartures::STOCK, &asked).expect("opens");
     assert_eq!(pak.paths().map(|(_, path)| path).collect::<Vec<_>>(), ["Game/A/a", "Game/B/C/a", "Game/A/c"]);
     assert_eq!(asked.0.into_inner().expect("one thread"), ["Game/A/", "Game/B/", "Game/B/C/", "Game/A/"]);
 }
@@ -121,7 +121,7 @@ fn a_pak_none_of_the_keys_opens_is_refused_by_its_guid() {
 
 #[test]
 fn a_file_that_is_no_pak_is_refused_for_what_it_lacks() {
-    let open = |bytes: &Vec<u8>| Pak::open(bytes, &Keys::default(), Departures::default(), &|_: &str| true).err();
+    let open = |bytes: &Vec<u8>| Pak::open(bytes, &Keys::default(), PakDepartures::STOCK, &|_: &str| true).err();
     assert_eq!(open(&vec![0; 10]), Some(Refused::Short));
     assert_eq!(open(&vec![0; 300]), Some(Refused::Magic));
     let mut built = pak(&[], false, None).bytes;
@@ -137,7 +137,7 @@ fn a_file_that_is_no_pak_is_refused_for_what_it_lacks() {
 #[test]
 fn an_entry_claiming_more_than_a_block_holds_is_refused_before_it_is_made() {
     let built = pak(&[File { path: "Game/a.uexp", data: data(100, 1), compressed: true, encrypted: None }], false, None);
-    let pak = Pak::open(&built.bytes, &Keys::default(), Departures::default(), &|_: &str| true).expect("opens");
+    let pak = Pak::open(&built.bytes, &Keys::default(), PakDepartures::STOCK, &|_: &str| true).expect("opens");
     let mut entry = pak.entry(0).expect("an entry");
     for (size, refused) in [(1 << 45, Refused::Layout("a block's size")), (1 << 31, Refused::Corrupt)] {
         (entry.size, entry.block_size) = (size, size);

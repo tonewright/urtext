@@ -85,7 +85,7 @@ fn a_library_in_a_compressed_pak_entry_reads_as_it_does_from_memory() {
     let bytes = built();
     let files = [File { path: "Game/Lib.ushaderbytecode", data: bytes.clone(), compressed: true, encrypted: None }];
     let built = pak(&files, false, None);
-    let pak = Pak::open(&built.bytes, &Keys::default(), urtext_pak::Departures::default(), &|_: &str| true).expect("opens");
+    let pak = Pak::open(&built.bytes, &Keys::default(), urtext_pak::PakDepartures::STOCK, &|_: &str| true).expect("opens");
     let mut extractor = Extractor::default();
     let mut member = Member::new(&mut extractor, &pak, &built.bytes, pak.entry(0).expect("an entry"));
     let library = ShaderLibrary::read(&mut member).expect("reads");

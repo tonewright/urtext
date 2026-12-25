@@ -8,6 +8,7 @@ const BUFFERS: u8 = b'u';
 
 /// A texture register a shader binds from one of its uniform buffers: the buffer's name and the resource's index in it.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct TextureBind {
     /// The register.
     pub register: u32,

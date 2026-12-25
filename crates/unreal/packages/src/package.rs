@@ -64,16 +64,18 @@ pub(crate) enum Import {
 /// An object a package names by its index: one it imports, by its class and the path and name it has in the package
 /// holding it, or one of its own exports, by its number.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Reference {
+#[non_exhaustive]
+pub enum Reference<'p> {
     /// Imported from the package the engine names `package` (`/Game/…/T_Hair_D`).
+    #[non_exhaustive]
     Imported {
         /// Its class's name; none for one of the engine's own objects a container's package imports, and for one of a
         /// package not given to [`Package::link`].
-        class: Option<String>,
+        class: Option<Cow<'p, str>>,
         /// The path of the package holding it.
-        package: String,
+        package: Cow<'p, str>,
         /// Its own name there.
-        name: String,
+        name: Cow<'p, str>,
     },
     /// Its own export of this number.
     Exported(usize),
@@ -81,6 +83,18 @@ pub enum Reference {
     /// [`Package::unlinked`] lists, or that was linked and does not export it; or of the engine's own objects where no
     /// [`Scripts`](crate::Scripts) were given or they do not hold it.
     Unlinked,
+}
+
+impl Reference<'_> {
+    /// It, on its own: what a caller keeps once its package is gone.
+    pub fn into_owned(self) -> Reference<'static> {
+        let owned = |text: Cow<str>| Cow::Owned(text.into_owned());
+        match self {
+            Reference::Imported { class, package, name } => Reference::Imported { class: class.map(owned), package: owned(package), name: owned(name) },
+            Reference::Exported(n) => Reference::Exported(n),
+            Reference::Unlinked => Reference::Unlinked,
+        }
+    }
 }
 
 /// A cooked package's header read, a `.uasset` or the start of a container's package: its names, the classes it imports
@@ -180,7 +194,7 @@ impl<'a> Package<'a> {
 
     /// The object `index` names, as a property or a map holds it: none for null, an index the package does not hold or
     /// an import lying in no package.
-    pub fn reference(&self, index: i32) -> Option<Reference> {
+    pub fn reference(&self, index: i32) -> Option<Reference<'_>> {
         if index > 0 {
             let n = index as usize - 1;
             return (n < self.exports.len()).then_some(Reference::Exported(n));
@@ -200,19 +214,19 @@ impl<'a> Package<'a> {
     }
 
     /// The objects it imports, in the order it lists them, a package itself left out.
-    pub fn imports(&self) -> impl Iterator<Item = Reference> + '_ {
+    pub fn imports(&self) -> impl Iterator<Item = Reference<'_>> + '_ {
         (0..self.imports.len() as i32).filter_map(|n| self.reference(-n - 1))
     }
 
     /// The packages it imports from, by the path the engine names each, in the order it lists them; without those of
     /// [`Package::unlinked`] that a container's package names by a number alone, as Unreal 4's to 5.2's do.
-    pub fn packages(&self) -> impl Iterator<Item = String> + '_ {
+    pub fn packages(&self) -> impl Iterator<Item = Cow<'_, str>> + '_ {
         let listed = self.imports.iter().filter_map(|import| match *import {
             Import::Listed { outer: 0, name, .. } => Some(self.spelled(name)),
             Import::Listed { .. } => None,
-            Import::Apart(object) => self.links.as_ref()?.script_package(object).map(str::to_string),
+            Import::Apart(object) => self.links.as_ref()?.script_package(object).map(Cow::Borrowed),
         });
-        listed.chain(self.links.iter().flat_map(|links| links.paths()).map(str::to_string))
+        listed.chain(self.links.iter().flat_map(|links| links.paths()).map(Cow::Borrowed))
     }
 
     /// The packages a container's package imports from that were not given to [`Package::link`]: none for a `.uasset`,
@@ -239,8 +253,9 @@ impl<'a> Package<'a> {
         self.links.as_ref().map(|links| &links.path[..])
     }
 
-    /// The packages holding every object of the class named `class` it imports, where it knows the class of what it imports.
-    pub fn imported_of(&self, class: &str) -> Vec<String> {
+    /// The packages holding every object of the class named `class` it imports, where it knows the class of what it imports:
+    /// of a container's, once it is linked.
+    pub fn imported_of(&self, class: &str) -> Vec<Cow<'_, str>> {
         let imported = |reference| match reference {
             Reference::Imported { class: Some(held), package, .. } if one_name(&held, class) => Some(package),
             _ => None,
@@ -254,7 +269,7 @@ impl<'a> Package<'a> {
     }
 
     /// `name` spelled as the engine spells it: its text, and its number less one after an underscore where not zero.
-    pub fn spelled(&self, name: Name) -> String {
+    pub fn spelled(&self, name: Name) -> Cow<'_, str> {
         spell(self.text(name), name.number)
     }
 
@@ -328,9 +343,9 @@ pub(crate) fn place(index: i32) -> Option<usize> {
     usize::try_from(-i64::from(index) - 1).ok()
 }
 
-pub(crate) fn spell(text: &str, number: u32) -> String {
+pub(crate) fn spell(text: &str, number: u32) -> Cow<'_, str> {
     match number {
-        0 => text.to_string(),
-        n => [text, "_", &(n - 1).to_string()].concat(),
+        0 => text.into(),
+        n => [text, "_", &(n - 1).to_string()].concat().into(),
     }
 }

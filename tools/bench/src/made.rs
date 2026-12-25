@@ -20,10 +20,10 @@ pub fn measure() {
     let paths = (0..FILES).map(|n| File { path: Box::leak(format!("Game/Made/F{:03}/T_{n}.uasset", n % 500).into_boxed_str()), data: vec![0; 16], compressed: false, encrypted: None });
     let index = pak(&paths.collect::<Vec<File>>(), false, Some(&KEY)).bytes;
     let keys: Keys = [KEY].into_iter().collect();
-    row(&format!("open an encrypted pak of {FILES} files"), || Pak::open(&index, &keys, urtext_pak::Departures::default(), &|_: &str| true).expect("opens").paths().count());
+    row(&format!("open an encrypted pak of {FILES} files"), || Pak::open(&index, &keys, urtext_pak::PakDepartures::STOCK, &|_: &str| true).expect("opens").paths().count());
 
     let sealed = pak(&[File { path: "Game/large.ubulk", data: noise(LARGE), compressed: false, encrypted: Some(0) }], false, Some(&KEY)).bytes;
-    let (held, mut extractor, mut out) = (Pak::open(&sealed, &keys, urtext_pak::Departures::default(), &|_: &str| true).expect("opens"), Extractor::default(), Vec::new());
+    let (held, mut extractor, mut out) = (Pak::open(&sealed, &keys, urtext_pak::PakDepartures::STOCK, &|_: &str| true).expect("opens"), Extractor::default(), Vec::new());
     let entry = held.entry(0).expect("an entry");
     rate("read an encrypted file", LARGE, || extractor.read(&held, &sealed, &entry, &mut out).expect("reads"));
 

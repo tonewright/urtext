@@ -15,7 +15,7 @@ fn instance() -> Material {
     Material { class: "MaterialInstanceConstant", ..Material::default() }
 }
 
-fn imported(class: &str, package: &str, name: &str) -> Option<Reference> {
+fn imported<'a>(class: &'a str, package: &'a str, name: &'a str) -> Option<Reference<'a>> {
     Some(Reference::Imported { class: Some(class.into()), package: package.into(), name: name.into() })
 }
 

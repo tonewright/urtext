@@ -204,6 +204,7 @@ dependencies = [
  "urtext-mounted",
  "urtext-packages",
  "urtext-pak",
+ "urtext-unreal",
  "urtext-unreal-fixtures",
 ]
 
@@ -302,6 +303,16 @@ dependencies = [
  "urtext-blocks",
  "urtext-cursor",
  "urtext-index",
+]
+
+[[package]]
+name = "urtext-unreal"
+version = "0.1.0"
+dependencies = [
+ "read-at",
+ "urtext-mounted",
+ "urtext-names",
+ "urtext-packages",
 ]
 
 [[package]]

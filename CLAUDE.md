@@ -1,6 +1,6 @@
 # Working in Urtext
 
-**Status:** built, 2026-12-24. The rules of this repository, for people and agents alike.
+**Status:** built, 2026-12-25. The rules of this repository, for people and agents alike.
 
 Urtext reads the files games ship, as their engine wrote them, without the engine. It is a library for anyone who makes
 a tool for a game's files; Overtone is its first user. It says what a file holds, never what a game means by it.
@@ -21,7 +21,10 @@ since a test is not what ships.
 | Layer | Holds |
 | :--- | :--- |
 | `base` | what is no engine's file: the codecs, and the source of bytes |
-| `unreal` | Unreal Engine: how it names a thing, how it writes a number and a string, its paks and IoStore containers and what mounts them, its cooked packages, and each made for tests |
+| `unreal` | Unreal Engine: how it names a thing, how it writes a number and a string, its paks and IoStore containers and what mounts them, its cooked packages, each made for tests, and `urtext-unreal`, the one crate a host depends on |
+
+`tools` holds what is no library: the `urtext` program, made on `urtext-unreal` alone; the bench, which times the parts
+as well; `given`, which gives both a game from a command line; and what checks the rest.
 
 An engine is a folder, and one engine's crates never use another's. A crate of `base` has a plain name, which means the
 same in any project (`kraken`), and depends on nothing. Every other is `urtext-<folder>` (`urtext-pak`), as its folder's
@@ -57,17 +60,18 @@ name alone says too little where a host lists it.
 - **Every test earns its place.** One test a claim, named as the claim. Before adding one, find the test that covers it
   and extend that. No test asserts a time it measured, reads a game's files or leaves anything on the disk.
 - **Every bug fixed leaves a case** that failed before it.
-- **No game's file in the repository**, nor a piece of one: a case is made by `urtext-unreal-fixtures` or `kraken-fixtures`. No run's output,
-  no machine's path, no player's name.
+- **No game's file in the repository**, nor a piece of one: a case is made by `urtext-unreal-fixtures` or
+  `kraken-fixtures`. No run's output, no machine's path, no player's name.
 - **What a reader derives from is in [NOTICES](NOTICES.md)**, with its licence, in the change that brings it.
 - **A character has no gender in our words**: say the character, its name or the body.
 - **Words**: plain, short, present tense, for a reader who has not seen the code.
 - **Never run `cargo fmt`.** The code is hand-formatted.
 - **Dependencies are few and named once**, in the root manifest. A new one says in its commit what it saves.
 
-`cargo test -p checks` runs the rules our repositories share, which are Metronome's. It holds the layers, the crates' names, the sizes, the licence header, names that say nothing, a game
-named in the code, a key or a machine's path anywhere, comments that point at another repository's records, and the docs' status, length, links and index.
-What is over a ceiling today is listed in `tools/checks/over.txt`, and that list only shrinks.
+`cargo test -p checks` runs the rules our repositories share, which are Metronome's. It holds the layers, the crates'
+names, the sizes, the licence header, names that say nothing, a game named in the code, a key or a machine's path
+anywhere, comments that point at another repository's records, and the docs' status, length, links and index. What is
+over a ceiling today is listed in `tools/checks/over.txt`, and that list only shrinks.
 
 ## Working
 

@@ -1,0 +1,24 @@
+[package]
+name = "urtext-unreal"
+version.workspace = true
+edition.workspace = true
+description = "Unreal Engine's files read without the engine: a game's paks and containers mounted, and what the packages in them hold"
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+# Where a caller's bytes come from.
+read-at.workspace = true
+# The paks and containers a game's files lie in.
+urtext-mounted.workspace = true
+# A path as the game names it.
+urtext-names.workspace = true
+# What a package holds.
+urtext-packages.workspace = true
+
+[dev-dependencies]
+# The files its tests read, made in memory.
+urtext-unreal-fixtures.workspace = true
+
+[lints]
+workspace = true

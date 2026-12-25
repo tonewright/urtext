@@ -7,6 +7,7 @@
 
 mod codecs;
 mod container;
+mod game;
 mod packages;
 mod pak;
 mod seeds;

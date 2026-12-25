@@ -2,18 +2,20 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use urtext_packages::Ranges;
-use urtext_mounted::{Mounted, Reader};
-use urtext_pak::{Departures, Extractor, Keys, Pak};
+use urtext_mounted::{archives, Mounted, Reader};
+use urtext_pak::{PakDepartures, Extractor, Keys, Pak};
 use urtext_unreal_fixtures::KEY;
 
-const REORDERED: Departures = Departures { version: Some(12), bits_reordered: true, partly_encrypted: true, size_first: true };
+use crate::game::packages;
+
+const REORDERED: PakDepartures = PakDepartures { version: Some(12), bits_reordered: true, partly_encrypted: true, size_first: true };
 const MOST_READ: u64 = 1 << 20;
 
 /// The reader of paks: a byte saying whether its entries are reordered, then the pak, its key that of the fixtures. A
 /// range of an entry is what the whole holds there.
 pub fn pak(input: &[u8]) -> bool {
     let Some((&flags, bytes)) = input.split_first() else { return false };
-    let departures = if flags & 1 == 0 { Departures::default() } else { REORDERED };
+    let departures = if flags & 1 == 0 { PakDepartures::STOCK } else { REORDERED };
     let (bytes, keys) = (bytes.to_vec(), Keys::from_iter([KEY]));
     let Ok(pak) = Pak::open(&bytes, &keys, departures, &|_: &str| true) else { return false };
     _ = (pak.guid(), pak.deleted().count(), pak.paths().count());
@@ -27,13 +29,15 @@ pub fn pak(input: &[u8]) -> bool {
         }
     }
     let (mut mounted, mut reader) = (Mounted::default(), Reader::default());
-    mounted.mount(bytes, pak);
+    let archive = archives([("a.pak".to_string(), bytes)]).remove(0);
+    archive.open(&keys, departures, &|_: &str| true).unwrap_or_else(|why| panic!("{why}"));
+    mounted.mount(archive);
     for path in mounted.paths().take(8) {
         assert!(mounted.holds(path));
         if mounted.member(path, &mut reader).is_ok_and(|member| member.is_some_and(|member| member.len() <= MOST_READ)) {
             _ = mounted.read(path, &mut reader, &mut whole);
         }
     }
-    _ = mounted.stems();
+    packages(mounted, flags & 1 != 0);
     true
 }

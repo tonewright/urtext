@@ -50,5 +50,5 @@ fn a_name_is_its_entry_in_the_name_map_and_a_number_after_it() {
     let [texture, provider] = package.exports() else { panic!("two exports") };
     let texts: Vec<&str> = package.name_texts().collect();
     assert_eq!((texts.len(), texts[texture.name.index()], texts[provider.name.index()]), (package.name_count(), "T_Skin", "Provider"));
-    assert_eq!((texture.name.numbered(), provider.name.numbered(), package.spelled(texture.name)), (true, false, "T_Skin_1".to_string()));
+    assert_eq!((texture.name.numbered(), provider.name.numbered(), package.spelled(texture.name)), (true, false, "T_Skin_1".into()));
 }

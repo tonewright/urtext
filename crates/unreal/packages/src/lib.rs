@@ -34,17 +34,16 @@ mod typed;
 mod value;
 mod vertices;
 
-pub use bc7prep::Header;
 pub use buffers::{Buffers, Influence};
 pub use bulk::{Payloads, Place};
 pub use bundle::Shared;
 pub use departures::{Departures, Frozen};
-pub use library::{Hash, ShaderLibrary};
+pub use library::{ShaderHash, ShaderLibrary};
 pub use material::{MaterialInstance, TextureParameter, CLASSES as MATERIAL_CLASSES};
 pub use mesh::{Lod, Section, SkeletalMesh, Slot};
 pub use morph::MorphTarget;
 pub use package::{Export, Name, Package, Reference};
-pub use properties::{find, properties, rows, Property};
+pub use properties::{find, properties, rows, Property, Row};
 pub use scripts::Scripts;
 pub use shader_code::{parameter_of, texture_binds, TextureBind};
 pub use shader_maps::{inline_maps, InlineMap};
@@ -58,7 +57,3 @@ pub use value::Value;
 
 #[cfg(test)]
 mod tests;
-
-#[cfg(doctest)]
-#[doc = include_str!("../../../../README.md")]
-struct Readme;

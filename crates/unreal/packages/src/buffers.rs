@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use crate::bulk::Place;
 use crate::mesh::{Layout, Lod, Section};
 use crate::vertices::{self, Vertices};
 use crate::Payloads;
@@ -11,6 +10,7 @@ const MOST_INFLUENCES: usize = 12;
 
 /// A bone moving a vertex.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Influence {
     /// Its place in its section's bone list.
     pub local: u16,
@@ -148,16 +148,14 @@ impl<'a> Buffers<'a> {
 }
 
 impl Lod {
-    /// Whether the cook kept its buffers, wherever they lie: a server's keeps none, nor does one for a platform that never
-    /// draws it.
-    pub fn is_drawn(&self) -> bool {
-        self.buffers != Place::Absent
+    /// Its buffers, read from `payloads`; none where the file they lie in is not there or the cook kept none,
+    /// refused where a section's vertices or indices lie past them.
+    pub fn buffers<'p>(&self, payloads: &Payloads<'p>) -> Result<Option<Buffers<'p>>, Refused> {
+        payloads.at(self.place)?.map(|bytes| self.buffers_in(bytes)).transpose()
     }
 
-    /// Its buffers, read from `payloads`; none where the file they lie in is not there or the cook kept none
-    /// ([`Lod::is_drawn`]), refused where a section's vertices or indices lie past them.
-    pub fn buffers<'p>(&self, payloads: &Payloads<'p>) -> Result<Option<Buffers<'p>>, Refused> {
-        let Some(bytes) = payloads.at(self.buffers)? else { return Ok(None) };
+    /// [`Lod::buffers`] out of the bytes at its [`Lod::place`] alone.
+    pub fn buffers_in<'p>(&self, bytes: &'p [u8]) -> Result<Buffers<'p>, Refused> {
         let mut c = Cursor::new(bytes);
         c.skip(2)?;
         let read = match self.layout {
@@ -184,7 +182,7 @@ impl Lod {
         if !matches!(read.index, 2 | 4) || !self.sections.iter().all(within) {
             return Err(Refused::Layout("a level's buffers"));
         }
-        Ok(Some(read))
+        Ok(read)
     }
 }
 

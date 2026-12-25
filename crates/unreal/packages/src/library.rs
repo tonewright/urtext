@@ -11,7 +11,7 @@ const GAP: u64 = 64 * 1024;
 const BATCH: u64 = 4 * 1024 * 1024;
 
 /// A shader map's SHA-1, which a material keeps and a library lists.
-pub type Hash = [u8; 20];
+pub type ShaderHash = [u8; 20];
 
 #[derive(Default)]
 struct Prefix(u64);
@@ -41,7 +41,7 @@ struct Code {
 /// A shader library of Unreal's (`ShaderArchive-*.ushaderbytecode`): which shaders each shader map holds, and each
 /// shader's compressed bytes by range, so one shader of gigabytes costs a few blocks.
 pub struct ShaderLibrary {
-    hashes: Vec<Hash>,
+    hashes: Vec<ShaderHash>,
     by_prefix: HashMap<u64, u32, BuildHasherDefault<Prefix>>,
     crowded: Vec<u32>,
     spans: Vec<(u32, u32)>,
@@ -77,7 +77,7 @@ impl ShaderLibrary {
         let mut c = Cursor::new(&head);
         c.skip(8)?;
         let n = |k: usize| counts[k] as usize;
-        let hashes: Vec<Hash> = (0..n(0)).map(|_| c.take(20).map(|h| h.try_into().expect("20 bytes"))).collect::<Result<_, _>>()?;
+        let hashes: Vec<ShaderHash> = (0..n(0)).map(|_| c.take(20).map(|h| h.try_into().expect("20 bytes"))).collect::<Result<_, _>>()?;
         c.skip(4 + 20 * n(1) + 4)?;
         let mut spans = Vec::with_capacity(n(2));
         for _ in 0..n(2) {
@@ -116,7 +116,7 @@ impl ShaderLibrary {
     }
 
     /// The map `hash` names.
-    pub fn map(&self, hash: &Hash) -> Option<usize> {
+    pub fn map(&self, hash: &ShaderHash) -> Option<usize> {
         let found = self.by_prefix.get(&prefix(hash)).map(|&map| map as usize).filter(|&map| self.hashes[map] == *hash);
         found.or_else(|| {
             let from = self.crowded.partition_point(|&map| self.hashes[map as usize] < *hash);

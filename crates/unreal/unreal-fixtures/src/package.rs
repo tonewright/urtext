@@ -168,7 +168,14 @@ pub enum Bulk {
     /// At the end of the export, this many bytes of 0xa7.
     AtEnd(u32),
     /// In the `.ubulk` at `at`, offset by the bulk start where `fixed`.
-    Ubulk { at: i64, len: u32, fixed: bool },
+    Ubulk {
+        /// Where in it.
+        at: i64,
+        /// How many bytes.
+        len: u32,
+        /// Whether the bulk start is taken off that place.
+        fixed: bool,
+    },
     /// In the `.uptnl`.
     Optional(u32),
     /// Nowhere.

@@ -11,13 +11,13 @@ mod footer;
 mod member;
 mod pak;
 
-pub use departures::Departures;
+pub use departures::PakDepartures;
 pub use entry::Entry;
 pub use extract::Extractor;
 pub use member::Member;
 pub use pak::Pak;
 pub use urtext_cursor::{Guid, Refused};
-pub use urtext_index::{Keep, Key, Keys, Names};
+pub use urtext_index::{Keep, Key, Keys, KeptNames};
 
 #[cfg(test)]
 mod tests;

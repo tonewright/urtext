@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use crate::{Package, Reference, Scripts};
+use std::borrow::Cow;
 use std::collections::HashMap;
 use urtext_names::{hashed, PackageId};
 
@@ -80,23 +81,23 @@ impl<'a> Links<'a> {
         }
     }
 
-    pub(crate) fn reference(&self, object: u64) -> Option<Reference> {
+    pub(crate) fn reference(&self, object: u64) -> Option<Reference<'_>> {
         let known = match object >> 62 {
             SCRIPT if self.script_package(object).is_some() => return None,
-            SCRIPT => self.script(object).and_then(|scripts| scripts.find(object)).map(|held| (held.class.map(str::to_string), held.package, held.name)),
+            SCRIPT => self.script(object).and_then(|scripts| scripts.find(object)).map(|held| (held.class, held.package, held.name)),
             PACKAGE => self.imported(object),
             _ => return None,
         };
-        Some(known.map_or(Reference::Unlinked, |(class, package, name)| Reference::Imported { class, package: package.to_string(), name: name.to_string() }))
+        Some(known.map_or(Reference::Unlinked, |(class, package, name)| Reference::Imported { class: class.map(Cow::Borrowed), package: package.into(), name: name.into() }))
     }
 
     fn told(&self, object: u64) -> Option<&Told> {
         self.found.get(&object).map(|&n| &self.told[n as usize])
     }
 
-    fn imported(&self, object: u64) -> Option<(Option<String>, &str, &str)> {
+    fn imported(&self, object: u64) -> Option<(Option<&str>, &str, &str)> {
         if let Some(told) = self.told(object) {
-            return Some((told.class.clone(), self.packages[told.package as usize].path.as_deref()?, &told.name));
+            return Some((told.class.as_deref(), self.packages[told.package as usize].path.as_deref()?, &told.name));
         }
         // Most packages hold one object, named as the package is: its name's hash says whether this is it.
         let (package, hash) = self.parted(object)?;
@@ -144,7 +145,7 @@ impl<'a> Links<'a> {
             // Where two exports show one hash, the first is taken.
             objects.for_each(|&(_, object)| _ = self.found.entry(object).or_insert(told));
             if wanted.get(from).is_some_and(|&(public, object)| public == export.public && self.found[&object] == told) {
-                self.told.push(Told { package, class: held.class(export).map(str::to_string), name: held.spelled(export.name) });
+                self.told.push(Told { package, class: held.class(export).map(str::to_string), name: held.spelled(export.name).into_owned() });
             }
         }
     }

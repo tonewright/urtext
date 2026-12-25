@@ -8,7 +8,7 @@ mod keep;
 mod key;
 mod paths;
 
-pub use keep::{Keep, Names};
+pub use keep::{Keep, KeptNames};
 pub use key::{Key, Keys};
 pub use paths::{mount_point, Paths};
 

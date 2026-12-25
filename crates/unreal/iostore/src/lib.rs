@@ -15,10 +15,10 @@ mod table;
 pub use container::{part_name, Chunk, Container};
 pub use extract::Extractor;
 pub use header::Header;
-pub use id::{ChunkId, Kind};
+pub use id::{ChunkId, ChunkKind};
 pub use member::Member;
 pub use urtext_cursor::{Guid, Refused};
-pub use urtext_index::{Keep, Key, Keys, Names};
+pub use urtext_index::{Keep, Key, Keys, KeptNames};
 pub use urtext_names::PackageId;
 
 #[cfg(test)]

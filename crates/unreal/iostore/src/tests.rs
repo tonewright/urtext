@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 use read_at::ReadAt;
 use urtext_unreal_fixtures::{container, listing, Cooked, Packing, Shelving, KEY, OTHER};
 
-use crate::{Chunk, ChunkId, Container, Extractor, Guid, Header, Keys, Kind, PackageId, Refused};
+use crate::{Chunk, ChunkId, Container, Extractor, Guid, Header, Keys, ChunkKind, PackageId, Refused};
 
 const PACKINGS: [Packing; 5] = [Packing::Oodle, Packing::Lz4, Packing::Zlib, Packing::Gzip, Packing::Zstd];
 
@@ -69,12 +69,12 @@ fn a_container_of_every_version_gives_back_its_chunks_by_path_and_by_id_whatever
             assert_eq!(container.chunks().count(), chunks.len());
             for (chunk, cooked) in told(&container, &chunks) {
                 let id = chunk.id();
-                let kind = [Kind::Package, Kind::Bulk, Kind::Header][kinds.iter().position(|&kind| kind == cooked.id[11]).expect("a kind")];
+                let kind = [ChunkKind::Package, ChunkKind::Bulk, ChunkKind::Header][kinds.iter().position(|&kind| kind == cooked.id[11]).expect("a kind")];
                 assert_eq!((id, id.number(), container.find(&id).map(|found| found.n)), (ChunkId::new(cooked.id[0].into(), 1, kind), cooked.id[0].into(), Some(chunk.n)), "{of}");
                 extractor.read(&parts, chunk, &mut out).expect("reads");
                 assert!(out == cooked.data, "{of}");
             }
-            assert_eq!([Kind::Package, Kind::InitialLoad, Kind::Other(200)].map(|kind| container.find(&ChunkId::new(8, 1, kind)).is_none()), [true; 3], "{of}");
+            assert_eq!([ChunkKind::Package, ChunkKind::InitialLoad, ChunkKind::Other(200)].map(|kind| container.find(&ChunkId::new(8, 1, kind)).is_none()), [true; 3], "{of}");
         }
     }
 }
@@ -83,9 +83,9 @@ fn a_container_of_every_version_gives_back_its_chunks_by_path_and_by_id_whatever
 fn a_walk_asks_of_each_folder_with_files_once_and_then_of_its_names() {
     struct Hats(std::sync::Mutex<Vec<String>>);
     impl crate::Keep for Hats {
-        fn folder<'k>(&'k self, folder: &'k str) -> Option<crate::Names<'k>> {
+        fn folder<'k>(&'k self, folder: &'k str) -> Option<crate::KeptNames<'k>> {
             self.0.lock().expect("one thread").push(folder.to_string());
-            folder.starts_with("Game/Hats/").then(|| Box::new(|name: &str| name.ends_with(".uasset")) as crate::Names<'k>)
+            folder.starts_with("Game/Hats/").then(|| Box::new(|name: &str| name.ends_with(".uasset")) as crate::KeptNames<'k>)
         }
     }
     let (toc, _) = container(&chunks([1, 2, 6]), &Shelving::default());

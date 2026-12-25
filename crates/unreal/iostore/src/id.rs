@@ -4,7 +4,7 @@
 /// What a chunk holds, whichever number the engine's version gives it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
-pub enum Kind {
+pub enum ChunkKind {
     /// A package: its header, and its objects after it.
     Package,
     /// A package's bulk data, a `.ubulk`.
@@ -19,7 +19,7 @@ pub enum Kind {
     InitialLoad,
     /// The names every package shares, in Unreal 4.
     Names,
-    /// The hashes of [`Kind::Names`].
+    /// The hashes of [`ChunkKind::Names`].
     NameHashes,
     /// What packages a container holds, and what each needs.
     Header,
@@ -31,33 +31,33 @@ pub enum Kind {
     Other(u8),
 }
 
-const SHARED: [Kind; 4] = [Kind::Package, Kind::Bulk, Kind::OptionalBulk, Kind::MappedBulk];
+const SHARED: [ChunkKind; 4] = [ChunkKind::Package, ChunkKind::Bulk, ChunkKind::OptionalBulk, ChunkKind::MappedBulk];
 
-impl Kind {
-    pub(crate) fn told(number: u8, renumbered: bool) -> Kind {
+impl ChunkKind {
+    pub(crate) fn told(number: u8, renumbered: bool) -> ChunkKind {
         let first = if renumbered { 1 } else { 2 };
         if let Some(&kind) = number.checked_sub(first).and_then(|n| SHARED.get(n as usize)) {
             return kind;
         }
         match (renumbered, number) {
-            (true, 5) => Kind::ScriptObjects,
-            (true, 6) => Kind::Header,
-            (true, 8) => Kind::ShaderLibrary,
-            (true, 9) => Kind::Shaders,
-            (false, 7) => Kind::InitialLoad,
-            (false, 8) => Kind::Names,
-            (false, 9) => Kind::NameHashes,
-            (false, 10) => Kind::Header,
-            (false, 11) => Kind::ShaderLibrary,
-            (false, 12) => Kind::Shaders,
-            _ => Kind::Other(number),
+            (true, 5) => ChunkKind::ScriptObjects,
+            (true, 6) => ChunkKind::Header,
+            (true, 8) => ChunkKind::ShaderLibrary,
+            (true, 9) => ChunkKind::Shaders,
+            (false, 7) => ChunkKind::InitialLoad,
+            (false, 8) => ChunkKind::Names,
+            (false, 9) => ChunkKind::NameHashes,
+            (false, 10) => ChunkKind::Header,
+            (false, 11) => ChunkKind::ShaderLibrary,
+            (false, 12) => ChunkKind::Shaders,
+            _ => ChunkKind::Other(number),
         }
     }
 
     pub(crate) fn number(self, renumbered: bool) -> Option<u8> {
         match self {
-            Kind::Other(number) => Some(number),
-            _ => (0..=12).find(|&number| Kind::told(number, renumbered) == self),
+            ChunkKind::Other(number) => Some(number),
+            _ => (0..=12).find(|&number| ChunkKind::told(number, renumbered) == self),
         }
     }
 }
@@ -68,12 +68,12 @@ pub struct ChunkId {
     /// The bytes that tell it apart: a number and an index, or a part of a hash.
     pub name: [u8; 11],
     /// What it holds.
-    pub kind: Kind,
+    pub kind: ChunkKind,
 }
 
 impl ChunkId {
     /// The chunk of `kind` that belongs to package or container `number`, `index` telling apart those of one kind.
-    pub fn new(number: u64, index: u16, kind: Kind) -> ChunkId {
+    pub fn new(number: u64, index: u16, kind: ChunkKind) -> ChunkId {
         let mut name = [0; 11];
         name[..8].copy_from_slice(&number.to_le_bytes());
         name[8..10].copy_from_slice(&index.to_be_bytes());

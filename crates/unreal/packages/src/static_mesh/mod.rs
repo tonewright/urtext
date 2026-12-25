@@ -18,6 +18,7 @@ type Release = Option<u8>;
 
 /// A cooked `UStaticMesh`: its material slots and its levels of detail.
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct StaticMesh {
     /// Its material slots, as its sections name them by place.
     pub slots: Vec<Slot>,

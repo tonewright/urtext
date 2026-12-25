@@ -23,14 +23,14 @@ const NEWEST: u32 = 3;
 const NEWEST_FOUR: i32 = 522;
 
 /// What a container's packages are read with that they do not hold themselves.
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Default)]
 pub struct Shared<'a> {
     /// The engine's own objects, which name the class of most exports; without them those classes are not known.
     pub scripts: Option<&'a Scripts>,
     /// The packages this one imports from, as its container's header lists them: read from Unreal 5.0's to 5.2's alone, as
     /// every other states them itself. Without them such a package opens, [`Package::unlinked`] lists none, and what it
     /// imports from another package stays [`Reference::Unlinked`](crate::Reference::Unlinked).
-    pub imported: Option<&'a [PackageId]>,
+    pub imported: Option<Vec<PackageId>>,
 }
 
 struct Maps {
@@ -161,11 +161,11 @@ fn five<'a>(bytes: &'a [u8], shared: Shared<'a>, departures: &'a Departures) -> 
         c.seek(imported)?;
         for path in batch(&mut c)? {
             let path = spell(&path, c.u32()?);
-            package.linked_to(PackageId::of(&path), Some(path));
+            package.linked_to(PackageId::of(&path), Some(path.into_owned()));
         }
     } else {
         package.placed(Cursor::new(within(bytes, bundles..graph)?), header as u64)?;
-        shared.imported.into_iter().flatten().for_each(|&id| package.linked_to(id, None));
+        shared.imported.iter().flatten().for_each(|&id| package.linked_to(id, None));
     }
     let listed = single || shared.imported.is_some();
     match !listed || package.objects().all(|object| package.links.as_ref().is_some_and(|links| links.holds(object))) {
@@ -185,7 +185,7 @@ fn begun<'a>(names: Vec<std::borrow::Cow<'a, str>>, flags: u32, engine: i32, mut
     if own.index() >= package.names.len() {
         return Err(Refused::Layout("a name"));
     }
-    links.path = package.spelled(own);
+    links.path = package.spelled(own).into_owned();
     package.links = Some(links);
     Ok(package)
 }

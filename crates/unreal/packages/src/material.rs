@@ -16,9 +16,10 @@ pub const CLASSES: [&str; 2] = [CLASS, MASTER];
 /// order it states them, a parameter it leaves alone taking its parent's; or a cooked `UMaterial`, which overrides
 /// none, and each texture parameter's default.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct MaterialInstance {
     /// The material or instance it overrides, where it names one.
-    pub parent: Option<Reference>,
+    pub parent: Option<Reference<'static>>,
     /// The textures it sets.
     pub textures: Vec<TextureParameter>,
     /// Each static switch it overrides, by name, and whether it is on: what the shader it draws with is compiled for.
@@ -30,11 +31,12 @@ pub struct MaterialInstance {
 /// A texture parameter a material instance sets: the parameter's name and the texture it binds, none where it binds
 /// none.
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct TextureParameter {
     /// The parameter's name, as the material's author named it (`BaseColor`, `MaskTex`).
     pub name: String,
     /// The texture it binds.
-    pub texture: Option<Reference>,
+    pub texture: Option<Reference<'static>>,
 }
 
 impl MaterialInstance {
@@ -53,7 +55,7 @@ impl MaterialInstance {
         let mut instance = MaterialInstance::default();
         property::stated(&mut Cursor::new(package.data(export, uexp)?), package, property::of(package, export), |tag| {
             if tag.is(package, "Parent") {
-                instance.parent = package.reference(tag.object()?);
+                instance.parent = referred(package, tag.object()?);
             } else if ["StaticParameters", "StaticParametersRuntime"].iter().any(|name| tag.is(package, name)) {
                 tag.fields(package, |set| {
                     if set.is(package, "StaticSwitchParameters") {
@@ -74,6 +76,10 @@ impl MaterialInstance {
         })?;
         Ok(Some(instance))
     }
+}
+
+fn referred(package: &Package, index: i32) -> Option<Reference<'static>> {
+    package.reference(index).map(Reference::into_owned)
 }
 
 fn master(data: &[u8], package: &Package, of: Of) -> Result<MaterialInstance, Refused> {
@@ -111,7 +117,7 @@ fn master(data: &[u8], package: &Package, of: Of) -> Result<MaterialInstance, Re
     if names.len() != defaults.len() {
         return Err(Refused::Layout("a material's texture defaults, named otherwise than they are listed"));
     }
-    let textures = names.into_iter().zip(defaults).map(|(name, texture)| TextureParameter { name, texture: package.reference(texture) }).collect();
+    let textures = names.into_iter().zip(defaults).map(|(name, texture)| TextureParameter { name, texture: referred(package, texture) }).collect();
     Ok(MaterialInstance { parent: None, textures, switches: Vec::new(), master: true })
 }
 
@@ -149,7 +155,7 @@ fn parameter(element: &Tag, package: &Package) -> Result<Option<TextureParameter
         } else if field.is(package, "ParameterName") {
             name = Some(field.name(package)?);
         } else if field.is(package, "ParameterValue") {
-            texture = package.reference(field.object()?);
+            texture = referred(package, field.object()?);
         }
         Ok(())
     })?;

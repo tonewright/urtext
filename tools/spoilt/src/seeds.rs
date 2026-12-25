@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+use urtext_packages::PackageId;
 use urtext_unreal_fixtures::{bulk, container, data_table, five_mappings, five_texture, formatted, header_len, inline_maps, library, listing, morph_target, nameless, object, package, pak, pak_as, pak_deleting, scripts, skeletal_mesh_listing, texture, Bulk, Bundle, Cooked, Engine, Export, File, FiveBuffers, FiveMesh, FiveMorph, FiveSkin, FixtureLod, FixtureSection, FrozenMap, Held, KEY, Layout, Material, Packing, Shelving, Shown, StillBuffers, StillMesh, Typed, Usmap, FIVE_NAMES, W};
 
 use kraken_fixtures::{arrays, huffman, quantum, stream, Back, Distances, Leviathan, Lz, Mermaid, Run, Step, Written, KRAKEN};
@@ -69,7 +70,12 @@ fn paks() -> Vec<Vec<u8>> {
     let older = [(6, 0, Packing::Zlib), (7, 0, Packing::Gzip), (8, 4, Packing::Lz4), (8, 5, Packing::Zstd), (9, 5, Packing::Zlib), (11, 5, Packing::Zstd)];
     let older = older.map(|(version, names, packing)| pak_as(&clear, &["Game/gone.uasset"], &Layout { version, names, packing, ..Layout::default() }).bytes);
     let made = [false, true].into_iter().flat_map(|reordered| both(reordered).map(|pak| (u8::from(reordered), pak)));
-    made.chain(older.map(|pak| (0, pak))).map(|(flags, pak)| [&[flags][..], &pak].concat()).collect()
+    // A texture whose levels lie in its three files.
+    let levels = [(64, Bulk::Ubulk { at: 0, len: 40, fixed: false }), (32, Bulk::Optional(8)), (16, Bulk::Inline(vec![9; 20])), (8, Bulk::Ubulk { at: 40, len: 9, fixed: false })];
+    let (uasset, uexp) = package(&[Export { class: -1, outer: 0, name: "T_Skin", flags: 0, data: texture(false, None, &levels, false, header_len(1)) }], 1, 522, None);
+    let skin = [("Game/T.uasset", uasset), ("Game/T.uexp", uexp), ("Game/T.ubulk", vec![7; 49]), ("Game/T.uptnl", vec![8; 8])];
+    let skin = pak(&skin.map(|(path, data)| File { path, data, compressed: false, encrypted: None }), false, None).bytes;
+    made.chain(older.map(|pak| (0, pak))).chain([(0, skin)]).map(|(flags, pak)| [&[flags][..], &pak].concat()).collect()
 }
 
 fn containers() -> Vec<Vec<u8>> {
@@ -77,7 +83,7 @@ fn containers() -> Vec<Vec<u8>> {
     let chunks = [cooked(1, Some("Game/Hats/Top.uasset"), 90, true), cooked(2, Some("Game/Hats/Top.ubulk"), 40, false), cooked(3, None, 20, true), cooked(4, Some("Game/Hats/Tall/Silk.uasset"), 0, true), cooked(5, Some("loose.uasset"), 64, false)];
     let shelvings = [(2, Packing::Zlib, None, false, 0), (4, Packing::Oodle, None, false, 0), (5, Packing::Lz4, Some(&KEY), true, 2), (8, Packing::Zstd, None, true, 1)];
     let made = shelvings.map(|(version, packing, key, signed, apart)| container(&chunks, &Shelving { version, packing, key, signed, apart, block: 32, ..Shelving::default() }));
-    made.iter().map(|(toc, parts)| joined(0, toc, &parts[0])).collect()
+    made.into_iter().chain(shelves()).map(|(toc, parts)| joined(0, &toc, &parts[0])).collect()
 }
 
 fn packages() -> Vec<Vec<u8>> {
@@ -134,6 +140,30 @@ fn bundles() -> Vec<Vec<u8>> {
     made.extend(fives());
     made.extend(stills());
     made
+}
+
+// A container of a static mesh with a level apart, the package it draws in and the engine's own objects, of Unreal 4 and 5.
+fn shelves() -> Vec<(Vec<u8>, Vec<Vec<u8>>)> {
+    const CLASS: &str = "/Script/Engine/StaticMesh";
+    const PATHS: [&str; 2] = ["/Game/Body/Top", "/Game/Body/MI_Hair"];
+    let (five, names, load) = scripts(&["/Script/Engine", CLASS]);
+    [(Engine::Four, None), (Engine::Five0, Some(0)), (Engine::Five6, Some(6))].into_iter().map(|(engine, release)| {
+        let mesh = StillMesh::plain(release, &[StillBuffers::Inline, StillBuffers::Apart(0)]);
+        let level = mesh.level_buffers();
+        let shown = |name, data| Shown { name, outer: Held::Nothing, class: Held::Script(CLASS), public: Some(name), flags: 0, data };
+        let payloads = if engine == Engine::Five6 { vec![(0, level.len() as u64, 0x1_0100, 0)] } else { vec![] };
+        let top = Bundle { engine, path: PATHS[0], names: FIVE_NAMES.to_vec(), flags: 0x2000, packages: vec![PATHS[1]], imports: vec![Held::Package(0, "Lace")], exports: vec![shown("Top", mesh.bytes())], payloads, ..Bundle::default() };
+        let hair = Bundle { engine, path: PATHS[1], exports: vec![shown("Lace", vec![])], ..Bundle::default() };
+        let cooked = |id: u64, kind: u8, path, data| Cooked { id: [&id.to_le_bytes()[..], &[0, 0, 0, kind]].concat().try_into().expect("twelve"), path, data, compressed: true };
+        let [top_id, hair_id] = PATHS.map(|path| PackageId::of(path).0);
+        let (first, version) = if engine == Engine::Four { (2, 3) } else { (1, 5) };
+        let mut chunks = vec![cooked(top_id, first, Some("Game/Top.uasset"), top.bytes()), cooked(top_id, first + 1, Some("Game/Top.ubulk"), level), cooked(hair_id, first, Some("Game/MI_Hair.uasset"), hair.bytes())];
+        match engine {
+            Engine::Four => chunks.extend([cooked(0, 7, None, load.clone()), cooked(0, 8, None, names.clone())]),
+            _ => chunks.extend([cooked(0, 5, None, five.clone()), cooked(77, 6, None, listing(2, &[(top_id, &[hair_id])]))]),
+        }
+        container(&chunks, &Shelving { version, packing: Packing::Lz4, block: 256, ..Shelving::default() })
+    }).collect()
 }
 
 // A static mesh of each release whose form differs, as its engine cooks it and as one that departs does.

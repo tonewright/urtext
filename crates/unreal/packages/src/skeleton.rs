@@ -18,6 +18,7 @@ pub struct Pose {
 
 /// One bone of a mesh's reference skeleton.
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct Bone {
     /// Its name.
     pub name: String,
@@ -36,7 +37,7 @@ pub(crate) fn read(c: &mut Cursor, package: &Package) -> Result<Vec<Bone>, Refus
             -1 => None,
             at => Some(u16::try_from(at).ok().filter(|&at| usize::from(at) < bones.len()).ok_or(Refused::Layout("a bone's parent"))?),
         };
-        bones.push(Bone { name, parent, pose: Pose { rotation: [0.0; 4], translation: [0.0; 3], scale: [1.0; 3] } });
+        bones.push(Bone { name: name.into_owned(), parent, pose: Pose { rotation: [0.0; 4], translation: [0.0; 3], scale: [1.0; 3] } });
     }
     if c.count()? != bones.len() {
         return Err(Refused::Layout("a skeleton's poses"));

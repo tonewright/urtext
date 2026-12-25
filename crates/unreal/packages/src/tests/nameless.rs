@@ -39,7 +39,7 @@ fn usmap(slots: Vec<Slot>) -> Usmap {
 }
 
 // What `seen` makes of a package of `engine` whose one object is `data`, of the class `class`.
-fn in_package<T>(engine: Engine, class: &'static str, usmap: Option<&Usmap>, data: &[u8], seen: impl FnOnce(&Package, &[u8]) -> T) -> T {
+fn in_package<T>(engine: Engine, class: &'static str, usmap: Option<&Usmap>, data: &[u8], seen: impl FnOnce(&'static Package<'static>, &'static [u8]) -> T) -> T {
     let (five, names, load) = scripts(&["/Script/Engine", "/Script/Engine/Lamp", "/Script/Engine/MaterialInstanceConstant", "/Script/Engine/DataTable", "/Script/Engine/Hat"]);
     let scripts = if engine == Engine::Four { crate::Scripts::read_apart(&names, &load) } else { crate::Scripts::read(&five) }.expect("reads");
     let shown = |class| Shown { name: "Made", outer: Held::Nothing, class: Held::Script(class), public: None, flags: 0, data: data.to_vec() };
@@ -52,14 +52,14 @@ fn in_package<T>(engine: Engine, class: &'static str, usmap: Option<&Usmap>, dat
         exports: vec![shown(class)],
         ..Bundle::default()
     };
-    let bytes = bundle.bytes();
-    let package = Package::in_container(&bytes, Shared { scripts: Some(&scripts), imported: None }, &Departures::STOCK).expect("reads");
-    let mappings = usmap.map(|usmap| Mappings::read(&usmap.bytes()).expect("reads"));
-    let package = if let Some(mappings) = &mappings { package.mapped(mappings) } else { package };
-    seen(&package, &bytes)
+    let bytes: &[u8] = bundle.bytes().leak();
+    let package = Package::in_container(bytes, Shared { scripts: Some(Box::leak(Box::new(scripts))), imported: None }, &Departures::STOCK).expect("reads");
+    let mappings = usmap.map(|usmap| &*Box::leak(Box::new(Mappings::read(&usmap.bytes()).expect("reads"))));
+    let package = if let Some(mappings) = mappings { package.mapped(mappings) } else { package };
+    seen(Box::leak(Box::new(package)), bytes)
 }
 
-fn read(engine: Engine, slots: Vec<Slot>, data: &[u8]) -> Result<Vec<Property>, Refused> {
+fn read(engine: Engine, slots: Vec<Slot>, data: &[u8]) -> Result<Vec<Property<'static>>, Refused> {
     in_package(engine, "/Script/Engine/Lamp", Some(&usmap_of(engine, slots)), data, |package, bytes| properties(package, &package.exports()[0], bytes))
 }
 
@@ -67,7 +67,7 @@ fn named(name: &str) -> u32 {
     NAMES.iter().position(|held| *held == name).expect("a fixture name") as u32 + 1
 }
 
-fn value(engine: Engine, typed: Typed, bytes: &[u8]) -> Result<Value, Refused> {
+fn value(engine: Engine, typed: Typed, bytes: &[u8]) -> Result<Value<'static>, Refused> {
     let whole = |rest: &[u8]| [&nameless(&[(0, false), (1, false)])[..], rest, &7i32.to_le_bytes()].concat();
     let mut read = read(engine, vec![(0, 1, "It", typed), (1, 1, "After", INT)], &whole(bytes))?;
     assert_eq!((read.len(), &read[1].value), (2, &Value::Int(7)), "what follows it reads");
@@ -180,20 +180,22 @@ fn a_property_of_a_fixed_array_says_which_it_is() {
 }
 
 #[test]
-fn a_table_of_many_zeros_reads_and_a_small_object_that_would_take_a_machines_memory_is_refused() {
+fn a_table_of_many_zeros_reads_and_a_long_one_of_small_structs_and_a_small_object_that_would_take_a_machines_memory_is_refused() {
     let columns: Vec<Slot> = (0..100).map(|n| (n, 1, "A_column_named_as_long_as_an_editors_is_33", INT)).collect();
     let mut of = usmap(vec![]);
     of.structs.push(("Wide", None, 100, columns));
     of.structs[0].2 = 1;
     of.structs[0].3 = vec![(0, 1, "Rows", Typed::Array(&Typed::Struct("Wide")))];
-    let read = |rows: u32| {
-        let row = nameless(&(0..100).map(|n| (n, true)).collect::<Vec<_>>());
+    let read = |rows: u32, row: Vec<u8>| {
         let data = [&nameless(&[(0, false)])[..], &rows.to_le_bytes(), &row.repeat(rows as usize)].concat();
         in_package(Engine::Five4, "/Script/Engine/Lamp", Some(&of), &data, |package, bytes| properties(package, &package.exports()[0], bytes))
     };
-    let Value::Array(rows) = &read(3_000).expect("reads")[0].value else { panic!("an array") };
+    let zeros = nameless(&(0..100).map(|n| (n, true)).collect::<Vec<_>>());
+    let Value::Array(rows) = &read(3_000, zeros.clone()).expect("reads")[0].value else { panic!("an array") };
     assert_eq!((rows.len(), rows.iter().all(|row| matches!(row, Value::Struct(row) if row.len() == 100))), (3_000, true));
-    assert_eq!(read(40_000), Err(Refused::Layout("what an object is read into")));
+    let long = read(900_000, [nameless(&[(0, false)]), vec![7, 0, 0, 0]].concat()).expect("reads");
+    assert!(matches!(&long[0].value, Value::Array(rows) if rows.len() == 900_000));
+    assert_eq!(read(40_000, zeros), Err(Refused::Layout("what an object is read into")));
 }
 
 #[test]
@@ -226,7 +228,7 @@ fn a_material_and_a_table_of_a_package_without_names_read_as_one_with_them() {
     let table = [&nameless(&[(0, false)])[..], &(-2i32).to_le_bytes(), &[0; 4], &1i32.to_le_bytes(), &row].concat();
     let read = in_package(Engine::Five4, "/Script/Engine/DataTable", Some(&usmap(vec![])), &table, |package, bytes| rows(package, &package.exports()[0], bytes)).expect("reads");
     let is = |property: &Property, name: &&str| property.name == *name;
-    assert_eq!((read.len(), &read[0].0[..], find(&read[0].1, &["Crown"], is)), (1, "Row", Some(&Value::Int(9))));
+    assert_eq!((read.len(), &read[0].name[..], find(&read[0].properties, &["Crown"], is)), (1, "Row", Some(&Value::Int(9))));
 }
 
 #[test]
@@ -258,6 +260,6 @@ fn a_tag_that_says_its_type_whole_reads_what_an_older_one_leaves_unsaid() {
     let [(Value::Name(key), Value::Struct(hat))] = &pairs[..] else { panic!("{pairs:?}") };
     assert_eq!((&key[..], &hat[0].name[..], &hat[0].value, &read[1].value), ("Hat", "Brim", &Value::Int(8), &Value::Bool(true)));
     assert_eq!(hat[0].index, 3);
-    let (unread, empty) = (|name: &str| Value::Unread(name.into()), Value::Struct(vec![]));
+    let (unread, empty) = (|name: &'static str| Value::Unread(name.into()), Value::Struct(vec![]));
     assert_eq!(read[2..].iter().map(|property| property.value.clone()).collect::<Vec<_>>(), [unread("Color"), empty.clone(), unread("Hat"), empty]);
 }

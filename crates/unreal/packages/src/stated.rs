@@ -3,6 +3,7 @@
 
 use crate::typed::{complete, Kind, Node, Nodes};
 use crate::{Name, Package};
+use std::borrow::Cow;
 use urtext_cursor::{Cursor, Refused};
 use urtext_mappings::Schema;
 
@@ -24,11 +25,11 @@ pub(crate) enum Word<'s> {
 }
 
 /// A property an object or a struct states.
-pub(crate) struct Stated<'s, 'a> {
-    pub(crate) name: Word<'s>,
+pub(crate) struct Stated<'s, 'p, 'a> {
+    pub(crate) name: Word<'p>,
     // Its place in a fixed array.
     pub(crate) index: u32,
-    pub(crate) kind: Kind<'s>,
+    pub(crate) kind: Kind<'s, 'p>,
     pub(crate) held: Held<'a>,
 }
 
@@ -56,11 +57,11 @@ pub(crate) struct Of<'s> {
     pub(crate) object: bool,
 }
 
-pub(crate) type Seen<'f, 'a> = dyn FnMut(&mut Cursor<'a>, Stated<'_, 'a>) -> Result<(), Refused> + 'f;
+pub(crate) type Seen<'f, 'p, 'a> = dyn FnMut(&mut Cursor<'a>, Stated<'_, 'p, 'a>) -> Result<(), Refused> + 'f;
 
 /// Gives `seen` each property stated next in `c`, by the mappings' numbers or by tags; where one is [`Held::Next`], `seen`
 /// reads it from the cursor it is given.
-pub(crate) fn each<'a>(c: &mut Cursor<'a>, package: &Package, of: Of, seen: &mut Seen<'_, 'a>) -> Result<(), Refused> {
+pub(crate) fn each<'p, 'a>(c: &mut Cursor<'a>, package: &'p Package, of: Of<'p>, seen: &mut Seen<'_, 'p, 'a>) -> Result<(), Refused> {
     match package.unversioned {
         true => match (of.schema, package.mappings) {
             (Some(schema), _) => numbered(c, schema, seen),
@@ -71,7 +72,7 @@ pub(crate) fn each<'a>(c: &mut Cursor<'a>, package: &Package, of: Of, seen: &mut
     }
 }
 
-fn numbered<'a>(c: &mut Cursor<'a>, schema: Schema, seen: &mut Seen<'_, 'a>) -> Result<(), Refused> {
+fn numbered<'p, 'a>(c: &mut Cursor<'a>, schema: Schema<'p>, seen: &mut Seen<'_, 'p, 'a>) -> Result<(), Refused> {
     let start = c.at();
     let (mut last, mut masked) = (false, 0usize);
     while !last {
@@ -119,7 +120,7 @@ impl Run {
     }
 }
 
-fn tagged<'a>(c: &mut Cursor<'a>, package: &Package, object: bool, seen: &mut Seen<'_, 'a>) -> Result<(), Refused> {
+fn tagged<'p, 'a>(c: &mut Cursor<'a>, package: &'p Package, object: bool, seen: &mut Seen<'_, 'p, 'a>) -> Result<(), Refused> {
     if object && package.engine >= EXTENDED && c.u8()? & OVERRIDES != 0 {
         c.skip(1)?;
     }
@@ -185,7 +186,7 @@ fn extended(c: &mut Cursor) -> Result<(), Refused> {
     if c.u8()? & OVERRIDES != 0 { c.skip(1 + 4) } else { Ok(()) }
 }
 
-impl Word<'_> {
+impl<'p> Word<'p> {
     pub(crate) fn stored(self) -> Option<Name> {
         match self {
             Word::Stored(name) => Some(name),
@@ -193,10 +194,10 @@ impl Word<'_> {
         }
     }
 
-    pub(crate) fn spelled(self, package: &Package) -> String {
+    pub(crate) fn spelled(self, package: &'p Package) -> Cow<'p, str> {
         match self {
             Word::Stored(name) => package.spelled(name),
-            Word::Told(name) => name.to_string(),
+            Word::Told(name) => name.into(),
         }
     }
 }

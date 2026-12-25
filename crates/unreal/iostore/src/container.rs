@@ -6,7 +6,7 @@ use urtext_cursor::{Guid, Refused};
 use urtext_index::{region, Keep, Key, Keys, Paths};
 
 use crate::directory::walk;
-use crate::id::{ChunkId, Kind};
+use crate::id::{ChunkId, ChunkKind};
 use crate::table::Table;
 
 /// A chunk of a container.
@@ -21,7 +21,7 @@ impl Chunk<'_> {
     pub fn id(&self) -> ChunkId {
         let table = &self.container.table;
         let [name @ .., kind] = table.id(self.n as usize);
-        ChunkId { name, kind: Kind::told(kind, table.renumbered()) }
+        ChunkId { name, kind: ChunkKind::told(kind, table.renumbered()) }
     }
 
     /// How many bytes it holds once read.

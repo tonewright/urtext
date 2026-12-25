@@ -15,6 +15,7 @@ const UNPACKED: i32 = 1017;
 
 /// A shape a mesh's vertices move to: its name, and what it moves at each level.
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct MorphTarget {
     /// Its name (`E_Close`).
     pub name: String,
@@ -81,7 +82,7 @@ fn morph_target(package: &Package, export: &Export, uexp: &[u8], moved: bool) ->
     let mut c = Cursor::new(package.data(export, uexp)?);
     property::object(&mut c, package, export)?;
     c.skip(2)?;
-    let name = package.spelled(export.name);
+    let name = package.spelled(export.name).into_owned();
     match forms(package.released()?, package.guessed) {
         &[form] => levels(&mut c, name, form, moved),
         // It ends where its object does in its own form alone, but for one of no levels, alike in several. Where it is spoilt

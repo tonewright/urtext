@@ -10,7 +10,7 @@ const VERSIONS: std::ops::RangeInclusive<u32> = 1..=6;
 const UNCOUNTED: u32 = 2;
 const SLIM: u32 = 3;
 
-/// The chunk an Unreal 5 container keeps under its own number ([`Kind::Header`](crate::Kind::Header)): the packages it holds
+/// The chunk an Unreal 5 container keeps under its own number ([`ChunkKind::Header`](crate::ChunkKind::Header)): the packages it holds
 /// and, of each, those it imports from, which packages of Unreal 5.0 to 5.2 do not say themselves.
 pub struct Header {
     packages: Vec<(PackageId, u32)>,

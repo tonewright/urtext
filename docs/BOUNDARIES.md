@@ -1,6 +1,6 @@
 # What is Urtext's
 
-**Status:** built, 2026-12-24. What belongs in Urtext and what in its host, what each hands the other, and where a change is made.
+**Status:** built, 2026-12-25. What belongs in Urtext and what in its host, what each hands the other, and where a change is made.
 
 ## Where a change belongs
 
@@ -15,10 +15,10 @@ Urtext says how an engine stores a thing. What the thing is to a game, a mod or 
 | Which game differs so | the host, which sets the field |
 | Where a game is installed, which folders its paks lie in, listing them | the host |
 | Keys: finding, asking for, storing or hiding them | the host |
-| Which `.ucas` files a container's table needs, and how many | Urtext says; the host opens them |
-| Which packages one imports from, and naming what it imports once they are read | Urtext says; the host reads them |
+| Which of a folder's files are paks and containers, which `.ucas` goes with which, and which mounts over which | Urtext, told their names |
+| Which files a package lies in, and the headers of those it imports from | Urtext, read once the host asks for its objects, or to link it |
 | Opening a file, holding it closed while a game runs, reading ahead | the host, behind `ReadAt` |
-| Threads | the host: every reader takes what one worker keeps, and a pak is read by many at once |
+| Threads, and at what priority they run | the host: many read one `Game` at once, each with a `Worker` |
 | What an asset means: a texture's role, a character's parts, a table's rows | the host |
 | Writing PNG, glTF or a pak | nobody's here yet ([DESIGN](DESIGN.md), Left out) |
 
@@ -28,10 +28,12 @@ Urtext says how an engine stores a thing. What the thing is to a game, a mod or 
   `Refused::Io`, so a host that holds a file back while a game runs knows its own refusal.
 - **Keys**, 32 bytes each. Which one opens a container is Urtext's to try; one none opens is refused by the name its footer
   gives the key.
-- **Mappings**: a game's `.usmap`, where its packages keep no property names. Which file is right for a game is the host's
-  to know: one of another build reads as nonsense or is refused, and nothing in it says so. It names no package, so a class or a struct is found by its
-  name alone. Where neither a container's package nor its departures state an engine, the file's is taken.
-- **Departures**: `Departures` of `urtext-pak` for its paks, and of `urtext-packages` for its packages. The default is the engine's own.
+- **Mappings**: a game's `.usmap`, where its packages keep no property names. Which file is right for a game is the
+  host's to know: one of another build reads as nonsense or is refused, and nothing in it says so. It names no package,
+  so a class or a struct is found by its name alone. Where neither a container's package nor its departures state an
+  engine, the file's is taken.
+- **Departures**: `PakDepartures` for its paks, and `Departures` for its packages. The `STOCK` of each is the engine's
+  own.
 - **What to keep** of an index, a folder at a time. A tool that reads one folder need hold no path of the rest.
 
 ## Overtone

@@ -2,9 +2,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use urtext_iostore::{ChunkId, Container, Extractor, Keys};
-use urtext_mounted::{Mounted, Reader};
+use urtext_mounted::{archives, Mounted, PakDepartures, Reader};
 use urtext_unreal_fixtures::KEY;
 
+use crate::game::packages;
 use crate::parted;
 
 const MOST_READ: u64 = 1 << 20;
@@ -27,12 +28,15 @@ pub fn container(input: &[u8]) -> bool {
             assert!(part.is_err() == (whole.len() < 12) && (part.is_err() || ranged == whole[3..12]));
         }
     }
+    let files = [("a.utoc".to_string(), toc.to_vec()), ("a.ucas".to_string(), part.to_vec())];
     let (mut mounted, mut reader) = (Mounted::default(), Reader::default());
-    mounted.mount_container(parts, container);
+    let archive = archives(files).remove(0);
+    assert_eq!(archive.open(&Keys::from_iter([KEY]), PakDepartures::STOCK, &|_: &str| true).is_ok(), container.parts() == 1);
+    mounted.mount(archive);
     for path in mounted.paths().take(8) {
         assert!(mounted.holds(path));
         _ = mounted.member(path, &mut reader).map(|member| member.is_some());
     }
-    _ = mounted.stems();
+    packages(mounted, false);
     true
 }

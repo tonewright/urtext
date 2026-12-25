@@ -9,7 +9,7 @@ use urtext_unreal_fixtures::{LONGER_SECTIONS, STILL_DEPARTS};
 
 use crate::parted;
 
-static DEPARTING: Departures = Departures {
+pub(crate) static DEPARTING: Departures = Departures {
     unstated: Some(522),
     levels_flagged: true,
     offsets_from_here: true,
@@ -47,8 +47,8 @@ pub fn bundle(input: &[u8]) -> bool {
         _ => Scripts::read(apart),
     }.unwrap_or_default();
     let ids: Vec<PackageId> = Header::read(apart).map(|header| header.packages().take(64).filter_map(|id| header.imported(id).ok()?).flatten().collect()).unwrap_or_default();
-    let shared = Shared { scripts: Some(&scripts), imported: (flags & 2 != 0).then_some(&ids) };
-    let Ok(mut package) = Package::in_container(bytes, shared, departures) else { return false };
+    let shared = Shared { scripts: Some(&scripts), imported: (flags & 2 != 0).then(|| ids.to_vec()) };
+    let Ok(mut package) = Package::in_container(bytes, shared.clone(), departures) else { return false };
     let Ok(other) = Package::in_container(bytes, shared, departures) else { panic!("read once and not twice") };
     _ = package.path();
     for id in package.unlinked() {
@@ -63,7 +63,7 @@ pub fn bundle(input: &[u8]) -> bool {
     true
 }
 
-fn objects(package: &Package, uexp: &[u8]) {
+pub(crate) fn objects(package: &Package, uexp: &[u8]) {
     _ = (package.name_count(), package.name_texts().count(), package.packages().count(), package.imported_of("Texture2D"));
     let payloads = Payloads { uexp, ubulk: Some(uexp), uptnl: None };
     texture(package, uexp, &payloads);

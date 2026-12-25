@@ -23,11 +23,11 @@ fn top(engine: Engine) -> Bundle {
 }
 
 fn read<'a>(bytes: &'a [u8], scripts: &'a Scripts, imported: &'a [PackageId]) -> Package<'a> {
-    Package::in_container(bytes, Shared { scripts: Some(scripts), imported: Some(imported) }, &Departures::STOCK).expect("reads")
+    Package::in_container(bytes, Shared { scripts: Some(scripts), imported: Some(imported.to_vec()) }, &Departures::STOCK).expect("reads")
 }
 
-fn imported(class: Option<&str>, package: &str, name: &str) -> Option<Reference> {
-    Some(Reference::Imported { class: class.map(String::from), package: package.into(), name: name.into() })
+fn imported<'a>(class: Option<&'a str>, package: &'a str, name: &'a str) -> Option<Reference<'a>> {
+    Some(Reference::Imported { class: class.map(Into::into), package: package.into(), name: name.into() })
 }
 
 #[test]
@@ -71,7 +71,7 @@ fn an_import_is_named_by_the_engines_objects_by_the_name_of_its_package_and_by_t
         }
         assert_eq!(package.reference(-4), imported(Some("Texture2D"), PACKAGES[0], "T_Felt"), "{engine:?}");
         assert_eq!(package.reference(-5), imported(Some("Texture2D"), PACKAGES[1], "Lace"), "{engine:?}");
-        assert_eq!((package.class(&package.exports()[1]), package.unlinked(), package.imported_of("texture2d")), (Some("Lace"), vec![], [PACKAGES[0], PACKAGES[1], "/Script/Engine"].map(String::from).to_vec()), "{engine:?}");
+        assert_eq!((package.class(&package.exports()[1]), package.unlinked(), package.imported_of("texture2d")), (Some("Lace"), vec![], [PACKAGES[0], PACKAGES[1], "/Script/Engine"].map(Into::into).to_vec()), "{engine:?}");
         assert_eq!(package.packages().collect::<Vec<_>>(), ["/Script/Engine", PACKAGES[0], PACKAGES[1]], "{engine:?}");
     }
 }
@@ -146,7 +146,7 @@ fn an_import_of_a_package_or_a_hash_not_listed_is_refused_where_the_list_is_ther
     for engine in &Engine::ALL[1..] {
         let bytes = top(*engine).bytes();
         let scripts = Scripts::default();
-        let open = |imported| Package::in_container(&bytes, Shared { scripts: Some(&scripts), imported }, &Departures::STOCK).map(|package| package.unlinked().len());
+        let open = |imported: Option<&[PackageId]>| Package::in_container(&bytes, Shared { scripts: Some(&scripts), imported: imported.map(<[_]>::to_vec) }, &Departures::STOCK).map(|package| package.unlinked().len());
         let stated = *engine >= Engine::Five3;
         assert_eq!(open(None), Ok(if stated { 2 } else { 0 }), "{engine:?}");
         assert_eq!(open(Some(&[PackageId(4)])), if stated { Ok(2) } else { Err(Refused::Layout("an imported object")) }, "{engine:?}");

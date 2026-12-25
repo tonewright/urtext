@@ -12,25 +12,25 @@ pub struct Reader {
 }
 
 /// One mounted file, read by range.
-pub enum Member<'a, S> {
-    /// An entry of a pak.
+pub struct Member<'a, S>(pub(crate) Ranged<'a, S>);
+
+pub(crate) enum Ranged<'a, S> {
     Pak(urtext_pak::Member<'a>),
-    /// A chunk of a container.
     Container(urtext_iostore::Member<'a, S>),
 }
 
 impl<S: ReadAt> Ranges for Member<'_, S> {
     fn len(&self) -> u64 {
-        match self {
-            Member::Pak(member) => member.len(),
-            Member::Container(member) => member.len(),
+        match &self.0 {
+            Ranged::Pak(member) => member.len(),
+            Ranged::Container(member) => member.len(),
         }
     }
 
     fn range(&mut self, from: u64, len: usize, out: &mut Vec<u8>) -> Result<(), Refused> {
-        match self {
-            Member::Pak(member) => member.range(from, len, out),
-            Member::Container(member) => member.range(from, len, out),
+        match &mut self.0 {
+            Ranged::Pak(member) => member.range(from, len, out),
+            Ranged::Container(member) => member.range(from, len, out),
         }
     }
 }

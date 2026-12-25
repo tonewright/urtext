@@ -42,6 +42,22 @@ The most memory each held:
   times slower than Urtext, so the decoder is about half of the lead there. The rest is copies and memory: Urtext keeps
   its buffers from one file to the next, where CUE4Parse's interface hands back a new array for each.
 
+## Urtext beside itself
+
+What one change bought, on the same game and machine, each figure the quickest pass of several while the machine was in
+ordinary use.
+
+| Work | Before | After |
+| :--- | ---: | ---: |
+| The properties of every object of 9,613 packages, already read, one thread | 1,281 ms | 634 ms |
+| Those of the class that states the most, 834,000 properties | 410 ms | 188 ms |
+| List 577,000 packages in the order they lie in | 676 ms | 179 ms |
+
+Names were strings of their own and are borrowed now; a struct's list grew as it was read and is given its room once, and
+each struct was looked up by its name in a table of those the engine writes its own way. The order of the packages took a
+search for each one's second file, which lies beside the first in the index. The tool's `show`, over 117,650 character
+packages, writes 1.3 GB of JSON in 7.3 s on sixteen threads and 34 s on one.
+
 ## Urtext beside repak
 
 [repak](https://github.com/trumank/repak) is the pak tool most used from Rust. Both read a pak repak wrote, version 11, of
@@ -81,9 +97,9 @@ program that ran both is not in the repository yet.
 
 ## Oodle's codecs beside OodleSharp
 
-[OodleSharp](https://www.nuget.org/packages/OodleSharp) 0.0.1 is the managed decoder CUE4Parse uses unless told of another. Both
-decoded the twelve files of the Silesia corpus, 212 MB, each packed by Oodle's own encoder in each of its four codecs, on one
-fast core at high priority: the sum of each file's quickest pass, the quickest round of each side.
+[OodleSharp](https://www.nuget.org/packages/OodleSharp) 0.0.1 is the managed decoder CUE4Parse uses unless told of
+another. Both decoded the twelve files of the Silesia corpus, 212 MB, each packed by Oodle's own encoder in each of its
+four codecs, on one fast core at high priority: the sum of each file's quickest pass, the quickest round of each side.
 
 | Codec | Urtext | OodleSharp | Times faster |
 | :--- | ---: | ---: | ---: |
@@ -93,45 +109,47 @@ fast core at high priority: the sum of each file's quickest pass, the quickest r
 | Leviathan | 0.90 GB/s | 0.74 GB/s | 1.2 |
 
 The machine was in ordinary use, so the quickest round is the fairest to both; taken in turns, Selkie was level to 1.9
-times faster over twelve rounds, the level ones on a busy machine. All 48 came back as the file they were packed from, in both, and in
-[oozextract](https://crates.io/crates/oozextract) too. No game that ships Mermaid, Selkie or Leviathan in its paks was read,
-and Oodle's own decoder was not timed. The files are not in the repository, nor is the program that ran both.
+times faster over twelve rounds, the level ones on a busy machine. All 48 came back as the file they were packed from,
+in both, and in [oozextract](https://crates.io/crates/oozextract) too. No game that ships Mermaid, Selkie or Leviathan
+in its paks was read, and Oodle's own decoder was not timed. The files are not in the repository, nor is the program
+that ran both.
 
 ## Container packages beside retoc
 
-What was checked, not timed. Eleven packages Unreal 4.27, 5.4, 5.5 and 5.6 cooked, which retoc keeps for its own tests in both
-forms, read the same as their `.uasset`: every export's name, class, outer and bytes, and every import's package and name.
-4,931 packages of the game above, which retoc rewrote for containers of 4.27, 5.0 and 5.1, did too, 14,793 in all; from 4.27's,
-all 6,089 levels of their textures came out alike. The layouts of 5.2 and 5.3 were read from files made here alone. An
-installed game's global container gave its 88,034 script objects.
+What was checked, not timed. Eleven packages Unreal 4.27, 5.4, 5.5 and 5.6 cooked, which retoc keeps for its own tests
+in both forms, read the same as their `.uasset`: every export's name, class, outer and bytes, and every import's package
+and name. 4,931 packages of the game above, which retoc rewrote for containers of 4.27, 5.0 and 5.1, did too, 14,793 in
+all; from 4.27's, all 6,089 levels of their textures came out alike. The layouts of 5.2 and 5.3 were read from files
+made here alone. An installed game's global container gave its 88,034 script objects.
 
 ## Properties with names and without
 
-Checked, not timed. CUE4Parse keeps for its own tests the same packages cooked by Unreal 5.8 twice, with property names and
-without, and the mappings that name them. 622 of 642 objects read the same both ways,
-enumerations' values compared by their last word; the other 20 were refused without names, as their class or one of their
-structs is not known, and none read otherwise. Of the packages retoc keeps, every object of 5.4's and 4.27's read by mappings of that engine, but for those of a class
-their package makes. Over one package in twenty of the game above, 167,202 objects, every material read as it did
-before Unreal 5's forms were added, and every property but two kinds of struct once taken for empty, now left unread.
+Checked, not timed. CUE4Parse keeps for its own tests the same packages cooked by Unreal 5.8 twice, with property names
+and without, and the mappings that name them. 622 of 642 objects read the same both ways, enumerations' values compared
+by their last word; the other 20 were refused without names, as their class or one of their structs is not known, and
+none read otherwise. Of the packages retoc keeps, every object of 5.4's and 4.27's read by mappings of that engine, but
+for those of a class their package makes. Over one package in twenty of the game above, 167,202 objects, every material
+read as it did before Unreal 5's forms were added, and every property but two kinds of struct once taken for empty, now
+left unread.
 
 ## Textures and meshes of Unreal 5
 
 Checked, not timed. Every level of the 2D textures CUE4Parse keeps, cooked by 5.8 with property names and without, 28 of
-each, has the same bytes as CUE4Parse reads, but for two virtual textures, which are refused; so do the skeletal mesh beside
-them, at both its levels, its skeleton, sections, indices, positions and weights, and its morph target. The textures
-retoc keeps, of 5.4, 5.5 and 5.6, read to their last level. No mesh cooked by 5.0 to 5.7 was at hand, nor a texture by 5.0 to
-5.3: those are read from files made here alone. Of the game above, one character mesh in six, 439 in all, reads as it did before,
-every vertex's weights with it.
+each, has the same bytes as CUE4Parse reads, but for two virtual textures, which are refused; so do the skeletal mesh
+beside them, at both its levels, its skeleton, sections, indices, positions and weights, and its morph target. The
+textures retoc keeps, of 5.4, 5.5 and 5.6, read to their last level. No mesh cooked by 5.0 to 5.7 was at hand, nor a
+texture by 5.0 to 5.3: those are read from files made here alone. Of the game above, one character mesh in six, 439 in
+all, reads as it did before, every vertex's weights with it.
 
 ## Static meshes beside CUE4Parse
 
-Checked, not timed. Of the game above, one static mesh in four, 7,379 in all and 14,457 levels, reads as CUE4Parse reads it:
-every section, index, position, tangent, texture coordinate and colour, and every slot's material. In three, a slot's name begins or
-ends in a space or a new line, which CUE4Parse drops. All 29,482 were read, each to the last byte of its object. Those CUE4Parse and retoc
-keep for their tests, cooked by 5.5, 5.6 and 5.8, three of them drawn by Nanite, came out alike too. No static mesh cooked by
-4.27, 5.0 to 5.4 or 5.7 was at hand, nor one of Unreal 5 with a level streamed from a file apart, as nearly all of the game's
-first levels are: those are read from files made here alone. A skeletal mesh's vertices are read by the
-same code now, and 1,375 of the game's read as they did.
+Checked, not timed. Of the game above, one static mesh in four, 7,379 in all and 14,457 levels, reads as CUE4Parse reads
+it: every section, index, position, tangent, texture coordinate and colour, and every slot's material. In three, a
+slot's name begins or ends in a space or a new line, which CUE4Parse drops. All 29,482 were read, each to the last byte
+of its object. Those CUE4Parse and retoc keep for their tests, cooked by 5.5, 5.6 and 5.8, three of them drawn by
+Nanite, came out alike too. No static mesh cooked by 4.27, 5.0 to 5.4 or 5.7 was at hand, nor one of Unreal 5 with a
+level streamed from a file apart, as nearly all of the game's first levels are: those are read from files made here
+alone. A skeletal mesh's vertices are read by the same code now, and 1,375 of the game's read as they did.
 
 ## How
 
@@ -141,9 +159,10 @@ same code now, and 1,375 of the game's read as they did.
   one of the three rounds of extracting on one thread, begun at 100%. The two texture rows from an emptied cache were
   timed again later, at 37 to 60% and one round at 100%, as the first time Urtext had read the textures while
   choosing them.
-- **The builds**: Urtext at commit `52e0936`, its release profile, Rust 1.95; the two rows timed later at `90e43bd`. CUE4Parse at commit `158f7469`, release, .NET 10, with the
-  managed Oodle decoder it uses unless told of another, and .NET's memory manager as it is by default. With its server
-  memory manager, on sixteen threads, extracting took 1.1 s and 1,953 MB, and the textures 1.5 s and 3,276 MB.
+- **The builds**: Urtext at commit `52e0936`, its release profile, Rust 1.95; the two rows timed later at `90e43bd`.
+  CUE4Parse at commit `158f7469`, release, .NET 10, with the managed Oodle decoder it uses unless told of another, and
+  .NET's memory manager as it is by default. With its server memory manager, on sixteen threads, extracting took 1.1 s
+  and 1,953 MB, and the textures 1.5 s and 3,276 MB.
 - **The work**: *open* reads every pak's index and mounts them. *Extract* reads each package's `.uasset`, `.uexp` and
   `.ubulk` out whole. *Textures* reads each package that holds a texture and takes every level out as a graphics card
   reads it, BC7Prep undone. Opening is not in the times of the other two.
@@ -160,8 +179,9 @@ dotnet build tools/bench/cue4parse -c Release -o target/cue4parse -p:Cue4Parse=<
 target/cue4parse/bench extract --game GAME_UE4_26 --keys keys.txt --threads 16 --list list.txt <folder of paks>
 ```
 
-`digest` in place of `extract` prints what each side read, which is asked before any time is believed. A game whose engine
-departs from the stock one takes the options `cargo run -p bench -- help` lists; for this one they were all of them.
+`digest` in place of `extract` prints what each side read, which is asked before any time is believed. A game whose
+engine departs from the stock one takes the options `cargo run -p bench -- help` lists, or a file of them as
+`@game.txt`; for this one they were all of them but `--mappings`.
 
 With no arguments the bench times files it makes in memory, for a before and after of a change where no game is
 installed.

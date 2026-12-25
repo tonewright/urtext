@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use crate::footer::Method;
-use crate::Departures;
+use crate::PakDepartures;
 use urtext_cursor::{Cursor, Refused};
 
 const HEADER: u64 = 8 * 3 + 4 + 20 + 1 + 4;
@@ -33,7 +33,7 @@ impl Entry {
         self.data
     }
 
-    pub(crate) fn encoded(c: &mut Cursor, departures: &Departures) -> Result<Entry, Refused> {
+    pub(crate) fn encoded(c: &mut Cursor, departures: &PakDepartures) -> Result<Entry, Refused> {
         let mut bits = c.u32()?;
         let mut encrypted_prefix = u64::MAX;
         if departures.bits_reordered {

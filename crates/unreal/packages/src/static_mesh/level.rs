@@ -26,7 +26,7 @@ impl Reader<'_> {
             buffers = if inlined { self.inlined(c, sections.len())? } else { self.streamed(c)? };
             c.skip(3 * 4)?;
         }
-        Ok(Lod { sections, buffers, layout: Layout::Static })
+        Ok(Lod { sections, place: buffers, layout: Layout::Static })
     }
 
     pub(super) fn section(&self, c: &mut Cursor) -> Result<Section, Refused> {

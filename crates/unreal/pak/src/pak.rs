@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use crate::footer::{Footer, Method};
-use crate::{Departures, Entry, Keep, Key, Keys};
+use crate::{PakDepartures, Entry, Keep, Key, Keys};
 use read_at::ReadAt;
 use urtext_blocks::Codecs;
 use urtext_cursor::{Cursor, Guid, Refused};
@@ -18,7 +18,7 @@ pub struct Pak {
     pub(crate) guid: Guid,
     pub(crate) key: Option<Key>,
     pub(crate) methods: Codecs,
-    departures: Departures,
+    departures: PakDepartures,
     records: Option<Method>,
     encoded: Vec<u8>,
     loose: Vec<Entry>,
@@ -30,7 +30,7 @@ pub struct Pak {
 impl Pak {
     /// Reads `source`'s footer and indexes, decrypted where they are encrypted with the first of `keys` that opens
     /// them, and keeps the files `keep` takes; `departures` is how its game's paks differ.
-    pub fn open(source: &dyn ReadAt, keys: &Keys, departures: Departures, keep: &dyn Keep) -> Result<Pak, Refused> {
+    pub fn open(source: &dyn ReadAt, keys: &Keys, departures: PakDepartures, keep: &dyn Keep) -> Result<Pak, Refused> {
         let Footer { guid, encrypted, version, index, methods, method } = Footer::read(source, departures.version)?;
         let mut first = [0u8; 16];
         source.read_at(index.0, &mut first)?;

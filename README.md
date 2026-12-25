@@ -10,85 +10,77 @@ It opens no network, ships no key and names no game: you hand it bytes and keys,
 from the stock one.
 
 ```rust,no_run
-use read_at::OnDisk;
 use std::path::Path;
-use urtext_mounted::{Mounted, Reader};
-use urtext_packages::{Departures, Package, Payloads, Texture, Unprep};
-use urtext_pak::{Keys, Pak};
+use urtext_unreal::{archives, Departures, Game, Keys, Mounted, OnDisk, PakDepartures, Texture, Worker};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let mut files = Vec::new();
+    for file in Path::new("Game/Content/Paks").read_dir()? {
+        let path = file?.path();
+        files.push((path.file_name().unwrap_or_default().to_string_lossy().into_owned(), OnDisk::open(&path)?));
+    }
     let keys: Keys = [[0; 32]].into_iter().collect(); // your game's
-    let source = OnDisk::open(Path::new("Game/Content/Paks/pakchunk0.pak"))?;
-    let pak = Pak::open(&source, &keys, Default::default(), &|path: &str| path.contains("/Characters/"))?;
     let mut mounted = Mounted::default();
-    mounted.mount(source, pak);
+    for archive in archives(files) {
+        archive.open(&keys, PakDepartures::STOCK, &|path: &str| path.contains("/Characters/"))?;
+        mounted.mount(archive);
+    }
+    let game = Game::new(mounted, Departures::STOCK);
 
-    let (mut reader, mut unprep) = (Reader::default(), Unprep::default());
-    let (mut uasset, mut uexp, mut ubulk) = (Vec::new(), Vec::new(), Vec::new());
-    for stem in mounted.stems() {
-        mounted.read(&format!("{stem}.uasset"), &mut reader, &mut uasset)?;
-        mounted.read(&format!("{stem}.uexp"), &mut reader, &mut uexp)?;
-        let apart = mounted.read(&format!("{stem}.ubulk"), &mut reader, &mut ubulk)?; // false where there is none
-        let package = Package::read(&uasset, &Departures::STOCK)?;
-        let Ok(Some(texture)) = Texture::read(&package, &uexp) else { continue }; // no texture, or one not read yet
-        let payloads = Payloads { uexp: &uexp, ubulk: apart.then_some(&ubulk[..]), uptnl: None };
-        if let Some(level) = texture.level(0, &payloads, &mut unprep)? {
-            println!("{stem}: {} {}x{}, {} bytes", texture.format, texture.levels[0].width, texture.levels[0].height, level.len());
+    let mut worker = Worker::default(); // one a thread: it keeps its buffers from one package to the next
+    for path in game.files().packages() {
+        let Some(opened) = game.package(path, &mut worker)? else { continue };
+        if opened.package.exported("Texture2D").is_none() {
+            continue; // its header said so, and nothing else was read
+        }
+        let mut loaded = opened.objects()?;
+        let Ok(Some(texture)) = Texture::read(&loaded.package, loaded.objects) else { continue }; // of a kind not read yet
+        if let Some(level) = loaded.streams.level(&texture, 0)? {
+            println!("{path}: {} {}x{}, {} bytes", texture.format, texture.levels[0].width, texture.levels[0].height, level.len());
         }
     }
     Ok(())
 }
 ```
 
-A container's package is one file, read by its path or by the number others import it by. It names what it imports by
-hashes, which the engine's own objects and the headers of those other packages answer:
-
-```rust
-use urtext_cursor::Ranges;
-use urtext_mounted::{ChunkId, Kind, Mounted, Reader};
-use urtext_packages::{Departures, Package, PackageId, Reference, Refused, Scripts, Shared};
-
-/// What the package at `path` imports: each object's package, name and class.
-fn imports<S: read_at::ReadAt>(mounted: &Mounted<S>, path: &str) -> Result<Vec<Reference>, Refused> {
-    let (mut reader, mut chunk) = (Reader::default(), Vec::new());
-    mounted.chunk(&ChunkId::new(0, 0, Kind::ScriptObjects), &mut reader, &mut chunk)?; // from Unreal 5's global.utoc
-    let scripts = Scripts::read(&chunk)?;
-    let mut header = |id: PackageId| {
-        let mut bytes = Vec::new();
-        let Some(mut member) = mounted.chunk_member(&ChunkId::new(id.0, 0, Kind::Package), &mut reader) else { return Ok(None) };
-        member.range(0, Package::STARTS, &mut bytes)?;
-        let len = Package::header_len(&bytes)?;
-        member.range(0, len as usize, &mut bytes)?;
-        Ok::<_, Refused>(Some((bytes, mounted.imported(id, &mut reader)?)))
-    };
-    let Some((bytes, imported)) = header(PackageId::of(path))? else { return Ok(Vec::new()) };
-    let mut package = Package::in_container(&bytes, Shared { scripts: Some(&scripts), imported: imported.as_deref() }, &Departures::STOCK)?;
-    for id in package.unlinked() {
-        let Some((bytes, _)) = header(id)? else { continue }; // a package of a container not mounted
-        package.link(id, &Package::in_container(&bytes, Shared { scripts: Some(&scripts), imported: None }, &Departures::STOCK)?);
-    }
-    Ok(package.imports().collect())
-}
-```
+It is the same whether the files are paks or IoStore containers, and of Unreal 4 or 5. The threads are yours: any number read
+one `Game`, each with its own `Worker`.
 
 A game that ships its packages without property names keeps them in its program; its players share them as a `.usmap` file,
 which you bring:
 
 ```rust
-use urtext_packages::{properties, Mappings, Package, Refused};
+use urtext_unreal::{properties, Game, Mappings, ReadAt, Refused, Worker};
 
-/// The properties of every object in `package`, whose bytes are `bytes`, by the game's `usmap`.
-fn stated(package: Package, bytes: &[u8], usmap: &[u8]) -> Result<(), Refused> {
-    let mappings = Mappings::read(usmap)?; // once a game
-    let package = package.mapped(&mappings);
-    for export in package.exports() {
-        for property in properties(&package, export, bytes)? {
-            println!("{}.{} = {:?}", package.spelled(export.name), property.name, property.value);
+/// Prints the properties of every object in the package at `path`, by the game's `usmap`.
+fn show<S: ReadAt>(game: Game<S>, usmap: &[u8], path: &str) -> Result<(), Refused> {
+    let game = game.mapped(Mappings::read(usmap)?);
+    let mut worker = Worker::default();
+    let Some(opened) = game.package(path, &mut worker)? else { return Ok(()) };
+    let loaded = opened.objects()?;
+    for export in loaded.package.exports() {
+        for property in properties(&loaded.package, export, loaded.objects)? {
+            println!("{}.{} = {:?}", loaded.package.spelled(export.name), property.name, property.value);
         }
     }
     Ok(())
 }
 ```
+
+## The command-line tool
+
+`urtext` does the same without a line of code: what a game holds, its files taken out, and what its packages say.
+
+```sh
+cargo install --locked --path tools/urtext
+urtext list --keys keys.txt Game/Content/Paks
+urtext extract --to out --under /Characters/ --keys keys.txt Game/Content/Paks
+urtext show --under /Characters/ --mappings game.usmap --keys keys.txt Game/Content/Paks
+```
+
+`show` writes a line of JSON for each package: its imports, its objects with their properties, and the shape of its
+textures and meshes. `urtext help` lists the options, those for a game whose engine departs among them; a file of them,
+given as `@game.txt`, saves typing them again.
 
 ## How fast it is
 
@@ -110,6 +102,8 @@ to run both sides over a game of yours.
 
 ## What it reads
 
+A tool depends on [`urtext-unreal`](crates/unreal/unreal), which puts the rest together. Each is a crate of its own:
+
 | Crate | Reads |
 | :--- | :--- |
 | [`urtext-pak`](crates/unreal/pak) | Unreal's paks, versions 5 to 12, from Unreal 4.20 on: encrypted or not, stored or compressed; a whole file or a range of it |
@@ -120,27 +114,29 @@ to run both sides over a game of yours.
 | [`urtext-blocks`](crates/unreal/blocks) | The compressed blocks in them: Oodle's Kraken, Mermaid, Selkie and Leviathan, LZ4, Zlib, Gzip and Zstandard |
 | [`kraken`](crates/base/kraken), [`bc7prep`](crates/base/bc7prep), [`lz4-block`](crates/base/lz4-block) | The codecs, each on its own; `kraken` holds the four of Oodle's |
 
-It has been run on one game's files, cooked by 4.26, on files made for its tests, on eighteen packages of
-Unreal 4.27 to 5.6, on the containers of Unreal 5.8 CUE4Parse keeps for its own tests, and on paks of versions 5 to 11 and
-IoStore containers that [repak](https://github.com/trumank/repak) and [retoc](https://github.com/trumank/retoc) wrote or read alike. No other game's files have been tried.
+It has been run on one game's files, cooked by 4.26, on files made for its tests, on eighteen packages of Unreal 4.27 to
+5.6, on the containers of Unreal 5.8 CUE4Parse keeps for its own tests, and on paks of versions 5 to 11 and IoStore
+containers that [repak](https://github.com/trumank/repak) and [retoc](https://github.com/trumank/retoc) wrote or read
+alike. No other game's files have been tried.
 
-**What it does not read**, and CUE4Parse mostly does: a master material, its shaders or a shader library Unreal 5 cooked,
-and how far a morph target moves each vertex where its cook packed that for the graphics card; cube, array and volume
-textures; a `.uasset` Unreal 5 cooked into a pak; in a package without property
-names, an object of a class made in the game's editor, which its `.usmap` leaves out, or holding one of the structs the engine
-writes its own way that are not known yet; what most of those hold, as a colour's or a vector's numbers; a `.usmap` packed
-with Brotli; paks before 5 or after 12, and those with a frozen index; blocks in Oodle's
-older codecs, LZNA and BitKnit among them; Nanite's clusters, so that a mesh Nanite draws gives the simpler one drawn in its
-place, and says so; a tree SpeedTree's wind moves; animation, sound and virtual textures. It writes nothing and exports no PNG or glTF. If you
-need one of those today, use [CUE4Parse](https://github.com/FabianFG/CUE4Parse) from .NET, or
+**What it does not read**, and CUE4Parse mostly does: a master material, its shaders or a shader library Unreal 5
+cooked, and how far a morph target moves each vertex where its cook packed that for the graphics card; cube, array and
+volume textures; a `.uasset` Unreal 5 cooked into a pak; in a package without property names, an object of a class made
+in the game's editor, which its `.usmap` leaves out, or holding one of the structs the engine writes its own way that
+are not known yet; what most of those hold, as a colour's or a vector's numbers; a `.usmap` packed with Brotli; paks
+before 5 or after 12, and those with a frozen index; blocks in Oodle's older codecs, LZNA and BitKnit among them;
+Nanite's clusters, so that a mesh Nanite draws gives the simpler one drawn in its place, and says so; a tree SpeedTree's
+wind moves; animation, sound and virtual textures. It writes nothing and exports no PNG or glTF. If you need one of
+those today, use [CUE4Parse](https://github.com/FabianFG/CUE4Parse) from .NET, or
 [repak](https://github.com/trumank/repak) and [retoc](https://github.com/trumank/retoc) from Rust.
 
 A damaged or hostile file is refused, not trusted: every length is checked before it is used, and the tests run each
 reader over thousands of spoilt files. It has not had a long fuzzing run yet.
 
 Cargo takes a profile from the workspace being built, never from a dependency. A tool built for size or in debug should
-ask for `opt-level = 3` for `kraken`, `bc7prep`, `lz4-block`, `aes`, `zlib-rs`, `zstd-sys`,
-`urtext-cursor`, `urtext-index`, `urtext-pak`, `urtext-iostore`, `urtext-mappings` and `urtext-packages`.
+ask for `opt-level = 3` for `kraken`, `bc7prep`, `lz4-block`, `aes`, `zlib-rs`, `zstd-sys`, `urtext-cursor`,
+`urtext-index`, `urtext-pak`, `urtext-iostore`, `urtext-mounted`, `urtext-mappings`, `urtext-packages` and
+`urtext-unreal`.
 
 ## Build and try it
 

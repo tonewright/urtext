@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use crate::native::{native, Native};
 use crate::{Name, Package};
+use std::borrow::Cow;
 use urtext_cursor::{Cursor, Refused};
 use urtext_mappings as mappings;
 
@@ -11,9 +11,9 @@ const MOST: usize = 64;
 
 /// A property's type, as the mappings of its game say it or as its tag does.
 #[derive(Clone, Copy)]
-pub(crate) enum Kind<'t> {
-    Mapped(mappings::Kind<'t>),
-    Named(&'t Package<'t>, &'t [Node]),
+pub(crate) enum Kind<'t, 'p> {
+    Mapped(mappings::Kind<'p>),
+    Named(&'p Package<'p>, &'t [Node]),
 }
 
 // A name of a type, and how many of the types after it are its own.
@@ -65,20 +65,20 @@ impl std::ops::Deref for Nodes {
     }
 }
 
-pub(crate) enum Shape<'t> {
-    Plain(&'t str),
+pub(crate) enum Shape<'t, 'p> {
+    Plain(&'p str),
     // Unnamed where its tag says it is one and no more.
-    Struct(Option<&'t str>),
+    Struct(Option<&'p str>),
     // The number it is written as, where it is not by name.
-    Enum(Option<Kind<'t>>, &'t str),
-    Array(Kind<'t>),
-    Set(Kind<'t>),
-    Optional(Kind<'t>),
-    Map(Kind<'t>, Kind<'t>),
+    Enum(Option<Kind<'t, 'p>>, &'p str),
+    Array(Kind<'t, 'p>),
+    Set(Kind<'t, 'p>),
+    Optional(Kind<'t, 'p>),
+    Map(Kind<'t, 'p>, Kind<'t, 'p>),
 }
 
-impl<'t> Kind<'t> {
-    pub(crate) fn shape(self) -> Shape<'t> {
+impl<'t, 'p> Kind<'t, 'p> {
+    pub(crate) fn shape(self) -> Shape<'t, 'p> {
         match self {
             Kind::Mapped(kind) => match kind.shape() {
                 mappings::Shape::Plain(name) => Shape::Plain(name),
@@ -110,24 +110,20 @@ impl<'t> Kind<'t> {
         }
     }
 
-    pub(crate) fn schema(self) -> Option<mappings::Schema<'t>> {
+    pub(crate) fn schema(self) -> Option<mappings::Schema<'p>> {
         match self {
             Kind::Mapped(kind) => kind.schema(),
             Kind::Named(..) => None,
         }
     }
 
-    /// How the engine writes the struct it is, where not by its properties: none for an author's own, numbered `Color_1`.
-    pub(crate) fn native(self) -> Option<Native> {
-        let Shape::Struct(Some(name)) = self.shape() else { return None };
-        match self {
-            Kind::Named(_, nodes) if inner(nodes).is_some_and(|nodes| nodes[0].name.number != 0) => None,
-            _ => native(name),
-        }
+    /// Whether it is a struct whose name has a number, as an author's own may.
+    pub(crate) fn numbered(self) -> bool {
+        matches!(self, Kind::Named(_, nodes) if inner(nodes).is_some_and(|nodes| nodes[0].name.number != 0))
     }
 
     /// The name of `value` where it is an enumeration the mappings hold.
-    pub(crate) fn enumerated(self, value: i64) -> Option<&'t str> {
+    pub(crate) fn enumerated(self, value: i64) -> Option<&'p str> {
         match self {
             Kind::Mapped(kind) => kind.enumerated(value),
             Kind::Named(..) => None,
@@ -135,22 +131,22 @@ impl<'t> Kind<'t> {
     }
 
     /// What it is called where its value is left unread: a struct's own name, or its kind's.
-    pub(crate) fn called(self) -> String {
+    pub(crate) fn called(self) -> Cow<'p, str> {
         if let (Kind::Named(package, nodes), Shape::Struct(Some(_))) = (self, self.shape()) {
             return inner(nodes).map(|nodes| package.spelled(nodes[0].name)).unwrap_or_default();
         }
         match self.shape() {
-            Shape::Struct(name) => name.unwrap_or("StructProperty").to_string(),
-            Shape::Plain(name) => name.to_string(),
-            Shape::Enum(..) => "EnumProperty".to_string(),
-            Shape::Array(of) => format!("an array of {}", of.kind()),
-            Shape::Set(_) => "SetProperty".to_string(),
-            Shape::Optional(_) => "OptionalProperty".to_string(),
-            Shape::Map(..) => "MapProperty".to_string(),
+            Shape::Struct(name) => name.unwrap_or("StructProperty").into(),
+            Shape::Plain(name) => name.into(),
+            Shape::Enum(..) => "EnumProperty".into(),
+            Shape::Array(of) => format!("an array of {}", of.kind()).into(),
+            Shape::Set(_) => "SetProperty".into(),
+            Shape::Optional(_) => "OptionalProperty".into(),
+            Shape::Map(..) => "MapProperty".into(),
         }
     }
 
-    fn kind(self) -> &'t str {
+    fn kind(self) -> &'p str {
         match self.shape() {
             Shape::Plain(name) => name,
             Shape::Struct(_) => "structs",

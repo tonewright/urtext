@@ -32,8 +32,9 @@ music an urtext is an edition that gives a score as its composer wrote it.
    A pak's entry once named a size of four gigabytes that its hundred stored bytes could not hold, and the room was made
    for it; a codec now says the most a block could hold.
 
-6. **Paths are kept once.** A large game's index is mostly text. A pak keeps its paths end to end in one string, and what is
-   mounted is a table of numbers into them ([BENCHMARKS](BENCHMARKS.md) has what it bought). Against a map from path to entry, the plain way.
+6. **Paths are kept once.** A large game's index is mostly text. A pak keeps its paths end to end in one string, and
+   what is mounted is a table of numbers into them ([BENCHMARKS](BENCHMARKS.md) has what it bought). Against a map from
+   path to entry, the plain way.
 
 7. **A Unity object is read by the game's own type trees, checked by hash** (for step 4). A tree is a file's own, that of
    another file of the same game with the same class and type hash, or one the caller hands over; one whose hash is not
@@ -44,9 +45,10 @@ music an urtext is an edition that gives a score as its composer wrote it.
    formats.
 
 9. **Zlib and Zstandard are read by [`zlib-rs`](https://crates.io/crates/zlib-rs) and Zstandard's own library**, Oodle's
-   and LZ4 by ours, each named in `urtext-blocks` alone, so that one is replaced there and no reader learns of it. Both are open, tried for years on hostile files, and faster than what the other pak readers were timed with.
-   Against decoders of our own: more to prove, for formats few large games ship. Against Zstandard in Rust, `ruzstd`:
-   no C compiler needed, and slower than the bar allows.
+   and LZ4 by ours, each named in `urtext-blocks` alone, so that one is replaced there and no reader learns of it. Both
+   are open, tried for years on hostile files, and faster than what the other pak readers were timed with. Against
+   decoders of our own: more to prove, for formats few large games ship. Against Zstandard in Rust, `ruzstd`: no C
+   compiler needed, and slower than the bar allows.
 
 10. **A pak and an IoStore container are two readers under one table of paths.** They share how an index is unlocked,
     what of it is kept and how a block is decoded (`urtext-index`, `urtext-blocks`), and `urtext-mounted` finds a file in
@@ -56,11 +58,12 @@ music an urtext is an edition that gives a score as its composer wrote it.
     the hash the engine wrote there. Against a map from id to place, which costs as much again and has to be built;
     where the engine wrote no hash, before version 4, the chunks' numbers are sorted by id, four bytes each.
 
-12. **A container's package is linked by its host.** Its header names what it imports by hashes that only the engine's own
-    objects and the packages imported from can answer. `Package::unlinked` lists those packages and `Package::link` takes
-    each once the host has read it. Against a reader that fetches them itself: it would read files a host did not ask for,
-    and keep a cache whose size only the host can judge. An object named as the package it lies in, as most are, needs
-    neither from 5.3 on, whose packages state the paths they import from: the name's hash says it.
+12. **A container's package is linked by whoever mounts it.** Its header names what it imports by hashes that only the
+    engine's own objects and the packages imported from can answer. `Package::unlinked` lists those packages and
+    `Package::link` takes each once it is read, which a `Game` does when a package's objects are asked for, or its host
+    by `Opened::link`; it keeps none of them. Against `urtext-packages` fetching them itself: it reads bytes and knows
+    no file. An object named as the package it lies in, as most are, needs neither from 5.3 on, whose packages state the
+    paths they import from: the name's hash says it.
 
 13. **A header's layout is told by the header.** Six layouts from 4.26 to 5.8 differ in places no field states, and each
     gives itself away: by an offset where a count could never reach one, or by how much lies between its names and its
@@ -77,11 +80,33 @@ music an urtext is an edition that gives a score as its composer wrote it.
     the engine writes its own way looks like any other. Those known to be written so are listed by name, with their layout
     or with none. Against reading on: every property after it would be another's bytes.
 
-16. **Releases that share a version are told apart by what they wrote.** Unreal 5.2 and 5.3 share one, as 5.7 and 5.8 do, and
-    a container's package mostly states none, which leaves 5.4 beside 5.5 and 5.6 beside 5.7. A texture's flag is one where no
-    format's name and length come next; a level's buffers are a payload where the next number is one's; a morph target
-    is of the form that ends where its object does, and refused where two forms do and differ. Against asking the host for the release: decision
-    13 says why not.
+16. **Releases that share a version are told apart by what they wrote.** Unreal 5.2 and 5.3 share one, as 5.7 and 5.8
+    do, and a container's package mostly states none, which leaves 5.4 beside 5.5 and 5.6 beside 5.7. A texture's flag
+    is one where no format's name and length come next; a level's buffers are a payload where the next number is one's;
+    a morph target is of the form that ends where its object does, and refused where two forms do and differ. Against
+    asking the host for the release: decision 13 says why not.
+
+17. **A host depends on one crate, `urtext-unreal`**, and the others are its parts: `archives` sorts a folder's files,
+    a `Game` is what is mounted with how it departs, a `Worker` is what one thread keeps, and a package is opened by its
+    header, then loaded. Against the parts alone, as it was: our own tool, bench and first host had each written the same
+    steps, which files a package lies in, which `.ucas` is whose, how imports are linked. Against one call that opens a
+    folder: where files are, what thread opens them and whether they may be read now are the host's. The parts stay
+    crates, so that each is replaced behind its own interface, and a tool that wants a codec, a pak or the engine's names
+    alone takes that, without the rest.
+
+18. **What lies in another file is read when it is asked for**, a range where less than half of the file is wanted, by a
+    `Streams` of its own beside the package's header and objects, so that these stay readable while a level is held. It
+    hands over the bytes of one place, and a texture or a mesh is read out of those. Against reading every file of a
+    package at once: most who open a texture want its smallest levels, or none.
+
+19. **A walk over properties borrows its names from the package; an asset read whole owns them.** An object can state
+    hundreds of thousands of names, and a string for each was half the time of reading it. A material's or a skeleton's
+    are few, and are kept past the package. Against owned strings everywhere, which are easier to keep, and against
+    borrowing everywhere, which would need a worker for each material of a chain.
+
+20. **What is read may gain a field.** Those types, and the enumerations of what is told apart, are
+    `#[non_exhaustive]`: a host matches what it knows and says what it does with the rest. Departures, which a host
+    states, are not, so a new one shows in every host that spells them all out.
 
 ## Steps
 
@@ -129,9 +154,8 @@ Not read yet, and asked by the bar:
 - **IoStore tables after version 9**, which Unreal 6 writes, and an encrypted container that lists no path, as nothing in
   it says whether a key is right.
 - **Paks after version 12**.
-- **A command-line tool**. The benchmark is not one.
-- **Meshes of Unreal 4.20 to 4.25**: a static one is refused by its version, and a skeletal one reads only where it is laid out
-  as 4.26's.
+- **Meshes of Unreal 4.20 to 4.25**: a static one is refused by its version, and a skeletal one reads only where it is
+  laid out as 4.26's.
 
 Outside it:
 

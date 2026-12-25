@@ -6,7 +6,7 @@ use std::borrow::Cow;
 use urtext_unreal_fixtures::{five_mappings, scripts, Bundle, Engine, Held, Shown, StillBuffers, StillMesh, FIVE_NAMES, STILL_DEPARTS};
 
 use crate::static_mesh::settled;
-use crate::{Departures, Lod, Mappings, Package, Payloads, Refused, Scripts, Section, Shared, Slot, StaticMesh};
+use crate::{Departures, Lod, Mappings, Package, Payloads, Place, Refused, Scripts, Section, Shared, Slot, StaticMesh};
 
 // Every release: the shape of its header, the version it states, and the first other that shape could be of.
 const RELEASES: [(Option<u8>, Engine, i32); 10] = [
@@ -77,9 +77,9 @@ fn a_static_mesh_of_every_release_reads_its_slots_and_each_levels_sections_and_b
 fn level_reads(lod: &Lod, place: StillBuffers, whole: bool, payloads: &Payloads) {
     let section = |slot, count, vertices| Section { slot, first: 0, count, base_vertex: 0, vertices, bones: vec![] };
     assert_eq!(lod.sections, [section(1, 3, 3), section(0, 0, 0)]);
-    assert_eq!(lod.is_drawn(), matches!(place, StillBuffers::Inline | StillBuffers::Apart(_)));
+    assert_eq!(lod.place != Place::Absent, matches!(place, StillBuffers::Inline | StillBuffers::Apart(_)));
     let read = lod.buffers(payloads).expect("reads");
-    assert_eq!(read.is_some(), lod.is_drawn());
+    assert_eq!(read.is_some(), lod.place != Place::Absent);
     let Some(read) = read else { return };
     assert_eq!((read.vertices(), read.index(), read.tangent(), read.coordinate(), read.channels()), if whole { (3, 4, 8, 8, 2) } else { (3, 2, 4, 4, 1) });
     assert_eq!(read.indices(), if whole { &[2, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0][..] } else { &[2, 0, 1, 0, 0, 0] });

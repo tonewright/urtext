@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Holds this repository to the rules its sisters share.
+
 use metronome::{House, Order};
 
 const UNSAID: [&str; 15] = [

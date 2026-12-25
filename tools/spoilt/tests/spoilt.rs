@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Every reader over thousands of spoilt files.
+
 use spoilt::{seeds, READERS};
 
 const SPOILT: usize = 8_000;

@@ -60,7 +60,7 @@ impl Scripts {
                 0 => at,
                 number => {
                     most = most.checked_sub(text.len()).ok_or(Refused::Layout("the names an object spells"))?;
-                    names.push(spell(text, number));
+                    names.push(spell(text, number).into_owned());
                     names.len() - 1
                 }
             };

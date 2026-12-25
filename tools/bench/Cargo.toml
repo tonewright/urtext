@@ -11,11 +11,11 @@ publish.workspace = true
 bc7prep.workspace = true
 # The digest a run is compared with another reader's by.
 crc32fast.workspace = true
-# The paks of a folder, read from the disk.
-read-at.workspace = true
+# The folders of a game, read from the disk.
+given.workspace = true
+urtext-unreal.workspace = true
+# What is measured over files made in memory, each reader alone.
 urtext-packages.workspace = true
-urtext-iostore.workspace = true
-urtext-mounted.workspace = true
 urtext-pak.workspace = true
 # The paks measured where no folder is named.
 urtext-unreal-fixtures.workspace = true

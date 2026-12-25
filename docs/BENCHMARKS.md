@@ -52,7 +52,7 @@ ordinary use.
 | The properties of every object of one package in sixty, already read, one thread | 1,281 ms | 634 ms |
 | Those of the class that states the most | 410 ms | 188 ms |
 | List every package in the order they lie in | 676 ms | 179 ms |
-| Open one character folder's files, of a game in many paks | 552 ms | 66 ms |
+| Open the character files of the game, one resolution of textures | 552 ms | 66 ms |
 
 Names were strings of their own and are borrowed now; a struct's list grew as it was read and is given its room once, and
 each struct was looked up by its name in a table of those the engine writes its own way. The order of the packages took a

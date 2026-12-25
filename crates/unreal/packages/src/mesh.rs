@@ -139,7 +139,7 @@ impl SkeletalMesh {
     /// The skeletal mesh `package` exports; none where it exports none.
     pub fn read(package: &Package, uexp: &[u8]) -> Result<Option<SkeletalMesh>, Refused> {
         let Some(export) = package.exported("SkeletalMesh") else { return Ok(None) };
-        let (data, at) = package.located(export, uexp)?;
+        let crate::package::Located { data, at, .. } = package.located(export, uexp)?;
         let mut c = Cursor::new(data);
         let mut morphs = Vec::new();
         property::tagged(&mut c, package, export, |tag| {
@@ -207,7 +207,7 @@ impl SkeletalMesh {
 }
 
 fn morph_target(package: &Package, export: &Export, uexp: &[u8], moved: bool) -> Result<(MorphTarget, bool), Refused> {
-    let (data, _) = package.located(export, uexp)?;
+    let data = package.data(export, uexp)?;
     let mut c = Cursor::new(data);
     property::object(&mut c, package, export)?;
     c.skip(2)?;

@@ -56,6 +56,17 @@ music an urtext is an edition that gives a score as its composer wrote it.
     the hash the engine wrote there. Against a map from id to place, which costs as much again and has to be built;
     where the engine wrote no hash, before version 4, the chunks' numbers are sorted by id, four bytes each.
 
+12. **A container's package is linked by its host.** Its header names what it imports by hashes that only the engine's own
+    objects and the packages imported from can answer. `Package::unlinked` lists those packages and `Package::link` takes
+    each once the host has read it. Against a reader that fetches them itself: it would read files a host did not ask for,
+    and keep a cache whose size only the host can judge. An object named as the package it lies in, as most are, needs
+    neither from 5.3 on, whose packages state the paths they import from: the name's hash says it.
+
+13. **A header's layout is told by the header.** Six layouts from 4.26 to 5.6 differ in places no field states, and each
+    gives itself away: by an offset where a count could never reach one, or by how much lies between its names and its
+    hashes. Against asking the host for the engine's version, which
+    it mostly cannot know, and which a wrong answer would read as another package.
+
 ## Steps
 
 | Step | Lands | Gate |
@@ -94,7 +105,7 @@ Unity reader is marked early until it meets the same rows.
 
 Not read yet, and asked by the bar:
 
-- **The packages in an IoStore container**, whose header the engine rewrites as it cooks them, and packages without
+- **What the objects of a package Unreal 5 cooked hold**, a `.uasset` it cooked into a pak, and packages without
   property names, which need a mappings file (`.usmap`). They are what most Unreal 5 games need first.
 - **IoStore tables after version 9**, which Unreal 6 writes, and an encrypted container that lists no path, as nothing in
   it says whether a key is right.

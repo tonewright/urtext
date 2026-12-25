@@ -22,6 +22,7 @@ private_intra_doc_links = "deny"
 
 [workspace.dependencies]
 aes = "0.9"
+cityhasher = { version = "0.1", default-features = false }
 crc32fast = "1"
 hashbrown = { version = "0.17", default-features = false, features = ["default-hasher", "inline-more"] }
 zlib-rs = "0.6"

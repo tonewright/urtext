@@ -46,6 +46,26 @@ impl Default for Shelving<'_> {
     }
 }
 
+/// The chunk an Unreal 5 container lists its packages in, at header `version`: each package's number, then those it imports
+/// from.
+pub fn listing(version: u32, packages: &[(u64, &[u64])]) -> Vec<u8> {
+    let (mut entries, mut lists, head) = (W::default(), W::default(), if version < 3 { 24 } else { 16 });
+    for (n, (_, imported)) in packages.iter().enumerate() {
+        entries.zeros(head - 16).u32(imported.len() as u32).u32(((packages.len() - n) * head - head + 16) as u32 + lists.at() as u32).zeros(8);
+        imported.iter().for_each(|&id| _ = lists.u64(id));
+    }
+    let mut w = W::default();
+    w.u32(0x496f_436e).u32(version).u64(77);
+    if version < 2 {
+        w.u32(packages.len() as u32);
+    }
+    w.i32(packages.len() as i32);
+    packages.iter().for_each(|&(id, _)| _ = w.u64(id));
+    w.i32((entries.at() + lists.at()) as i32).0.extend([entries.0, lists.0].concat());
+    w.zeros(20);
+    w.0
+}
+
 /// A fixture container's files: its table, a `.utoc`, and the `.ucas` files that hold its chunks.
 pub fn container(chunks: &[Cooked], shelving: &Shelving) -> (Vec<u8>, Vec<Vec<u8>>) {
     let mut parts = vec![W::default()];

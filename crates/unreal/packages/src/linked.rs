@@ -1,0 +1,151 @@
+// SPDX-FileCopyrightText: 2026 stringwright
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+use crate::{Package, Reference, Scripts};
+use std::collections::HashMap;
+use urtext_names::{hashed, PackageId};
+
+const SCRIPT: u64 = 1;
+const PACKAGE: u64 = 2;
+const ANY: u32 = u32::MAX;
+
+// What a container's package writes by hash, and what became known of it since.
+#[derive(Default)]
+pub(crate) struct Links<'a> {
+    pub(crate) path: String,
+    scripts: Option<&'a Scripts>,
+    // The hashes an import names one of beside its package; none in Unreal 4, whose import is itself the hash of a path.
+    hashes: Option<Vec<u64>>,
+    // The packages it imports from, each once, and the one each place of its list names, as a file may repeat one.
+    packages: Vec<Link>,
+    listed: Vec<u32>,
+    numbered: HashMap<PackageId, u32>,
+    // What it imports from each package, by the hash that package shows it by; from any of them in Unreal 4.
+    wanted: Option<HashMap<u32, Vec<(u64, u64)>>>,
+    found: HashMap<u64, u32>,
+    told: Vec<Told>,
+}
+
+struct Link {
+    id: PackageId,
+    path: Option<String>,
+    linked: bool,
+}
+
+struct Told {
+    package: u32,
+    class: Option<String>,
+    name: String,
+}
+
+impl<'a> Links<'a> {
+    pub(crate) fn new(scripts: Option<&'a Scripts>, hashes: Option<Vec<u64>>) -> Links<'a> {
+        Links { scripts, hashes, ..Links::default() }
+    }
+
+    pub(crate) fn list(&mut self, id: PackageId, path: Option<String>) {
+        let next = self.packages.len() as u32;
+        let at = *self.numbered.entry(id).or_insert(next);
+        if at == next {
+            self.packages.push(Link { id, path, linked: false });
+        }
+        self.listed.push(at);
+    }
+
+    // Whether every package and every hash `object` could name is there.
+    pub(crate) fn holds(&self, object: u64) -> bool {
+        object >> 62 != PACKAGE || self.hashes.is_none() || self.parted(object).is_some_and(|(package, _)| package < self.listed.len())
+    }
+
+    pub(crate) fn unlinked(&self) -> Vec<PackageId> {
+        self.packages.iter().filter(|link| !link.linked).map(|link| link.id).collect()
+    }
+
+    pub(crate) fn paths(&self) -> impl Iterator<Item = &str> {
+        self.packages.iter().filter_map(|link| link.path.as_deref())
+    }
+
+    fn script(&self, object: u64) -> Option<&Scripts> {
+        self.scripts.filter(|_| object >> 62 == SCRIPT)
+    }
+
+    pub(crate) fn script_package(&self, object: u64) -> Option<&str> {
+        self.script(object)?.package(object)
+    }
+
+    pub(crate) fn name(&self, object: u64) -> Option<&str> {
+        match self.script(object) {
+            Some(scripts) => scripts.name(object),
+            None => self.told(object).map(|told| &told.name[..]),
+        }
+    }
+
+    pub(crate) fn reference(&self, object: u64) -> Option<Reference> {
+        let known = match object >> 62 {
+            SCRIPT if self.script_package(object).is_some() => return None,
+            SCRIPT => self.script(object).and_then(|scripts| scripts.find(object)).map(|held| (held.class.map(str::to_string), held.package, held.name)),
+            PACKAGE => self.imported(object),
+            _ => return None,
+        };
+        Some(known.map_or(Reference::Unlinked, |(class, package, name)| Reference::Imported { class, package: package.to_string(), name: name.to_string() }))
+    }
+
+    fn told(&self, object: u64) -> Option<&Told> {
+        self.found.get(&object).map(|&n| &self.told[n as usize])
+    }
+
+    fn imported(&self, object: u64) -> Option<(Option<String>, &str, &str)> {
+        if let Some(told) = self.told(object) {
+            return Some((told.class.clone(), self.packages[told.package as usize].path.as_deref()?, &told.name));
+        }
+        // Most packages hold one object, named as the package is: its name's hash says whether this is it.
+        let (package, hash) = self.parted(object)?;
+        let path = self.packages[*self.listed.get(package)? as usize].path.as_deref()?;
+        let leaf = path.rsplit('/').next().filter(|leaf| hashed(leaf) == hash)?;
+        Some((None, path, leaf))
+    }
+
+    fn parted(&self, object: u64) -> Option<(usize, u64)> {
+        let hash = *self.hashes.as_ref()?.get(object as u32 as usize)?;
+        Some((((object << 2) >> 34) as usize, hash))
+    }
+
+    fn sorted(&self, imports: impl Iterator<Item = u64>) -> HashMap<u32, Vec<(u64, u64)>> {
+        let mut wanted: HashMap<u32, Vec<(u64, u64)>> = HashMap::new();
+        for object in imports.filter(|object| object >> 62 == PACKAGE) {
+            let (package, public) = match self.parted(object) {
+                _ if self.hashes.is_none() => (ANY, object),
+                Some((from, hash)) if from < self.listed.len() => (self.listed[from], hash),
+                _ => continue,
+            };
+            wanted.entry(package).or_default().push((public, object));
+        }
+        for objects in wanted.values_mut() {
+            objects.sort_unstable();
+            objects.dedup();
+        }
+        wanted
+    }
+
+    pub(crate) fn link(&mut self, id: PackageId, held: &Package, imports: impl Iterator<Item = u64>) {
+        let Some(&package) = self.numbered.get(&id) else { return };
+        if self.wanted.is_none() {
+            self.wanted = Some(self.sorted(imports));
+        }
+        let link = &mut self.packages[package as usize];
+        link.linked = true;
+        link.path = link.path.take().or_else(|| held.path().map(str::to_string));
+        let of = if self.hashes.is_none() { ANY } else { package };
+        let Some(wanted) = self.wanted.as_ref().and_then(|wanted| wanted.get(&of)) else { return };
+        for export in held.exports.iter().filter(|export| export.public != 0) {
+            let from = wanted.partition_point(|&(public, _)| public < export.public);
+            let objects = wanted[from..].iter().take_while(|&&(public, _)| public == export.public);
+            let told = self.told.len() as u32;
+            // Where two exports show one hash, the first is taken.
+            objects.for_each(|&(_, object)| _ = self.found.entry(object).or_insert(told));
+            if wanted.get(from).is_some_and(|&(public, object)| public == export.public && self.found[&object] == told) {
+                self.told.push(Told { package, class: held.class(export).map(str::to_string), name: held.spelled(export.name) });
+            }
+        }
+    }
+}

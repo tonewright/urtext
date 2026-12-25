@@ -3,7 +3,8 @@
 
 use std::borrow::Cow;
 
-use urtext_packages::{dxgi, find, inline_maps, parameter_of, properties, rows, texture_binds, Departures, Frozen, MaterialInstance, Package, Payloads, ShaderLibrary, SkeletalMesh, Texture, Unprep};
+use urtext_iostore::Header;
+use urtext_packages::{dxgi, find, inline_maps, parameter_of, properties, rows, texture_binds, Departures, Frozen, MaterialInstance, Package, PackageId, Payloads, Scripts, ShaderLibrary, Shared, SkeletalMesh, Texture, Unprep};
 use urtext_unreal_fixtures::LONGER_SECTIONS;
 
 use crate::parted;
@@ -23,23 +24,50 @@ pub fn package(input: &[u8]) -> bool {
     let Some((flags, uasset, uexp)) = parted(input) else { return false };
     let departures = if flags & 1 == 0 { &DEPARTING } else { &Departures::STOCK };
     let Ok(package) = Package::read(uasset, departures) else { return false };
+    objects(&package, uexp);
+    true
+}
+
+/// The reader of a container's package and of every object in it: [`crate::joined`]'s flags as [`package`] takes them, the
+/// package, and what its container keeps apart, read as the engine's own objects and as its list of packages.
+pub fn bundle(input: &[u8]) -> bool {
+    let Some((flags, bytes, apart)) = parted(input) else { return false };
+    let departures = if flags & 1 == 0 { &DEPARTING } else { &Departures::STOCK };
+    let scripts = match parted(apart) {
+        Some((4, names, load)) => Scripts::read_apart(names, load),
+        _ => Scripts::read(apart),
+    }.unwrap_or_default();
+    let ids: Vec<PackageId> = Header::read(apart).map(|header| header.packages().take(64).filter_map(|id| header.imported(id).ok()?).flatten().collect()).unwrap_or_default();
+    let shared = Shared { scripts: Some(&scripts), imported: (flags & 2 != 0).then_some(&ids) };
+    let Ok(mut package) = Package::in_container(bytes, shared, departures) else { return false };
+    let Ok(other) = Package::in_container(bytes, shared, departures) else { panic!("read once and not twice") };
+    _ = package.path();
+    for id in package.unlinked() {
+        package.link(id, &other);
+    }
+    assert!(package.unlinked().is_empty(), "each is linked once");
+    _ = Package::header_len(bytes);
+    objects(&package, bytes);
+    true
+}
+
+fn objects(package: &Package, uexp: &[u8]) {
     _ = (package.name_count(), package.name_texts().count(), package.packages().count(), package.imported_of("Texture2D"));
     let payloads = Payloads { uexp, ubulk: Some(uexp), uptnl: None };
-    texture(&package, uexp, &payloads);
-    mesh(&package, uexp, &payloads);
-    _ = MaterialInstance::in_package(&package);
-    _ = MaterialInstance::read(&package, uexp);
+    texture(package, uexp, &payloads);
+    mesh(package, uexp, &payloads);
+    _ = MaterialInstance::in_package(package);
+    _ = MaterialInstance::read(package, uexp);
     for (n, export) in package.exports().iter().enumerate() {
         _ = (package.class(export), package.outer(export), package.reference(n as i32 + 1), package.reference(-(n as i32) - 1));
-        if let Ok(stated) = properties(&package, export, uexp) {
+        if let Ok(stated) = properties(package, export, uexp) {
             _ = find(&stated, &["Hat", "Hat"], |property, step| property.name == *step);
         }
-        _ = rows(&package, export, uexp);
+        _ = rows(package, export, uexp);
         if let Ok(data) = package.data(export, uexp) {
-            _ = inline_maps(&package, data);
+            _ = inline_maps(package, data);
         }
     }
-    true
 }
 
 fn texture(package: &Package, uexp: &[u8], payloads: &Payloads) {

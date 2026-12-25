@@ -6,6 +6,7 @@ use urtext_unreal_fixtures::LONGER_SECTIONS;
 
 use super::*;
 
+mod bundle;
 mod library;
 mod material;
 mod mesh;

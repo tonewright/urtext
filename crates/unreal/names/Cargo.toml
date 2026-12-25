@@ -6,5 +6,9 @@ description = "How Unreal names a package and compares two names: a pak file's p
 license.workspace = true
 publish.workspace = true
 
+[dependencies]
+# The hash the engine tells packages by, and the objects they export.
+cityhasher.workspace = true
+
 [lints]
 workspace = true

@@ -29,9 +29,7 @@ pub(crate) fn skip(c: &mut Cursor, package: &Package) -> Result<(), Refused> {
 }
 
 pub(crate) fn each<'a>(c: &mut Cursor<'a>, package: &Package, mut seen: impl FnMut(Tag<'a>) -> Result<(), Refused>) -> Result<(), Refused> {
-    if package.unversioned() {
-        return Err(Refused::Unversioned);
-    }
+    package.tagged()?;
     loop {
         let name = package.name(c)?;
         if package.is(name, "None") {

@@ -47,7 +47,8 @@ impl Texture {
         let Some((n, export)) = package.exports().iter().enumerate().find(|(_, e)| !e.is_default() && package.class(e) == Some("Texture2D")) else {
             return Ok(None);
         };
-        let (data, at) = package.located(export, uexp)?;
+        let located = package.located(export, uexp)?;
+        let (data, at) = (located.data, located.at);
         let mut c = Cursor::new(data);
         let mut srgb = true;
         property::tagged(&mut c, package, export, |tag| {
@@ -70,7 +71,7 @@ impl Texture {
             false => true,
         };
         let mut texture = None;
-        each_format(&mut c, package, at, |c| {
+        each_format(&mut c, package, located.cooked, |c| {
             let (_, _, packed) = (c.i32()?, c.i32()?, c.u32()?);
             let format = c.fstring()?.into_owned();
             if packed & OPT_DATA != 0 {
@@ -140,7 +141,7 @@ fn counted(c: &mut Cursor) -> Result<usize, Refused> {
     Ok(n)
 }
 
-fn each_format(c: &mut Cursor, package: &Package, at: u64, mut first: impl FnMut(&mut Cursor) -> Result<(), Refused>) -> Result<(), Refused> {
+fn each_format(c: &mut Cursor, package: &Package, cooked: u64, mut first: impl FnMut(&mut Cursor) -> Result<(), Refused>) -> Result<(), Refused> {
     let mut read = false;
     loop {
         let name = package.name(c)?;
@@ -151,7 +152,7 @@ fn each_format(c: &mut Cursor, package: &Package, at: u64, mut first: impl FnMut
         let skip = c.i64()?;
         let next = match package.departures().offsets_from_here {
             true => here.checked_add_signed(skip),
-            false => u64::try_from(skip).ok().and_then(|skip| skip.checked_sub(package.header() + at)),
+            false => u64::try_from(skip).ok().and_then(|skip| skip.checked_sub(cooked)),
         };
         let next = next.filter(|&next| next > here).ok_or(Refused::Layout("a format's end"))?;
         let next = usize::try_from(next).map_err(|_| Refused::Short)?;
@@ -170,11 +171,11 @@ fn provided(package: &Package, uexp: &[u8], texture: usize) -> Result<Option<Vec
         None if providers.len() == 1 => providers[0],
         None => return Ok(None),
     };
-    let (data, at) = package.located(provider, uexp)?;
-    let mut c = Cursor::new(data);
+    let located = package.located(provider, uexp)?;
+    let (at, mut c) = (located.at, Cursor::new(located.data));
     property::object(&mut c, package, provider)?;
     let mut levels = None;
-    each_format(&mut c, package, at, |c| {
+    each_format(&mut c, package, located.cooked, |c| {
         let mut read = Vec::new();
         for _ in 0..counted(c)? {
             let (width, height) = (c.u32()?, c.u32()?);

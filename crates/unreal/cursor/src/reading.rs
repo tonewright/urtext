@@ -8,6 +8,7 @@ use std::borrow::Cow;
 const LONGEST_NAME: usize = 1024;
 
 /// Bytes read in order as Unreal writes them: little-endian numbers, a boolean in four bytes, a string after its length.
+#[derive(Clone)]
 pub struct Cursor<'a> {
     bytes: &'a [u8],
     at: usize,
@@ -131,15 +132,32 @@ impl<'a> Cursor<'a> {
         let n = self.i32()?;
         if n >= 0 {
             let bytes = self.take(n as usize)?;
-            let text = bytes.split_last().map_or(&[][..], |(_, text)| text);
-            return Ok(match std::str::from_utf8(text) {
-                Ok(text) => Cow::Borrowed(text),
-                Err(_) => Cow::Owned(text.iter().map(|&b| b as char).collect()),
-            });
+            return Ok(narrow(bytes.split_last().map_or(&[][..], |(_, text)| text)));
         }
         let units = n.unsigned_abs() as usize;
         let bytes = self.take(units.checked_mul(2).ok_or(Refused::Short)?)?;
-        let wide: Vec<u16> = bytes.as_chunks::<2>().0.iter().map(|unit| u16::from_le_bytes(*unit)).collect();
-        Ok(Cow::Owned(String::from_utf16_lossy(wide.split_last().map_or(&[][..], |(_, text)| text))))
+        Ok(wide(bytes.split_last_chunk::<2>().map_or(&[][..], |(text, _)| text)))
     }
+
+    /// The next `length` characters of a name whose length was written before it, of one byte each or, where `wide`, two;
+    /// refused past the engine's longest.
+    pub fn text(&mut self, length: u16, wide_: bool) -> Result<Cow<'a, str>, Refused> {
+        let length = usize::from(length);
+        if length > LONGEST_NAME {
+            return Err(Refused::Layout("a name's length"));
+        }
+        Ok(if wide_ { wide(self.take(2 * length)?) } else { narrow(self.take(length)?) })
+    }
+}
+
+fn narrow(text: &[u8]) -> Cow<'_, str> {
+    match std::str::from_utf8(text) {
+        Ok(text) => Cow::Borrowed(text),
+        Err(_) => Cow::Owned(text.iter().map(|&b| b as char).collect()),
+    }
+}
+
+fn wide(text: &[u8]) -> Cow<'static, str> {
+    let units: Vec<u16> = text.as_chunks::<2>().0.iter().map(|unit| u16::from_le_bytes(*unit)).collect();
+    Cow::Owned(String::from_utf16_lossy(&units))
 }

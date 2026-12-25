@@ -5,9 +5,9 @@ use std::io;
 use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 
 use read_at::ReadAt;
-use urtext_unreal_fixtures::{container, Cooked, Packing, Shelving, KEY, OTHER};
+use urtext_unreal_fixtures::{container, listing, Cooked, Packing, Shelving, KEY, OTHER};
 
-use crate::{Chunk, ChunkId, Container, Extractor, Guid, Keys, Kind, Refused};
+use crate::{Chunk, ChunkId, Container, Extractor, Guid, Header, Keys, Kind, PackageId, Refused};
 
 const PACKINGS: [Packing; 5] = [Packing::Oodle, Packing::Lz4, Packing::Zlib, Packing::Gzip, Packing::Zstd];
 
@@ -210,4 +210,24 @@ fn a_directory_that_leads_back_to_itself_is_refused() {
         toc[at..at + 4].copy_from_slice(&0u32.to_le_bytes());
         assert_eq!(Container::open(&toc, &Keys::default(), &|_: &str| true).err(), Some(Refused::Layout(refused)), "{word}");
     }
+}
+
+#[test]
+fn a_header_lists_what_each_package_imports_from_and_refuses_an_entry_past_its_end() {
+    let packages: [(u64, &[u64]); 3] = [(9, &[4, 5]), (4, &[]), (7, &[9])];
+    for version in 1..=6 {
+        let chunk = listing(version, &packages);
+        let header = Header::read(&chunk).expect("reads");
+        assert_eq!(header.packages().collect::<Vec<_>>(), [4, 7, 9].map(PackageId));
+        assert_eq!([9, 4, 7, 5].map(|id| header.imported(PackageId(id)).expect("listed")), [Some(vec![PackageId(4), PackageId(5)]), Some(vec![]), Some(vec![PackageId(9)]), None], "{version}");
+        for len in 0..chunk.len() - 20 {
+            assert!(Header::read(&chunk[..len]).is_err(), "{version} at {len}");
+        }
+        let mut spoilt = chunk;
+        let entry = spoilt.len() - 20 - 24 - if version < 3 { 24 } else { 16 } + if version < 3 { 8 } else { 0 };
+        spoilt[entry + 5] = 1;
+        assert_eq!(Header::read(&spoilt).expect("reads").imported(PackageId(7)), Err(Refused::Short), "{version}");
+    }
+    assert_eq!(Header::read(&listing(7, &packages)).err(), Some(Refused::Version(7)));
+    assert_eq!(Header::read(&[0; 40]).err(), Some(Refused::Magic));
 }

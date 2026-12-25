@@ -16,7 +16,7 @@ fn instance() -> Material {
 }
 
 fn imported(class: &str, package: &str, name: &str) -> Option<Reference> {
-    Some(Reference::Imported { class: class.into(), package: package.into(), name: name.into() })
+    Some(Reference::Imported { class: Some(class.into()), package: package.into(), name: name.into() })
 }
 
 #[test]

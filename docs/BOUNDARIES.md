@@ -16,6 +16,7 @@ Urtext says how an engine stores a thing. What the thing is to a game, a mod or 
 | Where a game is installed, which folders its paks lie in, listing them | the host |
 | Keys: finding, asking for, storing or hiding them | the host |
 | Which `.ucas` files a container's table needs, and how many | Urtext says; the host opens them |
+| Which packages one imports from, and naming what it imports once they are read | Urtext says; the host reads them |
 | Opening a file, holding it closed while a game runs, reading ahead | the host, behind `ReadAt` |
 | Threads | the host: every reader takes what one worker keeps, and a pak is read by many at once |
 | What an asset means: a texture's role, a character's parts, a table's rows | the host |

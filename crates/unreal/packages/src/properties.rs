@@ -32,7 +32,7 @@ impl Walk<'_, '_> {
     fn reference(&mut self, index: i32) -> Result<Option<Reference>, Refused> {
         let held = self.package.reference(index);
         if let Some(Reference::Imported { class, package, name }) = &held {
-            self.took(class.len() + package.len() + name.len())?;
+            self.took(class.as_ref().map_or(0, String::len) + package.len() + name.len())?;
         }
         Ok(held)
     }

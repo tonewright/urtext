@@ -1,6 +1,6 @@
 # Urtext
 
-**Status:** partly built, 2026-12-25. Early and private: it reads Unreal's paks and IoStore containers, and the packages Unreal 4 cooks; Unity's files come later, and its interface will change.
+**Status:** partly built, 2026-12-25. Early and private: it reads Unreal's paks and IoStore containers, and the packages in them; Unity's files come later, and its interface will change.
 
 Urtext reads the files games ship, as their engine wrote them, without the engine. It is a set of small Rust crates: a
 pak opened, a file taken out, a texture, mesh or material read into plain data. In music, an urtext is an edition that
@@ -40,6 +40,37 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 ```
 
+A container's package is one file, read by its path or by the number others import it by. It names what it imports by
+hashes, which the engine's own objects and the headers of those other packages answer:
+
+```rust
+use urtext_cursor::Ranges;
+use urtext_mounted::{ChunkId, Kind, Mounted, Reader};
+use urtext_packages::{Departures, Package, PackageId, Reference, Refused, Scripts, Shared};
+
+/// What the package at `path` imports: each object's package, name and class.
+fn imports<S: read_at::ReadAt>(mounted: &Mounted<S>, path: &str) -> Result<Vec<Reference>, Refused> {
+    let (mut reader, mut chunk) = (Reader::default(), Vec::new());
+    mounted.chunk(&ChunkId::new(0, 0, Kind::ScriptObjects), &mut reader, &mut chunk)?; // from Unreal 5's global.utoc
+    let scripts = Scripts::read(&chunk)?;
+    let mut header = |id: PackageId| {
+        let mut bytes = Vec::new();
+        let Some(mut member) = mounted.chunk_member(&ChunkId::new(id.0, 0, Kind::Package), &mut reader) else { return Ok(None) };
+        member.range(0, Package::STARTS, &mut bytes)?;
+        let len = Package::header_len(&bytes)?;
+        member.range(0, len as usize, &mut bytes)?;
+        Ok::<_, Refused>(Some((bytes, mounted.imported(id, &mut reader)?)))
+    };
+    let Some((bytes, imported)) = header(PackageId::of(path))? else { return Ok(Vec::new()) };
+    let mut package = Package::in_container(&bytes, Shared { scripts: Some(&scripts), imported: imported.as_deref() }, &Departures::STOCK)?;
+    for id in package.unlinked() {
+        let Some((bytes, _)) = header(id)? else { continue }; // a package of a container not mounted
+        package.link(id, &Package::in_container(&bytes, Shared { scripts: Some(&scripts), imported: None }, &Departures::STOCK)?);
+    }
+    Ok(package.imports().collect())
+}
+```
+
 ## How fast it is
 
 Beside [CUE4Parse](https://github.com/FabianFG/CUE4Parse), the library FModel reads through, over one game's character
@@ -65,16 +96,15 @@ to run both sides over a game of yours.
 | [`urtext-pak`](crates/unreal/pak) | Unreal's paks, versions 5 to 12, from Unreal 4.20 on: encrypted or not, stored or compressed; a whole file or a range of it |
 | [`urtext-iostore`](crates/unreal/iostore) | IoStore containers (`.utoc`, `.ucas`), table versions 1 to 9, from Unreal 4.25 on: a chunk found by its path or its id, whole or a range of it, encrypted or not, from one `.ucas` or several |
 | [`urtext-mounted`](crates/unreal/mounted) | Paks and containers mounted over each other, patches and deletions included, a file read by its path |
-| [`urtext-packages`](crates/unreal/packages) | Packages cooked by Unreal 4.20 to 4.27: names, imports, exports, tagged properties, data tables; textures with every level, Oodle Texture's BC7Prep undone; skeletal meshes with their skeleton, sections, buffers and morph targets; materials and their instances; shader libraries |
+| [`urtext-packages`](crates/unreal/packages) | A container's packages from Unreal 4.26 to 5.6, and a pak's from 4.20 to 4.27: names, imports, exports, each one's class and bytes. From those Unreal 4 cooked, what the objects hold too: tagged properties, data tables; textures with every level, Oodle Texture's BC7Prep undone; skeletal meshes with their skeleton, sections, buffers and morph targets; materials and their instances; shader libraries |
 | [`urtext-blocks`](crates/unreal/blocks) | The compressed blocks in them: Oodle's Kraken, LZ4, Zlib, Gzip and Zstandard |
 | [`kraken`](crates/base/kraken), [`bc7prep`](crates/base/bc7prep), [`lz4-block`](crates/base/lz4-block) | The codecs, each on its own |
 
-It has been run on one game's files, cooked by 4.26, on files made for its tests, and on paks of versions 5 to 11 and IoStore
+It has been run on one game's files, cooked by 4.26, on files made for its tests, on eleven packages of Unreal 4.27 to 5.6, and on paks of versions 5 to 11 and IoStore
 containers that [repak](https://github.com/trumank/repak) and [retoc](https://github.com/trumank/retoc) wrote or read alike. No other game's files have been tried.
 
-**What it does not read**, and CUE4Parse mostly does: the packages inside an IoStore container, whose
-header is another than a pak's: their bytes come out, not yet what they hold; packages without property names, which need a
-`.usmap`; paks before 5 or after 12, and those with a frozen index; blocks in Oodle's
+**What it does not read**, and CUE4Parse mostly does: what the objects of a package Unreal 5 cooked hold, whose bytes come out
+as they are; a `.uasset` Unreal 5 cooked into a pak; packages without property names, which need a `.usmap`; paks before 5 or after 12, and those with a frozen index; blocks in Oodle's
 other codecs; static meshes, animation, sound and virtual textures. It writes nothing and exports no PNG or glTF. If you
 need one of those today, use [CUE4Parse](https://github.com/FabianFG/CUE4Parse) from .NET, or
 [repak](https://github.com/trumank/repak) and [retoc](https://github.com/trumank/retoc) from Rust.

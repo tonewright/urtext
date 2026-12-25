@@ -79,6 +79,14 @@ and not, read the same in both. No game's container was read, Oodle's blocks are
 and retoc refuses a chunk of no bytes at a container's start, so none was in them. retoc was at commit `885a8dae`; the
 program that ran both is not in the repository yet.
 
+## Container packages beside retoc
+
+What was checked, not timed. Eleven packages Unreal 4.27, 5.4, 5.5 and 5.6 cooked, which retoc keeps for its own tests in both
+forms, read the same as their `.uasset`: every export's name, class, outer and bytes, and every import's package and name.
+4,931 packages of the game above, which retoc rewrote for containers of 4.27, 5.0 and 5.1, did too, 14,793 in all; from 4.27's,
+all 6,089 levels of their textures came out alike. The layouts of 5.2 and 5.3 were read from files made here alone. An
+installed game's global container gave its 88,034 script objects.
+
 ## How
 
 - **The machine**: one desktop PC with a solid-state disk, Windows 11, each program pinned to the eight fast cores and

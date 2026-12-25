@@ -54,6 +54,34 @@ impl<'a> Payloads<'a> {
 }
 
 pub(crate) fn bulk(c: &mut Cursor, package: &Package, at: u64) -> Result<Place, Refused> {
+    let (flags, len, offset) = match package.resources.is_empty() {
+        true => stated(c, package)?,
+        false => match c.i32()? {
+            -1 => return Ok(Place::Absent),
+            n => match usize::try_from(n).ok().and_then(|n| package.resources.get(n)) {
+                Some(held) if held.file == 0 => (held.flags, held.len, held.offset),
+                Some(_) => return Err(Refused::Layout("a payload in a numbered file")),
+                None => return Err(Refused::Layout("a payload's number")),
+            },
+        },
+    };
+    if flags & ZLIB != 0 {
+        return Err(Refused::Compression("zlib payload".into()));
+    }
+    Ok(match flags {
+        _ if flags & UNUSED != 0 || len == 0 => Place::Absent,
+        _ if flags & OPTIONAL != 0 => Place::Uptnl(offset, len),
+        _ if flags & SEPARATE != 0 => Place::Ubulk(offset, len),
+        _ if flags & AT_END != 0 => Place::Uexp(package.in_uexp(offset).ok_or(Refused::Layout("a payload's place"))?, len),
+        _ => {
+            let inline = at + c.at() as u64;
+            c.skip(usize::try_from(len).map_err(|_| Refused::Short)?)?;
+            Place::Uexp(inline, len)
+        }
+    })
+}
+
+fn stated(c: &mut Cursor, package: &Package) -> Result<(u32, u64, u64), Refused> {
     let flags = c.u32()?;
     let wide = flags & WIDE != 0;
     let mut sized = || if wide { c.u64() } else { c.u32().map(u64::from) };
@@ -69,19 +97,5 @@ pub(crate) fn bulk(c: &mut Cursor, package: &Package, at: u64) -> Result<Place, 
     if flags & DUPLICATE != 0 {
         c.skip(4 + if wide { 8 } else { 4 } + 8)?;
     }
-    if flags & ZLIB != 0 {
-        return Err(Refused::Compression("zlib payload".into()));
-    }
-    let offset = u64::try_from(offset).map_err(|_| Refused::Layout("a payload's place"))?;
-    Ok(match flags {
-        _ if flags & UNUSED != 0 || len == 0 => Place::Absent,
-        _ if flags & OPTIONAL != 0 => Place::Uptnl(offset, len),
-        _ if flags & SEPARATE != 0 => Place::Ubulk(offset, len),
-        _ if flags & AT_END != 0 => Place::Uexp(offset.checked_sub(package.header()).ok_or(Refused::Layout("a payload's place"))?, len),
-        _ => {
-            let inline = at + c.at() as u64;
-            c.skip(usize::try_from(len).map_err(|_| Refused::Short)?)?;
-            Place::Uexp(inline, len)
-        }
-    })
+    Ok((flags, len, u64::try_from(offset).map_err(|_| Refused::Layout("a payload's place"))?))
 }

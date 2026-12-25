@@ -7,6 +7,7 @@
 //! `urtext-pak`, `urtext-iostore` and `urtext-packages` read them, with each departure from the engine they know.
 
 mod animation;
+mod bundle;
 mod container;
 mod library;
 mod material;
@@ -18,7 +19,8 @@ mod table;
 mod tagged;
 
 pub use animation::Animation;
-pub use container::{container, Cooked, Shelving};
+pub use bundle::{scripts, Bundle, Engine, Held, Payload, Shown};
+pub use container::{container, listing, Cooked, Shelving};
 pub use library::library;
 pub use material::{inline_maps, FrozenMap, Material, Named};
 pub use mesh::{morph_target, morph_target_moving, morph_target_of, skeletal_mesh, skeletal_mesh_holding, skeletal_mesh_listing, FixtureLod, FixtureSection};

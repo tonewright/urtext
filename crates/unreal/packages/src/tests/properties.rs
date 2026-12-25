@@ -51,7 +51,7 @@ fn find<'a>(read: &'a [Property], path: &str) -> Option<&'a Value> {
 
 fn imported(class: &str, path: &str) -> Value {
     let name = path.rsplit('/').next().unwrap_or(path).to_string();
-    Value::Object(Some(Reference::Imported { class: class.into(), package: path.into(), name }))
+    Value::Object(Some(Reference::Imported { class: Some(class.into()), package: path.into(), name }))
 }
 
 #[test]

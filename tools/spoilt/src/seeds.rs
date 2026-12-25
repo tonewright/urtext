@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use urtext_unreal_fixtures::{bulk, container, data_table, formatted, header_len, inline_maps, library, morph_target, object, package, pak, pak_as, pak_deleting, skeletal_mesh_listing, texture, Bulk, Cooked, Export, File, FixtureLod, FixtureSection, FrozenMap, Layout, Material, Packing, Shelving, KEY, W};
+use urtext_unreal_fixtures::{bulk, container, data_table, formatted, header_len, inline_maps, library, listing, morph_target, object, package, pak, pak_as, pak_deleting, scripts, skeletal_mesh_listing, texture, Bulk, Bundle, Cooked, Engine, Export, File, FixtureLod, FixtureSection, FrozenMap, Held, Layout, Material, Packing, Shelving, Shown, KEY, W};
 
 use kraken_fixtures::{arrays, huffman, quantum, stream, Back, Distances, Lz, Run, KRAKEN};
 
@@ -20,6 +20,7 @@ pub fn seeds(reader: &str) -> Vec<Vec<u8>> {
         "pak" => paks(),
         "container" => containers(),
         "package" => packages(),
+        "bundle" => bundles(),
         "library" => vec![library(&[([1; 20], vec![0, 1]), ([2; 20], vec![1])], &[(vec![3; 60], 5), (vec![4; 90], 0)])],
         "shader" => vec![shader()],
         other => panic!("no reader is named {other}"),
@@ -91,6 +92,29 @@ fn packages() -> Vec<Vec<u8>> {
     let master = Material { class: "Material", cached: Some((vec!["Roughness"], vec![("BaseColor", -4)])), ..Material::default() };
     let made = [package(&mesh, 2, 0, None), package(&[Export { class: -1, outer: 0, name: "T_Skin", flags: 0, data: levels }], 1, 0, None), package(&provided, 2, 0, None), instance.package(), master.package(), data_table("Hat", &[("101", "/Game/A.A")])];
     made.iter().map(|(uasset, uexp)| joined(0, uasset, uexp)).collect()
+}
+
+fn bundles() -> Vec<Vec<u8>> {
+    let (five, names, load) = scripts(&["/Script/Engine", "/Script/Engine/Texture2D", "/Script/Engine/Default__Texture2D=/Script/Engine/Texture2D"]);
+    let apart = |engine: Engine| match engine {
+        Engine::Four => joined(4, &names, &load),
+        Engine::Five0 => listing(1, &[(4, &[5, 6])]),
+        _ => five.clone(),
+    };
+    Engine::ALL.iter().map(|&engine| {
+        let class = Held::Script("/Script/Engine/Texture2D");
+        let shown = |name, outer, data| Shown { name, outer, class, public: Some(name), flags: 0, data };
+        let of = Bundle {
+            engine,
+            packages: vec!["/Game/Hats/T_Felt"],
+            imports: vec![Held::Nothing, class, Held::Package(0, "T_Felt"), Held::Package(0, "Lace")],
+            exports: vec![shown("Top", Held::Nothing, vec![1; 40]), shown("Ruban", Held::Export(0), vec![0; 20])],
+            payloads: vec![(64, 4, 0x1_0100, 0)],
+            stated: (engine == Engine::Five3).then_some(1009),
+            ..Bundle::default()
+        };
+        joined(2 * u8::from(engine == Engine::Five0), &of.bytes(), &apart(engine))
+    }).collect()
 }
 
 fn shader() -> Vec<u8> {

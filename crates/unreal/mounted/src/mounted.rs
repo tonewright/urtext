@@ -6,35 +6,43 @@ use read_at::ReadAt;
 use std::collections::HashSet;
 use std::hash::{BuildHasher, Hasher};
 use urtext_cursor::Refused;
-use urtext_iostore::Container;
+use std::sync::OnceLock;
+use urtext_iostore::{ChunkId, Container, Header, Kind, PackageId};
 use urtext_pak::Pak;
 
 use crate::reader::{Member, Reader};
 
 enum Layer<S> {
     Pak(S, Pak),
-    Container(Vec<S>, Container),
+    Container(Shelf<S>),
+}
+
+struct Shelf<S> {
+    parts: Vec<S>,
+    container: Container,
+    // Read once a package of it is asked about, or refused; none where it keeps none, or Unreal 4's.
+    header: OnceLock<Result<Option<Header>, Refused>>,
 }
 
 impl<S> Layer<S> {
     fn path(&self, file: usize) -> &str {
         match self {
             Layer::Pak(_, pak) => pak.path(file),
-            Layer::Container(_, container) => container.path(file),
+            Layer::Container(shelf) => shelf.container.path(file),
         }
     }
 
     fn len(&self) -> usize {
         match self {
             Layer::Pak(_, pak) => pak.len(),
-            Layer::Container(_, container) => container.len(),
+            Layer::Container(shelf) => shelf.container.len(),
         }
     }
 
     fn place(&self, file: usize) -> Option<u64> {
         match self {
             Layer::Pak(_, pak) => Some(pak.entry(file).ok()?.data()),
-            Layer::Container(_, container) => container.file(file).map(|chunk| chunk.place()),
+            Layer::Container(shelf) => shelf.container.file(file).map(|chunk| chunk.place()),
         }
     }
 }
@@ -67,6 +75,18 @@ impl<S> Default for Mounted<S> {
     }
 }
 
+impl<S: ReadAt> Shelf<S> {
+    fn listing(&self, reader: &mut Reader) -> Result<Option<Header>, Refused> {
+        let Some(held) = self.container.find(&ChunkId::new(self.container.number(), 0, Kind::Header)) else { return Ok(None) };
+        let mut chunk = Vec::new();
+        reader.containers.read(&self.parts, held, &mut chunk)?;
+        match Header::read(&chunk) {
+            Err(Refused::Magic) => Ok(None),
+            read => read.map(Some),
+        }
+    }
+}
+
 impl<S: ReadAt> Mounted<S> {
     /// Mounts `pak`, which `source` holds, over those mounted before it.
     pub fn mount(&mut self, source: S, pak: Pak) {
@@ -81,7 +101,7 @@ impl<S: ReadAt> Mounted<S> {
 
     /// Mounts `container`, whose `.ucas` files are `parts` in order, over those mounted before it.
     pub fn mount_container(&mut self, parts: Vec<S>, container: Container) {
-        self.over(Layer::Container(parts, container));
+        self.over(Layer::Container(Shelf { parts, container, header: OnceLock::new() }));
     }
 
     fn over(&mut self, layer: Layer<S>) {
@@ -134,8 +154,49 @@ impl<S: ReadAt> Mounted<S> {
     fn fill(&self, held: &Held, reader: &mut Reader, out: &mut Vec<u8>) -> Result<(), Refused> {
         match &self.layers[held.layer as usize] {
             Layer::Pak(source, pak) => reader.paks.read(pak, source, &pak.entry(held.file as usize)?, out),
-            Layer::Container(parts, container) => reader.containers.read(parts, container.file(held.file as usize).ok_or(UNLISTED)?, out),
+            Layer::Container(shelf) => reader.containers.read(&shelf.parts, shelf.container.file(held.file as usize).ok_or(UNLISTED)?, out),
         }
+    }
+
+    /// The chunk `id` of the last container that holds it into `out`; false, `out` left empty, where none does. A package is
+    /// found by its number so, whatever its path, and so are the chunks that have none.
+    pub fn chunk(&self, id: &ChunkId, reader: &mut Reader, out: &mut Vec<u8>) -> Result<bool, Refused> {
+        let read = match self.holding(id) {
+            Some(shelf) => reader.containers.read(&shelf.parts, shelf.container.find(id).ok_or(UNLISTED)?, out).map(|()| true),
+            None => Ok(false),
+        };
+        if read != Ok(true) {
+            out.clear();
+        }
+        read
+    }
+
+    /// The packages `package` imports from as the container holding it lists them, which naming what one of Unreal 5.0's to
+    /// 5.2's imports takes; none where no container holds it, or the one that does lists none for it, as Unreal 4's.
+    pub fn imported(&self, package: PackageId, reader: &mut Reader) -> Result<Option<Vec<PackageId>>, Refused> {
+        let Some(shelf) = self.holding(&ChunkId::new(package.0, 0, Kind::Package)) else { return Ok(None) };
+        let header = match shelf.header.get() {
+            Some(header) => header,
+            None => match shelf.listing(reader) {
+                // A source that fails once may not the next time.
+                Err(Refused::Io(kind)) => return Err(Refused::Io(kind)),
+                read => shelf.header.get_or_init(|| read),
+            },
+        };
+        header.as_ref().map_err(Clone::clone)?.as_ref().map_or(Ok(None), |header| header.imported(package))
+    }
+
+    fn holding(&self, id: &ChunkId) -> Option<&Shelf<S>> {
+        self.layers.iter().rev().find_map(|layer| match layer {
+            Layer::Container(shelf) => shelf.container.find(id).map(|_| shelf),
+            Layer::Pak(..) => None,
+        })
+    }
+
+    /// The chunk `id`, as [`Mounted::chunk`] finds it, as ranges `reader` reads: a package's header without its objects.
+    pub fn chunk_member<'a>(&'a self, id: &ChunkId, reader: &'a mut Reader) -> Option<Member<'a, S>> {
+        let shelf = self.holding(id)?;
+        Some(Member::Container(urtext_iostore::Member::new(&mut reader.containers, &shelf.parts, shelf.container.find(id)?)))
     }
 
     /// The file at `path` as ranges `reader` reads, a block at a time; none where none is held there.
@@ -143,7 +204,7 @@ impl<S: ReadAt> Mounted<S> {
         let Some(held) = self.held(path) else { return Ok(None) };
         Ok(Some(match &self.layers[held.layer as usize] {
             Layer::Pak(source, pak) => Member::Pak(urtext_pak::Member::new(&mut reader.paks, pak, source, pak.entry(held.file as usize)?)),
-            Layer::Container(parts, container) => Member::Container(urtext_iostore::Member::new(&mut reader.containers, parts, container.file(held.file as usize).ok_or(UNLISTED)?)),
+            Layer::Container(shelf) => Member::Container(urtext_iostore::Member::new(&mut reader.containers, &shelf.parts, shelf.container.file(held.file as usize).ok_or(UNLISTED)?)),
         }))
     }
 

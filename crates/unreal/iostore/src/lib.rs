@@ -7,16 +7,19 @@
 mod container;
 mod directory;
 mod extract;
+mod header;
 mod id;
 mod member;
 mod table;
 
 pub use container::{part_name, Chunk, Container};
 pub use extract::Extractor;
+pub use header::Header;
 pub use id::{ChunkId, Kind};
 pub use member::Member;
 pub use urtext_cursor::{Guid, Refused};
 pub use urtext_index::{Keep, Key, Keys, Names};
+pub use urtext_names::PackageId;
 
 #[cfg(test)]
 mod tests;

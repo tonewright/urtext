@@ -21,7 +21,7 @@ since a test is not what ships.
 | Layer | Holds |
 | :--- | :--- |
 | `base` | what is no engine's file: the codecs, and the source of bytes |
-| `unreal` | Unreal Engine 4: how it names a thing, how it writes a number and a string, its paks, its cooked packages, and both made for tests |
+| `unreal` | Unreal Engine: how it names a thing, how it writes a number and a string, its paks and IoStore containers and what mounts them, its cooked packages, and each made for tests |
 
 An engine is a folder, and one engine's crates never use another's. A crate of `base` has a plain name, which means the
 same in any project (`kraken`), and depends on nothing. Every other is `urtext-<folder>` (`urtext-pak`), as its folder's

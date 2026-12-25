@@ -12,7 +12,7 @@ pub use ranges::Ranges;
 
 use std::fmt;
 
-/// A pak's encryption GUID, as its footer states it; zero for a pak opened with its main key.
+/// The GUID a pak or a container names its key by; zero for one opened with its game's main key.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub struct Guid(pub [u8; 16]);
 
@@ -37,13 +37,13 @@ pub enum Refused {
     Short,
     /// It is not the kind of file it was read as.
     Magic,
-    /// A pak's or a package's version this reader does not know.
+    /// A version this reader does not know, of a pak, a container or a package.
     Version(u32),
-    /// None of the keys brought opens the pak whose footer names this GUID.
+    /// None of the keys brought opens the pak or container that names its key by this GUID.
     NoKey(Guid),
-    /// The key that opened the pak's first block does not open the rest.
+    /// The key that opened an index's first block does not open the rest.
     WrongKey,
-    /// A compression this reader does not decode, by the name the pak gives it.
+    /// A compression this reader does not decode, by the name its container gives it.
     Compression(String),
     /// A compressed block that does not decode.
     Corrupt,
@@ -63,7 +63,7 @@ impl fmt::Display for Refused {
             Refused::Short => f.write_str("it ends before what it states"),
             Refused::Magic => f.write_str("it is not an Unreal file of this kind"),
             Refused::Version(version) => write!(f, "version {version} is not read"),
-            Refused::NoKey(guid) => write!(f, "no key for the paks of {guid:?}"),
+            Refused::NoKey(guid) => write!(f, "no key for what {guid:?} names"),
             Refused::WrongKey => f.write_str("the key does not open it"),
             Refused::Compression(name) => write!(f, "{name} compression is not read"),
             Refused::Corrupt => f.write_str("a block does not decompress"),

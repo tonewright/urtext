@@ -48,6 +48,14 @@ music an urtext is an edition that gives a score as its composer wrote it.
    Against decoders of our own: more to prove, for formats few large games ship. Against Zstandard in Rust, `ruzstd`:
    no C compiler needed, and slower than the bar allows.
 
+10. **A pak and an IoStore container are two readers under one table of paths.** They share how an index is unlocked,
+    what of it is kept and how a block is decoded (`urtext-index`, `urtext-blocks`), and `urtext-mounted` finds a file in
+    either. Against one type for both: a container finds a chunk by its id, with no path at all, and a pak cannot.
+
+11. **A container's table is kept as its file wrote it**, each entry decoded when it is asked for, and a chunk is found by
+    the hash the engine wrote there. Against a map from id to place, which costs as much again and has to be built;
+    where the engine wrote no hash, before version 4, the chunks' numbers are sorted by id, four bytes each.
+
 ## Steps
 
 | Step | Lands | Gate |
@@ -86,8 +94,10 @@ Unity reader is marked early until it meets the same rows.
 
 Not read yet, and asked by the bar:
 
-- **IoStore** (`.utoc`, `.ucas`), the container of most Unreal 5 games, and packages without property names, which need a
-  mappings file (`.usmap`). They are what most other Unreal games need first.
+- **The packages in an IoStore container**, whose header the engine rewrites as it cooks them, and packages without
+  property names, which need a mappings file (`.usmap`). They are what most Unreal 5 games need first.
+- **IoStore tables after version 9**, which Unreal 6 writes, and an encrypted container that lists no path, as nothing in
+  it says whether a key is right.
 - **Paks after version 12**, and blocks in Oodle's Mermaid, Selkie and Leviathan.
 - **Static meshes**, and **a command-line tool**. The benchmark is not one.
 

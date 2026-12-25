@@ -4,14 +4,13 @@
 use crate::entry::zone;
 use crate::{Entry, Pak};
 use read_at::ReadAt;
-use urtext_blocks::Blocks;
+use urtext_blocks::{room, Blocks};
 use urtext_cursor::Refused;
 
 /// What reads a pak's entries, keeping its buffers and its decoders from one entry to the next: one a worker.
 #[derive(Default)]
 pub struct Extractor {
     stored: Vec<u8>,
-    block: Vec<u8>,
     blocks: Blocks,
 }
 
@@ -24,7 +23,14 @@ impl Extractor {
 
     /// The `len` bytes of `entry` from `from`, into `out`: only the blocks that hold them are read and decoded, so a
     /// shader of a library of gigabytes costs a few blocks.
+    /// `out` is left empty where it is refused.
     pub fn read_range(&mut self, pak: &Pak, source: &dyn ReadAt, entry: &Entry, from: u64, len: u64, out: &mut Vec<u8>) -> Result<(), Refused> {
+        let made = self.fill(pak, source, entry, from, len, out);
+        out.truncate(if made.is_ok() { len as usize } else { 0 });
+        made
+    }
+
+    fn fill(&mut self, pak: &Pak, source: &dyn ReadAt, entry: &Entry, from: u64, len: u64, out: &mut Vec<u8>) -> Result<(), Refused> {
         if from.checked_add(len).is_none_or(|end| end > entry.size) {
             return Err(Refused::Short);
         }
@@ -39,9 +45,10 @@ impl Extractor {
             out.resize(len as usize, 0);
             if from < decrypt {
                 let (first, stop) = (from / 16 * 16, end.next_multiple_of(16).min(decrypt));
-                self.stored.resize((stop - first) as usize, 0);
-                source.read_at(entry.data + first, &mut self.stored)?;
-                key()?.decrypt(&mut self.stored);
+                room(&mut self.stored, (stop - first) as usize)?;
+                let stored = &mut self.stored[..(stop - first) as usize];
+                source.read_at(entry.data + first, stored)?;
+                key()?.decrypt(stored);
                 let shown = end.min(stop);
                 out[..(shown - from) as usize].copy_from_slice(&self.stored[(from - first) as usize..(shown - first) as usize]);
             }
@@ -51,7 +58,7 @@ impl Extractor {
             }
             return Ok(());
         }
-        let codec = pak.codec(entry.method)?;
+        let codec = pak.methods.get(entry.method)?;
         if entry.blocks.is_empty() {
             return Err(Refused::Layout("an entry with no blocks"));
         }
@@ -62,7 +69,6 @@ impl Extractor {
         if entry.size > block * entry.blocks.len() as u64 {
             return Err(Refused::Short);
         }
-        out.clear();
         if len == 0 {
             return Ok(());
         }
@@ -81,44 +87,20 @@ impl Extractor {
         if len > codec.most(end - begin) {
             return Err(Refused::Corrupt);
         }
-        room(out, len)?;
-        self.stored.resize((end - begin) as usize, 0);
-        source.read_at(begin, &mut self.stored)?;
+        out.try_reserve_exact((len as usize).saturating_sub(out.len())).map_err(|_| Refused::Layout("a block's size"))?;
+        let mut made = 0;
+        room(&mut self.stored, (end - begin) as usize)?;
+        let held = &mut self.stored[..(end - begin) as usize];
+        source.read_at(begin, held)?;
         for (n, &(at, _, decrypt, stored)) in (first..).zip(&runs) {
             let at = at.checked_sub(begin).ok_or(Refused::Layout("a block"))? as usize;
             if decrypt > 0 {
-                key()?.decrypt(self.stored.get_mut(at..at + decrypt as usize).ok_or(Refused::Layout("a block"))?);
+                key()?.decrypt(held.get_mut(at..at + decrypt as usize).ok_or(Refused::Layout("a block"))?);
             }
-            let packed = self.stored.get(at..at + stored as usize).ok_or(Refused::Layout("a block"))?;
+            let packed = held.get(at..at + stored as usize).ok_or(Refused::Layout("a block"))?;
             let (start, stop) = (n as u64 * block, ((n as u64 + 1) * block).min(entry.size));
-            if stop - start > codec.most(stored) {
-                return Err(Refused::Corrupt);
-            }
-            let (wanted_from, wanted_to) = (start.max(from), stop.min(from + len));
-            let whole = (wanted_from, wanted_to) == (start, stop);
-            let target = match whole {
-                true => {
-                    out.resize((stop - from) as usize, 0);
-                    &mut out[(start - from) as usize..]
-                }
-                false => {
-                    room(&mut self.block, stop - start)?;
-                    self.block.resize((stop - start) as usize, 0);
-                    &mut self.block[..]
-                }
-            };
-            self.blocks.decode(codec, packed, target)?;
-            if !whole {
-                let part = &self.block[(wanted_from - start) as usize..(wanted_to - start) as usize];
-                out.extend_from_slice(part);
-            }
+            made = self.blocks.put(codec, packed, stop - start, start.max(from) - start..stop.min(from + len) - start, out, made)?;
         }
         Ok(())
     }
-}
-
-// A block's size is the file's word until it decodes, so its room is asked for, never taken, and filled block by block.
-fn room(out: &mut Vec<u8>, len: u64) -> Result<(), Refused> {
-    out.clear();
-    out.try_reserve_exact(len as usize).map_err(|_| Refused::Layout("a block's size"))
 }

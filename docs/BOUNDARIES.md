@@ -15,6 +15,7 @@ Urtext says how an engine stores a thing. What the thing is to a game, a mod or 
 | Which game differs so | the host, which sets the field |
 | Where a game is installed, which folders its paks lie in, listing them | the host |
 | Keys: finding, asking for, storing or hiding them | the host |
+| Which `.ucas` files a container's table needs, and how many | Urtext says; the host opens them |
 | Opening a file, holding it closed while a game runs, reading ahead | the host, behind `ReadAt` |
 | Threads | the host: every reader takes what one worker keeps, and a pak is read by many at once |
 | What an asset means: a texture's role, a character's parts, a table's rows | the host |
@@ -24,7 +25,7 @@ Urtext says how an engine stores a thing. What the thing is to a game, a mod or 
 
 - **Bytes**, by `read_at::ReadAt`: as many as asked for, from an offset, or an error. The error's kind comes back in
   `Refused::Io`, so a host that holds a file back while a game runs knows its own refusal.
-- **Keys**, 32 bytes each. Which one opens a pak is Urtext's to try; a pak none opens is refused by the name its footer
+- **Keys**, 32 bytes each. Which one opens a container is Urtext's to try; one none opens is refused by the name its footer
   gives the key.
 - **Departures**: `Departures` of `urtext-pak` for its paks, and of `urtext-packages` for its packages. The default is the engine's own.
 - **What to keep** of an index, a folder at a time. A tool that reads one folder need hold no path of the rest.

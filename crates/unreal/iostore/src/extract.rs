@@ -1,0 +1,131 @@
+// SPDX-FileCopyrightText: 2026 stringwright
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+use read_at::ReadAt;
+use urtext_blocks::{room, Blocks};
+use urtext_cursor::Refused;
+
+use crate::table::{Block, Table};
+use crate::Chunk;
+
+// What is read at once, and the most read past between two blocks to keep it one read.
+const BATCH: u64 = 4 << 20;
+const GAP: u64 = 4 << 10;
+
+/// What reads a container's chunks, keeping its buffers and its decoders from one chunk to the next: one a worker.
+#[derive(Default)]
+pub struct Extractor {
+    stored: Vec<u8>,
+    blocks: Blocks,
+}
+
+impl Extractor {
+    /// The bytes of `chunk` into `out`; `parts` are its container's `.ucas` files in order.
+    pub fn read<S: ReadAt>(&mut self, parts: &[S], chunk: Chunk, out: &mut Vec<u8>) -> Result<(), Refused> {
+        self.read_range(parts, chunk, 0, chunk.size(), out)
+    }
+
+    /// The `len` bytes of `chunk` from `from`, into `out`: only the blocks that hold them are read and decoded.
+    /// `out` is left empty where it is refused.
+    pub fn read_range<S: ReadAt>(&mut self, parts: &[S], chunk: Chunk, from: u64, len: u64, out: &mut Vec<u8>) -> Result<(), Refused> {
+        let made = self.fill(parts, chunk, from, len, out);
+        out.truncate(if made.is_ok() { len as usize } else { 0 });
+        made
+    }
+
+    fn fill<S: ReadAt>(&mut self, parts: &[S], chunk: Chunk, from: u64, len: u64, out: &mut Vec<u8>) -> Result<(), Refused> {
+        let (table, start, size) = (&chunk.container.table, chunk.place(), chunk.size());
+        if from.checked_add(len).is_none_or(|end| end > size) {
+            return Err(Refused::Short);
+        }
+        if len == 0 {
+            return Ok(());
+        }
+        let (start, end) = (start + from, start + from + len);
+        let (first, last) = (start / table.block_size, (end - 1) / table.block_size);
+        checked(table, parts, first, last, end)?;
+        out.try_reserve_exact((len as usize).saturating_sub(out.len())).map_err(|_| Refused::Layout("a chunk's size"))?;
+
+        let (mut n, mut made) = (first, 0);
+        while n <= last {
+            let head = table.block(n);
+            let part = head.place / table.partition_size;
+            let source = &parts[part as usize];
+            let at = head.place % table.partition_size;
+            let (mut stop, mut until) = (n + 1, head.place + taken(table, &head));
+            let mut plain = !table.encrypted && head.method == 0;
+            while stop <= last {
+                let next = table.block(stop);
+                let ends = next.place + taken(table, &next);
+                if next.place / table.partition_size != part || next.place - until > GAP || ends - head.place > BATCH {
+                    break;
+                }
+                plain &= next.method == 0 && next.place - head.place == (stop - n) * table.block_size;
+                (stop, until) = (stop + 1, ends);
+            }
+            let read = (until - head.place) as usize;
+            let within = start.max(n * table.block_size)..end.min(stop * table.block_size);
+            if plain {
+                let end = made + (within.end - within.start) as usize;
+                room(out, end)?;
+                source.read_at(at + within.start - n * table.block_size, &mut out[made..end])?;
+                (n, made) = (stop, end);
+                continue;
+            }
+            room(&mut self.stored, read)?;
+            source.read_at(at, &mut self.stored[..read])?;
+            for (n, block) in (n..stop).map(|n| (n, table.block(n))) {
+                let at = (block.place - head.place) as usize;
+                if let Some(key) = &chunk.container.key {
+                    key.decrypt(&mut self.stored[at..at + taken(table, &block) as usize]);
+                }
+                let packed = &self.stored[at..at + block.stored as usize];
+                let base = n * table.block_size;
+                let part = within.start.max(base) - base..within.end.min(base + table.block_size) - base;
+                made = match block.method {
+                    0 => {
+                        let end = made + (part.end - part.start) as usize;
+                        room(out, end)?;
+                        out[made..end].copy_from_slice(&packed[part.start as usize..part.end as usize]);
+                        end
+                    }
+                    method => self.blocks.put(table.codecs.get(method)?, packed, block.size, part, out, made)?,
+                };
+            }
+            n = stop;
+        }
+        Ok(())
+    }
+}
+
+fn taken(table: &Table, block: &Block) -> u64 {
+    if table.encrypted { block.stored.next_multiple_of(16) } else { block.stored }
+}
+
+// Room is made for the whole range before its first block is read, so each must hold its part of it, in bytes its file has
+// and no other block does.
+fn checked<S: ReadAt>(table: &Table, parts: &[S], first: u64, last: u64, end: u64) -> Result<(), Refused> {
+    if last >= table.blocks() {
+        return Err(Refused::Layout("a chunk's place"));
+    }
+    let mut passed = 0;
+    for n in first..=last {
+        let block = table.block(n);
+        let most = match block.method {
+            0 => block.stored,
+            method => table.codecs.get(method)?.most(block.stored),
+        };
+        if block.place < passed {
+            return Err(Refused::Layout("a block's place"));
+        }
+        let part = parts.get((block.place / table.partition_size) as usize).ok_or(Refused::Layout("a container's part"))?;
+        if block.place % table.partition_size + taken(table, &block) > part.len() {
+            return Err(Refused::Short);
+        }
+        if block.size > most || block.size < (end - n * table.block_size).min(table.block_size) {
+            return Err(Refused::Corrupt);
+        }
+        passed = block.place + taken(table, &block);
+    }
+    Ok(())
+}

@@ -1,0 +1,18 @@
+[package]
+name = "urtext-index"
+version.workspace = true
+edition.workspace = true
+description = "What the index of every container of Unreal's shares: the keys that open it, which of its files a walk keeps, and their paths held once"
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+# AES-256 over an index and what it lists, several blocks at once where the CPU has AES instructions.
+aes.workspace = true
+# An index read at its place in its file.
+read-at.workspace = true
+# Why an index is not read.
+urtext-cursor.workspace = true
+
+[lints]
+workspace = true

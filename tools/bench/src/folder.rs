@@ -2,26 +2,28 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use std::io;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering::Relaxed};
 use std::sync::Mutex;
 use std::time::Instant;
 
 use read_at::OnDisk;
+use urtext_iostore::{part_name, Container};
+use urtext_mounted::{rank, Mounted, Rank, Reader};
 use urtext_packages::{Package, Payloads, Texture, Unprep};
-use urtext_pak::{rank, Extractor, Mounted, Pak};
+use urtext_pak::Pak;
 
 use crate::asked::{Asked, Work};
 use crate::told;
 
-/// Opens the folders' paks, a pass after another.
+/// Opens the folders' paks and containers, a pass after another.
 pub fn open(asked: &Asked) -> Result<(), String> {
     let (mut times, mut held) = (Vec::new(), String::new());
     for _ in 0..asked.passes {
         let from = Instant::now();
         let (mounted, refused) = mounted(asked)?;
         times.push(passed(from));
-        held = format!("{} files, {refused} paks not opened", mounted.paths().count());
+        held = format!("{} files, {refused} containers not opened", mounted.paths().count());
     }
     told(&format!("open, {} threads", asked.threads), times, &held);
     Ok(())
@@ -48,7 +50,7 @@ pub fn read(asked: &Asked) -> Result<(), String> {
                 }
             }),
             _ => each(&files, asked.threads, |work: &mut Taken, file| {
-                if mounted.read(file, &mut work.extractor, &mut work.uexp) == Ok(true) {
+                if mounted.read(file, &mut work.reader, &mut work.uexp) == Ok(true) {
                     add(work.uexp.len() as u64);
                 }
             }),
@@ -68,7 +70,7 @@ pub fn digest(asked: &Asked) -> Result<(), String> {
     let (mut work, mut whole, mut read) = (Taken::default(), crc32fast::Hasher::new(), 0);
     let files = files(&mounted, &stems);
     for file in &files {
-        if mounted.read(file, &mut work.extractor, &mut work.uexp) == Ok(true) {
+        if mounted.read(file, &mut work.reader, &mut work.uexp) == Ok(true) {
             whole.update(&crc32fast::hash(&work.uexp).to_le_bytes());
             read += 1;
         }
@@ -93,24 +95,41 @@ fn mounted(asked: &Asked) -> Result<(Mounted<OnDisk>, usize), String> {
         paks.extend(listed.into_iter().map(|(_, at)| (at, Mutex::new(None))));
     }
     each(&paks, asked.threads, |_: &mut (), (at, slot)| {
-        let read = OnDisk::open(at).ok().and_then(|source| Some((Pak::open(&source, &asked.keys, asked.paks, &|_: &str| true).ok()?, source)));
-        *slot.lock().expect("no reader failed") = read;
+        *slot.lock().expect("no reader failed") = opened(asked, at);
     });
     let (mut held, mut refused) = (Mounted::default(), 0);
     for (_, slot) in paks {
         match slot.into_inner().expect("no reader failed") {
-            Some((pak, source)) => held.mount(source, pak),
+            Some(Opened::Pak(source, pak)) => held.mount(source, pak),
+            Some(Opened::Container(parts, container)) => held.mount_container(parts, container),
             None => refused += 1,
         }
     }
     Ok((held, refused))
 }
 
-fn listed(folder: &PathBuf) -> io::Result<Vec<(urtext_pak::Rank, PathBuf)>> {
+enum Opened {
+    Pak(OnDisk, Pak),
+    Container(Vec<OnDisk>, Container),
+}
+
+fn opened(asked: &Asked, at: &Path) -> Option<Opened> {
+    let source = OnDisk::open(at).ok()?;
+    if at.extension()?.eq_ignore_ascii_case("pak") {
+        let pak = Pak::open(&source, &asked.keys, asked.paks, &|_: &str| true).ok()?;
+        return Some(Opened::Pak(source, pak));
+    }
+    let container = Container::open(&source, &asked.keys, &|_: &str| true).ok()?;
+    let stem = at.file_stem()?.to_string_lossy();
+    let parts = (0..container.parts()).map(|n| OnDisk::open(&at.with_file_name(part_name(&stem, n))).ok()).collect::<Option<_>>()?;
+    Some(Opened::Container(parts, container))
+}
+
+fn listed(folder: &PathBuf) -> io::Result<Vec<(Rank, PathBuf)>> {
     let mut paks = Vec::new();
     for entry in std::fs::read_dir(folder)? {
         let at = entry?.path();
-        if at.extension().is_some_and(|end| end.eq_ignore_ascii_case("pak")) {
+        if at.extension().is_some_and(|end| ["pak", "utoc"].iter().any(|kind| end.eq_ignore_ascii_case(kind))) {
             paks.push((rank(&at.file_name().unwrap_or_default().to_string_lossy()), at));
         }
     }
@@ -120,7 +139,12 @@ fn listed(folder: &PathBuf) -> io::Result<Vec<(urtext_pak::Rank, PathBuf)>> {
 
 fn stems(asked: &Asked, mounted: &Mounted<OnDisk>) -> Result<Vec<String>, String> {
     let mut stems: Vec<&str> = mounted.stems();
-    stems.retain(|stem| stem.contains(&asked.under) && mounted.holds(&format!("{stem}.uexp")));
+    stems.retain(|stem| stem.contains(&asked.under));
+    // A pak's package is two files where a container's is one.
+    let whole = |stem: &str| mounted.holds(&format!("{stem}.uexp"));
+    if stems.iter().any(|stem| whole(stem)) {
+        stems.retain(|stem| whole(stem));
+    }
     stems.sort_unstable();
     let mut stems: Vec<String> = stems.into_iter().step_by(asked.every).map(String::from).collect();
     if matches!(asked.work, Work::Textures) {
@@ -140,7 +164,7 @@ fn files(mounted: &Mounted<OnDisk>, stems: &[String]) -> Vec<String> {
 
 #[derive(Default)]
 struct Taken {
-    extractor: Extractor,
+    reader: Reader,
     uasset: Vec<u8>,
     uexp: Vec<u8>,
     ubulk: Vec<u8>,
@@ -150,7 +174,7 @@ struct Taken {
 impl Taken {
     // Its `.uasset` alone, so that the levels are not in the system's cache before they are timed.
     fn textured(&mut self, asked: &Asked, mounted: &Mounted<OnDisk>, stem: &str) -> bool {
-        let held = mounted.read(&format!("{stem}.uasset"), &mut self.extractor, &mut self.uasset) == Ok(true);
+        let held = mounted.read(&format!("{stem}.uasset"), &mut self.reader, &mut self.uasset) == Ok(true);
         held && Package::read(&self.uasset, &asked.departures).is_ok_and(|package| package.exported("Texture2D").is_some())
     }
 
@@ -159,11 +183,11 @@ impl Taken {
             return false;
         }
         let Ok(package) = Package::read(&self.uasset, &asked.departures) else { return false };
-        if mounted.read(&format!("{stem}.uexp"), &mut self.extractor, &mut self.uexp) != Ok(true) {
+        if mounted.read(&format!("{stem}.uexp"), &mut self.reader, &mut self.uexp) != Ok(true) {
             return false;
         }
         let Ok(Some(texture)) = Texture::read(&package, &self.uexp) else { return false };
-        let apart = mounted.read(&format!("{stem}.ubulk"), &mut self.extractor, &mut self.ubulk) == Ok(true);
+        let apart = mounted.read(&format!("{stem}.ubulk"), &mut self.reader, &mut self.ubulk) == Ok(true);
         let payloads = Payloads { uexp: &self.uexp, ubulk: apart.then_some(&self.ubulk[..]), uptnl: None };
         for n in 0..texture.levels.len() {
             if let Ok(Some(bytes)) = texture.level(n, &payloads, &mut self.unprep) {

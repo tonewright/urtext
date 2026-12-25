@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use urtext_unreal_fixtures::{bulk, data_table, formatted, header_len, inline_maps, library, morph_target, object, package, pak, pak_as, pak_deleting, skeletal_mesh_listing, texture, Bulk, Export, File, FixtureLod, FixtureSection, FrozenMap, Layout, Material, Packing, KEY, W};
+use urtext_unreal_fixtures::{bulk, container, data_table, formatted, header_len, inline_maps, library, morph_target, object, package, pak, pak_as, pak_deleting, skeletal_mesh_listing, texture, Bulk, Cooked, Export, File, FixtureLod, FixtureSection, FrozenMap, Layout, Material, Packing, Shelving, KEY, W};
 
 use kraken_fixtures::{arrays, huffman, quantum, stream, Back, Distances, Lz, Run, KRAKEN};
 
@@ -18,6 +18,7 @@ pub fn seeds(reader: &str) -> Vec<Vec<u8>> {
         }).collect(),
         "bc7" => vec![[&[0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 1][..], &[7; 16], &[9; 16], &[1; 4], &[0x84, 9]].concat()],
         "pak" => paks(),
+        "container" => containers(),
         "package" => packages(),
         "library" => vec![library(&[([1; 20], vec![0, 1]), ([2; 20], vec![1])], &[(vec![3; 60], 5), (vec![4; 90], 0)])],
         "shader" => vec![shader()],
@@ -58,6 +59,14 @@ fn paks() -> Vec<Vec<u8>> {
     let older = older.map(|(version, names, packing)| pak_as(&clear, &["Game/gone.uasset"], &Layout { version, names, packing, ..Layout::default() }).bytes);
     let made = [false, true].into_iter().flat_map(|reordered| both(reordered).map(|pak| (u8::from(reordered), pak)));
     made.chain(older.map(|pak| (0, pak))).map(|(flags, pak)| [&[flags][..], &pak].concat()).collect()
+}
+
+fn containers() -> Vec<Vec<u8>> {
+    let cooked = |number: u8, path, len: usize, compressed| Cooked { id: [number, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1], path, data: vec![number; len], compressed };
+    let chunks = [cooked(1, Some("Game/Hats/Top.uasset"), 90, true), cooked(2, Some("Game/Hats/Top.ubulk"), 40, false), cooked(3, None, 20, true), cooked(4, Some("Game/Hats/Tall/Silk.uasset"), 0, true), cooked(5, Some("loose.uasset"), 64, false)];
+    let shelvings = [(2, Packing::Zlib, None, false, 0), (4, Packing::Oodle, None, false, 0), (5, Packing::Lz4, Some(&KEY), true, 2), (8, Packing::Zstd, None, true, 1)];
+    let made = shelvings.map(|(version, packing, key, signed, apart)| container(&chunks, &Shelving { version, packing, key, signed, apart, block: 32, ..Shelving::default() }));
+    made.iter().map(|(toc, parts)| joined(0, toc, &parts[0])).collect()
 }
 
 fn packages() -> Vec<Vec<u8>> {

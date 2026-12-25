@@ -6,11 +6,13 @@
 //! over files spoilt at random, and `tools/fuzz` over what a fuzzer finds.
 
 mod codecs;
+mod container;
 mod packages;
 mod pak;
 mod seeds;
 
 pub use codecs::{bc7, blocks, kraken, lz4, runs};
+pub use container::container;
 pub use packages::{library, package, shader};
 pub use pak::pak;
 pub use seeds::seeds;
@@ -19,7 +21,7 @@ pub use seeds::seeds;
 pub type Reader = fn(&[u8]) -> bool;
 
 /// Every reader, by the name its fuzz target has.
-pub const READERS: [(&str, Reader); 9] = [("kraken", kraken), ("runs", runs), ("lz4", lz4), ("blocks", blocks), ("bc7", bc7), ("pak", pak), ("package", package), ("library", library), ("shader", shader)];
+pub const READERS: [(&str, Reader); 10] = [("kraken", kraken), ("runs", runs), ("lz4", lz4), ("blocks", blocks), ("bc7", bc7), ("pak", pak), ("container", container), ("package", package), ("library", library), ("shader", shader)];
 
 /// `first` and `second` as one input a reader of two files takes, under `flags`: the flags, where the first ends, both.
 pub fn joined(flags: u8, first: &[u8], second: &[u8]) -> Vec<u8> {

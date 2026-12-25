@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use crate::{rank, Departures, Extractor, Guid, Keys, Mounted, Pak, Refused};
+use crate::{Departures, Extractor, Guid, Keys, Pak, Refused};
 use read_at::ReadAt;
 use urtext_unreal_fixtures::{pak, pak_as, pak_deleting, File, Layout, Packing, KEY, OTHER};
 
@@ -200,36 +200,4 @@ fn a_range_of_an_uncompressed_entry_reads_only_the_bytes_it_names_and_the_encryp
         assert_eq!(out, data[5..15]);
         assert!(source.1.load(std::sync::atomic::Ordering::Relaxed) <= 32);
     }
-}
-
-#[test]
-fn a_key_is_never_shown() {
-    assert_eq!(format!("{:?} {:?}", crate::Key::new(KEY), keys(&[&KEY])), "Key(..) Keys([Key(..)])");
-}
-
-fn holding(path: &'static str, byte: u8) -> File {
-    File { path, data: vec![byte; 20], compressed: true, encrypted: None }
-}
-
-#[test]
-fn a_patch_mounts_over_every_other_pak_and_a_higher_one_over_a_lower_whatever_the_case() {
-    let mut names = ["pak10_P.pak", "pakchunk0_10_P.pak", "Pakchunk1.pak", "pakchunk0_2_p.PAK", "pakchunk0.pak"];
-    names.sort_by_key(|name| rank(name));
-    assert_eq!(names, ["pakchunk0.pak", "Pakchunk1.pak", "pak10_P.pak", "pakchunk0_2_p.PAK", "pakchunk0_10_P.pak"]);
-}
-
-#[test]
-fn a_path_is_the_last_paks_that_holds_it_gone_where_a_later_one_deletes_it_whatever_the_case_and_stems_come_in_file_order() {
-    let base = pak(&[holding("Game/b.uexp", 1), holding("Game/b.uasset", 1), holding("Game/a.uexp", 2), holding("Game/a.uasset", 2), holding("Game/Gone.uasset", 3)], false, None);
-    let patch = pak_deleting(&[holding("Game/B.uasset", 9)], &["Game/gone.uasset"], false, None);
-    let mut mounted = Mounted::default();
-    for bytes in [base.bytes, patch.bytes] {
-        let pak = Pak::open(&bytes, &Keys::default(), Departures::default(), &|_: &str| true).expect("opens");
-        mounted.mount(bytes, pak);
-    }
-    let (mut extractor, mut out) = (Extractor::default(), Vec::new());
-    assert_eq!((mounted.stems(), mounted.holds("Game/Gone.uasset")), (vec!["Game/B", "Game/a"], false));
-    assert_eq!((mounted.read("Game/b.uasset", &mut extractor, &mut out), &out[..]), (Ok(true), &[9; 20][..]));
-    assert_eq!((mounted.read("Game/b.uexp", &mut extractor, &mut out), &out[..]), (Ok(true), &[1; 20][..]));
-    assert_eq!((mounted.read("Game/Gone.uasset", &mut extractor, &mut out), out.len()), (Ok(false), 0));
 }

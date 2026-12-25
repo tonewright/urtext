@@ -1,12 +1,13 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Unreal files made in memory for tests: a pak of any version, its files packed by any codec and encrypted whole or in part, and a
-//! package exporting a texture, an Oodle storage provider, a skeletal mesh, a morph target, a material instance and the
+//! Unreal files made in memory for tests: a pak or an IoStore container of any version, its files packed by any codec and
+//! encrypted whole or in part, and a package exporting a texture, an Oodle storage provider, a skeletal mesh, a morph target, a material instance and the
 //! shader maps it keeps inline, an animation notify, a data table or imports alone, and a shader library, laid out as
-//! `urtext-pak` and `urtext-packages` read them, with each departure from the engine they know.
+//! `urtext-pak`, `urtext-iostore` and `urtext-packages` read them, with each departure from the engine they know.
 
 mod animation;
+mod container;
 mod library;
 mod material;
 mod mesh;
@@ -17,6 +18,7 @@ mod table;
 mod tagged;
 
 pub use animation::Animation;
+pub use container::{container, Cooked, Shelving};
 pub use library::library;
 pub use material::{inline_maps, FrozenMap, Material, Named};
 pub use mesh::{morph_target, morph_target_moving, morph_target_of, skeletal_mesh, skeletal_mesh_holding, skeletal_mesh_listing, FixtureLod, FixtureSection};

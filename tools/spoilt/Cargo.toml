@@ -16,6 +16,8 @@ urtext-blocks.workspace = true
 kraken-fixtures.workspace = true
 # The readers of an engine's files, through every call a host makes.
 urtext-packages.workspace = true
+urtext-iostore.workspace = true
+urtext-mounted.workspace = true
 urtext-pak.workspace = true
 # The files that are spoilt, and the key of the encrypted ones.
 urtext-unreal-fixtures.workspace = true

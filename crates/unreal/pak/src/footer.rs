@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use read_at::ReadAt;
-use urtext_blocks::Codec;
+use urtext_blocks::{names, Codecs};
 use urtext_cursor::{Cursor, Guid, Refused};
 
 const MAGIC: u32 = 0x5a6f_12e1;
@@ -52,23 +52,12 @@ impl Method {
     }
 }
 
-pub(crate) struct Named {
-    pub(crate) name: String,
-    pub(crate) codec: Option<Codec>,
-}
-
-impl Named {
-    fn new(name: &str) -> Named {
-        Named { name: name.to_string(), codec: Codec::named(name) }
-    }
-}
-
 pub(crate) struct Footer {
     pub(crate) guid: Guid,
     pub(crate) encrypted: bool,
     pub(crate) version: u32,
     pub(crate) index: (u64, u64),
-    pub(crate) methods: Vec<Named>,
+    pub(crate) methods: Codecs,
     pub(crate) method: Method,
 }
 
@@ -101,24 +90,12 @@ impl Footer {
                 8 if shape.len < NAMED => Method::Byte,
                 _ => Method::Word,
             };
-            let methods = methods(&mut c, method)?;
+            let methods = match method {
+                Method::Flags => Codecs::new(["Zlib", "Gzip", "a game's own"]),
+                _ => Codecs::new(names(c.take(c.left())?, NAME).filter(|name| !name.is_empty())),
+            };
             return Ok(Footer { guid, encrypted, version, index, methods, method });
         }
         Err(refused)
     }
-}
-
-fn methods(c: &mut Cursor, method: Method) -> Result<Vec<Named>, Refused> {
-    if method == Method::Flags {
-        return Ok(["", "Zlib", "Gzip", "a game's own"].map(Named::new).into());
-    }
-    let mut methods = vec![Named::new("")];
-    while c.left() >= NAME {
-        let name = c.take(NAME)?;
-        let end = name.iter().position(|&b| b == 0).unwrap_or(name.len());
-        if end > 0 {
-            methods.push(Named::new(&String::from_utf8_lossy(&name[..end])));
-        }
-    }
-    Ok(methods)
 }

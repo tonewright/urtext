@@ -61,6 +61,13 @@ doc = false
 bench = false
 
 [[bin]]
+name = "container"
+path = "targets/container.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
 name = "package"
 path = "targets/package.rs"
 test = false

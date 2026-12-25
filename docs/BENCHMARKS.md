@@ -45,17 +45,39 @@ The most memory each held:
 ## Urtext beside repak
 
 [repak](https://github.com/trumank/repak) is the pak tool most used from Rust. Both read a pak repak wrote, version 11, of
-64 made files of 4 MB, from memory, pinned to one fast core at high priority; the slowest and quickest of three rounds of nine passes.
+64 made files of 4 MB, from memory, pinned to one fast core at high priority; the slowest and quickest of nine passes.
 
 | Blocks in | Urtext | repak |
 | :--- | ---: | ---: |
-| Zlib | 0.75 to 0.80 GB/s | 0.32 to 0.39 GB/s |
-| Zstandard | 0.99 to 1.06 GB/s | 0.59 to 0.63 GB/s |
-| LZ4 | 1.56 to 1.71 GB/s | 0.98 to 1.15 GB/s |
+| Zlib | 1.05 to 1.09 GB/s | 0.50 to 0.51 GB/s |
+| Zstandard | 1.40 to 1.50 GB/s | 0.80 to 0.91 GB/s |
+| LZ4 | 2.42 to 2.50 GB/s | 1.52 to 1.69 GB/s |
 
 Over paks of versions 5 to 11, in every codec repak writes, encrypted and not, both gave back every file as it was. Made
 files say how the readers compare, not how fast a game's are read. repak was at commit `355b5f62`; the program that ran both
 is not in the repository yet, and memory was not compared.
+
+## Urtext beside retoc and CUE4Parse over IoStore
+
+[retoc](https://github.com/trumank/retoc) is the IoStore tool most used from Rust. Both read, from the system's cache and on
+one fast core, containers of 64 made files of 4 MB in blocks of 64 KB, and opened one of 200,000 files; the slowest and
+quickest of two rounds of nine passes.
+
+| Work | Urtext | retoc |
+| :--- | ---: | ---: |
+| Read, stored | 2.85 to 6.04 GB/s | 1.38 to 2.67 GB/s |
+| Read, Zlib | 1.44 to 1.67 GB/s | 0.38 to 0.80 GB/s |
+| Read, Zstandard | 1.31 to 1.48 GB/s | 1.11 to 1.21 GB/s |
+| Read, LZ4 | 2.18 to 2.34 GB/s | 1.83 to 1.91 GB/s |
+| Open 200,000 files | 33 to 34 ms | 167 to 187 ms |
+
+CUE4Parse extracted the 200,064 files of four such containers to the same digest, in 3.8 to 5.8 s and 417 MB where Urtext
+took 1.3 to 1.6 s and 63 MB, neither held to one core.
+
+Seven containers retoc wrote, table versions 2 to 8, came back right, and 42 made here, in Zlib, Zstandard and LZ4, encrypted
+and not, read the same in both. No game's container was read, Oodle's blocks are read as a pak's are and were not compared,
+and retoc refuses a chunk of no bytes at a container's start, so none was in them. retoc was at commit `885a8dae`; the
+program that ran both is not in the repository yet.
 
 ## How
 
@@ -94,7 +116,7 @@ installed.
 
 - **Oodle's own decoder**, a native library CUE4Parse can be given: its reads would be faster, by how much is not known.
 - **FModel's window**, which adds its own work, and exporting to PNG or glTF, which Urtext does not do.
-- **Any other game**, engine version or container, but for repak's made ones. CUE4Parse reads many that Urtext refuses
+- **Any other game**, engine version or container, but for the made ones. CUE4Parse reads many that Urtext refuses
   ([README](../README.md#what-it-reads)).
 - **Meshes and materials**, as CUE4Parse builds every vertex where Urtext leaves slices: not the same work.
 - **A hard disk, and Linux.**

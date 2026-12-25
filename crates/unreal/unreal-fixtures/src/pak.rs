@@ -217,7 +217,7 @@ fn encrypt(key: &[u8; 32], bytes: &mut [u8]) {
     }
 }
 
-fn sealed(mut bytes: Vec<u8>, key: Option<&[u8; 32]>) -> Vec<u8> {
+pub(crate) fn sealed(mut bytes: Vec<u8>, key: Option<&[u8; 32]>) -> Vec<u8> {
     if let Some(key) = key {
         bytes.resize(bytes.len().next_multiple_of(16), 0);
         encrypt(key, &mut bytes);

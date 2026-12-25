@@ -3,6 +3,9 @@
 
 //! The compressed blocks Unreal Engine cuts a file into, decoded by the codec their container names.
 
+use std::borrow::Cow;
+use std::ops::Range;
+
 use urtext_cursor::Refused;
 use zlib_rs::{decompress_slice, Inflate, InflateConfig, InflateFlush, ReturnCode, Status};
 use zstd_safe::DCtx;
@@ -45,15 +48,61 @@ impl Codec {
     }
 }
 
+/// The codecs a container names, by the number its entries state one with: 0 for none, then each name in turn.
+pub struct Codecs(Vec<(String, Option<Codec>)>);
+
+impl Codecs {
+    /// Those `names` gives, from number 1.
+    pub fn new<N: AsRef<str>>(names: impl IntoIterator<Item = N>) -> Codecs {
+        Codecs(names.into_iter().map(|name| (name.as_ref().to_string(), Codec::named(name.as_ref()))).collect())
+    }
+
+
+    /// The codec of number `n`, refused by its name where this crate does not know it.
+    pub fn get(&self, n: u32) -> Result<Codec, Refused> {
+        let unread = |name: &str| Refused::Compression(name.to_string());
+        let (name, codec) = (n as usize).checked_sub(1).and_then(|n| self.0.get(n)).filter(|(name, _)| !name.is_empty()).ok_or_else(|| unread("unnamed"))?;
+        codec.ok_or_else(|| unread(name))
+    }
+}
+
+/// The names in `bytes`, each in `width` of them with zeros after it, an empty one too.
+pub fn names(bytes: &[u8], width: usize) -> impl Iterator<Item = Cow<'_, str>> {
+    bytes.chunks_exact(width.max(1)).map(|name| String::from_utf8_lossy(name.split(|&b| b == 0).next().unwrap_or_default()))
+}
+
 /// What decodes blocks, keeping each codec's state from one to the next: one a worker.
 #[derive(Default)]
 pub struct Blocks {
     kraken: kraken::Decoder,
     zlib: Option<Inflate>,
     zstd: Option<DCtx<'static>>,
+    whole: Vec<u8>,
 }
 
 impl Blocks {
+    /// Puts the bytes `part` of the `size` that `packed` holds at `at` in `out`, over what is there, and answers where they
+    /// end. `out` grows a block at a time, and by no more than its codec could pack, as a size is the file's word until
+    /// its block decodes; what it holds from another file is written over, not cleared first.
+    pub fn put(&mut self, codec: Codec, packed: &[u8], size: u64, part: Range<u64>, out: &mut Vec<u8>, at: usize) -> Result<usize, Refused> {
+        if size > codec.most(packed.len() as u64) || part.start > part.end || part.end > size {
+            return Err(Refused::Corrupt);
+        }
+        let end = at + (part.end - part.start) as usize;
+        room(out, end)?;
+        if part == (0..size) {
+            self.decode(codec, packed, &mut out[at..end])?;
+            return Ok(end);
+        }
+        let mut whole = std::mem::take(&mut self.whole);
+        let decoded = room(&mut whole, size as usize).and_then(|()| self.decode(codec, packed, &mut whole[..size as usize]));
+        if decoded.is_ok() {
+            out[at..end].copy_from_slice(&whole[part.start as usize..part.end as usize]);
+        }
+        self.whole = whole;
+        decoded.map(|()| end)
+    }
+
     /// Decodes `packed` into the whole of `out`, refused where it holds fewer bytes or, in any codec but Oodle's,
     /// more.
     pub fn decode(&mut self, codec: Codec, packed: &[u8], out: &mut [u8]) -> Result<(), Refused> {
@@ -74,6 +123,15 @@ impl Blocks {
         };
         if filled { Ok(()) } else { Err(Refused::Corrupt) }
     }
+}
+
+/// Makes `out` hold `len` bytes or more, refused where there is no memory for them.
+pub fn room(out: &mut Vec<u8>, len: usize) -> Result<(), Refused> {
+    if let Some(more) = len.checked_sub(out.len()) {
+        out.try_reserve(more).map_err(|_| Refused::Layout("a block's size"))?;
+        out.resize(len, 0);
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -99,7 +157,24 @@ mod tests {
             }
             assert_eq!(blocks.decode(codec, &packed[..packed.len() / 2], &mut vec![0; data.len()]), Err(Refused::Corrupt), "{codec:?} cut");
         }
-        assert_eq!(Codec::named("Custom"), None);
+    }
+
+    #[test]
+    fn a_part_of_a_block_is_put_where_it_is_asked_and_the_whole_of_it_too() {
+        let data: Vec<u8> = (0..900u32).map(|n| (n % 91) as u8).collect();
+        let (packed, mut blocks, mut out, mut at) = (Packing::Lz4.pack(&data), Blocks::default(), vec![9; 40], 2);
+        for part in [5..9, 0..900, 900..900] {
+            at = blocks.put(Codec::Lz4, &packed, 900, part, &mut out, at).expect("decodes");
+        }
+        assert_eq!(out, [&[9, 9][..], &data[5..9], &data].concat());
+        assert_eq!(blocks.put(Codec::Lz4, &packed, 1 << 40, 0..1, &mut out, 0), Err(Refused::Corrupt));
+    }
+
+    #[test]
+    fn a_codec_is_told_by_its_number_among_those_named_and_one_not_known_is_refused_by_name() {
+        let codecs = Codecs::new(names(b"zlib\0\0\0\0\0\0\0\0\0\0\0\0Custom\0\0Oodle\0\0\0", 8));
+        let refused = |name: &str| Err(Refused::Compression(name.to_string()));
+        assert_eq!([0, 1, 2, 3, 4, 5].map(|n| codecs.get(n)), [refused("unnamed"), Ok(Codec::Zlib), refused("unnamed"), refused("Custom"), Ok(Codec::Oodle), refused("unnamed")]);
     }
 
     #[test]

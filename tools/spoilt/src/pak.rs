@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use urtext_packages::Ranges;
-use urtext_pak::{Departures, Extractor, Keys, Mounted, Pak};
+use urtext_mounted::{Mounted, Reader};
+use urtext_pak::{Departures, Extractor, Keys, Pak};
 use urtext_unreal_fixtures::KEY;
 
 const REORDERED: Departures = Departures { version: Some(12), bits_reordered: true, partly_encrypted: true, size_first: true };
@@ -25,12 +26,12 @@ pub fn pak(input: &[u8]) -> bool {
             assert!(ranged.is_err() == (whole.len() < 12) && (ranged.is_err() || part == whole[3..12]));
         }
     }
-    let mut mounted = Mounted::default();
+    let (mut mounted, mut reader) = (Mounted::default(), Reader::default());
     mounted.mount(bytes, pak);
     for path in mounted.paths().take(8) {
         assert!(mounted.holds(path));
-        if mounted.member(path, &mut extractor).is_ok_and(|member| member.is_some_and(|member| member.len() <= MOST_READ)) {
-            _ = mounted.read(path, &mut extractor, &mut whole);
+        if mounted.member(path, &mut reader).is_ok_and(|member| member.is_some_and(|member| member.len() <= MOST_READ)) {
+            _ = mounted.read(path, &mut reader, &mut whole);
         }
     }
     _ = mounted.stems();

@@ -1,0 +1,24 @@
+[package]
+name = "urtext-iostore"
+version.workspace = true
+edition.workspace = true
+description = "Unreal Engine's IoStore containers read without the engine: a table of contents opened with the caller's keys, a chunk found by its path or its id, and read whole or a range of it"
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+# A container's files read at any offset by several threads at once.
+read-at.workspace = true
+# The codecs compressed blocks are in.
+urtext-blocks.workspace = true
+# How the engine writes a table of contents, and why one is not read.
+urtext-cursor.workspace = true
+# The keys, and the paths a table lists.
+urtext-index.workspace = true
+
+[dev-dependencies]
+# The containers its tests read, made in memory.
+urtext-unreal-fixtures.workspace = true
+
+[lints]
+workspace = true

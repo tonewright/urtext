@@ -33,6 +33,9 @@ kraken-fixtures = { path = "crates/base/kraken-fixtures" }
 lz4-block = { path = "crates/base/lz4-block" }
 read-at = { path = "crates/base/read-at" }
 urtext-blocks = { path = "crates/unreal/blocks" }
+urtext-index = { path = "crates/unreal/index" }
+urtext-iostore = { path = "crates/unreal/iostore" }
+urtext-mounted = { path = "crates/unreal/mounted" }
 urtext-names = { path = "crates/unreal/names" }
 urtext-cursor = { path = "crates/unreal/cursor" }
 urtext-packages = { path = "crates/unreal/packages" }

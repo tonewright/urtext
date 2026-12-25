@@ -20,6 +20,7 @@ urtext-cursor.workspace = true
 # The README's example, which reads a pak from the disk.
 read-at.workspace = true
 # A shader library read out of a pak.
+urtext-mounted.workspace = true
 urtext-pak.workspace = true
 # The packages its tests read, made in memory.
 urtext-unreal-fixtures.workspace = true

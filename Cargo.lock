@@ -24,6 +24,8 @@ dependencies = [
  "bc7prep",
  "crc32fast",
  "read-at",
+ "urtext-iostore",
+ "urtext-mounted",
  "urtext-packages",
  "urtext-pak",
  "urtext-unreal-fixtures",
@@ -206,6 +208,8 @@ dependencies = [
  "kraken-fixtures",
  "lz4-block",
  "urtext-blocks",
+ "urtext-iostore",
+ "urtext-mounted",
  "urtext-packages",
  "urtext-pak",
  "urtext-unreal-fixtures",
@@ -234,6 +238,38 @@ name = "urtext-cursor"
 version = "0.1.0"
 
 [[package]]
+name = "urtext-index"
+version = "0.1.0"
+dependencies = [
+ "aes",
+ "read-at",
+ "urtext-cursor",
+]
+
+[[package]]
+name = "urtext-iostore"
+version = "0.1.0"
+dependencies = [
+ "read-at",
+ "urtext-blocks",
+ "urtext-cursor",
+ "urtext-index",
+ "urtext-unreal-fixtures",
+]
+
+[[package]]
+name = "urtext-mounted"
+version = "0.1.0"
+dependencies = [
+ "hashbrown",
+ "read-at",
+ "urtext-cursor",
+ "urtext-iostore",
+ "urtext-pak",
+ "urtext-unreal-fixtures",
+]
+
+[[package]]
 name = "urtext-names"
 version = "0.1.0"
 
@@ -245,6 +281,7 @@ dependencies = [
  "lz4-block",
  "read-at",
  "urtext-cursor",
+ "urtext-mounted",
  "urtext-names",
  "urtext-pak",
  "urtext-unreal-fixtures",
@@ -254,11 +291,10 @@ dependencies = [
 name = "urtext-pak"
 version = "0.1.0"
 dependencies = [
- "aes",
- "hashbrown",
  "read-at",
  "urtext-blocks",
  "urtext-cursor",
+ "urtext-index",
  "urtext-unreal-fixtures",
 ]
 

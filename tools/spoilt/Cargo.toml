@@ -1,0 +1,23 @@
+[package]
+name = "spoilt"
+version.workspace = true
+edition.workspace = true
+description = "Every reader of Urtext over any bytes at all: what the tests over spoilt files and the fuzzer both run"
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+# The readers run alone.
+bc7prep.workspace = true
+kraken.workspace = true
+lz4-block.workspace = true
+# The blocks spoilt, and the right ones.
+kraken-fixtures.workspace = true
+# The readers of an engine's files, through every call a host makes.
+urtext-packages.workspace = true
+urtext-pak.workspace = true
+# The files that are spoilt, and the key of the encrypted ones.
+urtext-unreal-fixtures.workspace = true
+
+[lints]
+workspace = true

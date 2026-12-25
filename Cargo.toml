@@ -1,6 +1,8 @@
 [workspace]
 resolver = "2"
 members = ["crates/*/*", "tools/*"]
+# Built by a nightly alone, with a sanitizer.
+exclude = ["tools/fuzz"]
 
 [workspace.package]
 version = "0.1.0"
@@ -25,6 +27,7 @@ hashbrown = { version = "0.17", default-features = false, features = ["default-h
 
 bc7prep = { path = "crates/base/bc7prep" }
 kraken = { path = "crates/base/kraken" }
+kraken-fixtures = { path = "crates/base/kraken-fixtures" }
 lz4-block = { path = "crates/base/lz4-block" }
 read-at = { path = "crates/base/read-at" }
 urtext-names = { path = "crates/unreal/names" }
@@ -34,6 +37,9 @@ urtext-pak = { path = "crates/unreal/pak" }
 urtext-unreal-fixtures = { path = "crates/unreal/unreal-fixtures" }
 
 [profile.dev.package."*"]
+opt-level = 1
+
+[profile.dev.package.kraken]
 opt-level = 1
 
 [profile.release]

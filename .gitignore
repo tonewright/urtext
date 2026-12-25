@@ -1,5 +1,8 @@
 # Builds, and what a person keeps here unshared
 /target/
+/tools/fuzz/target/
+/tools/fuzz/corpus/
+/tools/fuzz/artifacts/
 /local/
 
 # A run's output stays on the machine that made it

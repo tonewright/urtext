@@ -1,0 +1,93 @@
+// SPDX-FileCopyrightText: 2026 stringwright
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+use urtext_unreal_fixtures::{bulk, data_table, formatted, header_len, inline_maps, library, morph_target, object, package, pak, pak_deleting, skeletal_mesh_listing, texture, Bulk, Export, File, FixtureLod, FixtureSection, FrozenMap, Material, KEY, W};
+
+use kraken_fixtures::{arrays, huffman, quantum, stream, Back, Distances, Lz, Run, KRAKEN};
+
+use crate::joined;
+
+/// Whole inputs of the reader named `reader` in [`crate::READERS`], each read without a refusal: what is spoilt.
+pub fn seeds(reader: &str) -> Vec<Vec<u8>> {
+    match reader {
+        "kraken" => blocks(),
+        "runs" => (0..16).map(|flags| [&[flags, 11, 3, 2, 30, 9, 0, 0, 90, 220, 200, 3, 0, 203, 5, 1, 0, 0][..], b"the literals"].concat()).collect(),
+        "lz4" => sized(&[(&[0x32, b'a', b'b', b'c', 3, 0], 9), (&[0x80, b'a', b'b', b'c', b'd', b'e', b'f', b'g', b'h', 8, 0], 12)]),
+        "bc7" => vec![[&[0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 1][..], &[7; 16], &[9; 16], &[1; 4], &[0x84, 9]].concat()],
+        "pak" => paks(),
+        "package" => packages(),
+        "library" => vec![library(&[([1; 20], vec![0, 1]), ([2; 20], vec![1])], &[(vec![3; 60], 5), (vec![4; 90], 0)])],
+        "shader" => vec![shader()],
+        other => panic!("no reader is named {other}"),
+    }
+}
+
+fn blocks() -> Vec<Vec<u8>> {
+    let run = |literals, back, matched| Run { literals, back, matched };
+    let runs = vec![run(1, Back::Recent(0), 16), run(9, Back::Stated(24), 300), run(2, Back::Recent(1), 40), run(30, Back::Stated(300), 5)];
+    let lz = |delta, distances| Lz { first: [3; 8], literals: (0..90).map(|n| n % 5).collect(), runs: runs.clone(), delta, distances };
+    let cases = [lz(false, Distances::Plain), lz(true, Distances::Plain), lz(false, Distances::Scaled(1)), lz(true, Distances::Scaled(12))];
+    let packed = |halves| move |bytes: &[u8]| huffman(bytes, halves).unwrap_or_else(|| stream(0, bytes, 0));
+    let mixed: Vec<u8> = (0..900u32).map(|n| (n * n / 7 % 40) as u8).collect();
+    let files = [huffman(&[1; 300], false), huffman(&[2; 40], false)].map(|file| file.expect("shorter"));
+    let mut made: Vec<(Vec<u8>, usize)> = cases.iter().flat_map(|lz| {
+        let size = lz.decoded().expect("matches inside the block").len();
+        [lz.block(), lz.packed(&packed(false)), lz.packed(&packed(true))].map(|block| (block, size))
+    }).collect();
+    made.extend([false, true].map(|halves| (quantum(&huffman(&mixed, halves).expect("shorter")), mixed.len())));
+    made.extend([false, true].map(|narrow| (quantum(&arrays(&files, &[(0, 256), (1, 40), (0, 44)], narrow)), 340)));
+    made.push((quantum(&stream(3, &[0, b'x', b'a', b'b', 0xfd, 1], 17)), 17));
+    made.push((vec![0x8c, KRAKEN, 7, 0xff, 0xff, 0x5a], 300));
+    made.push((vec![0xcc, KRAKEN, 1, 2, 3], 3));
+    made.iter().map(|(block, size)| [&(*size as u32).to_le_bytes()[..3], block].concat()).collect()
+}
+
+fn sized(blocks: &[(&[u8], u32)]) -> Vec<Vec<u8>> {
+    blocks.iter().map(|(block, size)| [&size.to_le_bytes()[..3], block].concat()).collect()
+}
+
+fn paks() -> Vec<Vec<u8>> {
+    let held = |path: &'static str, compressed: bool, encrypted: Option<u8>| File { path, data: vec![1; 20], compressed, encrypted };
+    let sealed = [held("Game/a.uexp", true, None), held("Game/b.uasset", true, Some(2)), held("Game/c.uasset", false, None), held("Game/d.uasset", false, Some(0))];
+    let clear = [held("Game/a.uexp", true, None), held("Game/c.uasset", false, None)];
+    let both = |reordered: bool| [pak(&sealed, reordered, Some(&KEY)).bytes, pak_deleting(&clear, &["Game/gone.uasset"], reordered, None).bytes];
+    [false, true].into_iter().flat_map(|reordered| both(reordered).map(|pak| [&[u8::from(reordered)][..], &pak].concat())).collect()
+}
+
+fn packages() -> Vec<Vec<u8>> {
+    let section = FixtureSection { slot: 0, first: 0, triangles: 2, base_vertex: 0, vertices: 3, bones: vec![0, 1] };
+    let mesh = skeletal_mesh_listing(&[2], &[FixtureLod { sections: vec![section], inline: true }], true, 6, 3);
+    let mesh = [Export { class: -3, outer: 0, name: "SkeletalMesh", flags: 0, data: mesh }, Export { class: -4, outer: 1, name: "MorphTarget", flags: 0, data: morph_target(&[0]) }];
+    let levels = texture(true, Some(true), &[(64, Bulk::Inline(vec![9; 40])), (32, Bulk::AtEnd(8))], false, header_len(1));
+    let header = header_len(2);
+    let mut provider = W::default();
+    object(&mut provider);
+    formatted(&mut provider, true, header, |w| {
+        w.i32(2).u32(64).u32(64).u32(1).i32(1).i32(1).u32(0);
+        (0..10).for_each(|mode| _ = w.u32(u32::from(mode == 8)));
+        bulk(w, &Bulk::Inline([&[9; 16][..], &[8]].concat()));
+        w.u32(32).u32(32).u32(1).i32(0);
+        bulk(w, &Bulk::Inline(vec![1, 2, 3]));
+    });
+    let empty = texture(true, Some(false), &[(64, Bulk::Unused), (32, Bulk::Unused)], false, header);
+    let provided = [Export { class: -1, outer: 0, name: "T_Skin", flags: 0, data: empty }, Export { class: -2, outer: 1, name: "Provider", flags: 0, data: provider.0 }];
+    let map: FrozenMap = ([1; 20], 0, vec![Some("MainTex"), None]);
+    let instance = Material { class: "MaterialInstanceConstant", parent: -2, textures: vec![("BaseColor", -4)], switches: vec![("NormalMap", true, true)], maps: inline_maps(&[map]), ..Material::default() };
+    let master = Material { class: "Material", cached: Some((vec!["Roughness"], vec![("BaseColor", -4)])), ..Material::default() };
+    let made = [package(&mesh, 2, 0, None), package(&[Export { class: -1, outer: 0, name: "T_Skin", flags: 0, data: levels }], 1, 0, None), package(&provided, 2, 0, None), instance.package(), master.package(), data_table("Hat", &[("101", "/Game/A.A")])];
+    made.iter().map(|(uasset, uexp)| joined(0, uasset, uexp)).collect()
+}
+
+fn shader() -> Vec<u8> {
+    let (mut head, mut tail, mut names) = (W::default(), W::default(), W::default());
+    head.u32(0x11);
+    for table in [&[0, 0, u32::MAX][..], &[2, 0, 0x100, u32::MAX], &[], &[0xaaaa_aaaa, 0xbbbb_bbbb], &[0, 2, 0x0100_0000, u32::MAX, 0x0100_0e07, 0x0100_1008, u32::MAX]] {
+        head.u32(table.len() as u32);
+        table.iter().for_each(|&word| _ = head.u32(word));
+    }
+    names.u32(2).fstring("View").fstring("Material");
+    tail.u8(b'p').u32(2).u8(7).u8(11).u8(b'u').u32(names.0.len() as u32).0.extend(names.0);
+    let total = tail.0.len() as u32 + 4;
+    tail.u32(total);
+    joined(0, &head.0, &tail.0)
+}

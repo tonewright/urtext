@@ -31,8 +31,9 @@ name alone says too little where a host lists it.
 
 - **Every byte is checked.** A file is untrusted: a length, a count or an offset is held against the bytes there are
   before it is used, and room is made only for what those bytes could fill. A malformed file is refused with what is
-  wrong; it never panics, hangs or takes a machine's memory. A reader added or changed joins its crate's test over
-  spoilt files.
+  wrong; it never panics, hangs or takes a machine's memory. A reader added or changed joins
+  `tools/spoilt`, whose test spoils files at random and whose readers the fuzzer runs
+  ([CONTRIBUTING](CONTRIBUTING.md#fuzzing)).
 - **Never a guess.** A version, codec or layout not known is refused by name. A reader that is unsure says so.
 - **No game in the code.** How a game departs from its engine is a field the caller sets, named for what differs; no
   code, test or comment names a game or a studio. A record of what was measured may.
@@ -56,7 +57,7 @@ name alone says too little where a host lists it.
 - **Every test earns its place.** One test a claim, named as the claim. Before adding one, find the test that covers it
   and extend that. No test asserts a time it measured, reads a game's files or leaves anything on the disk.
 - **Every bug fixed leaves a case** that failed before it.
-- **No game's file in the repository**, nor a piece of one: a case is made by `urtext-unreal-fixtures`. No run's output,
+- **No game's file in the repository**, nor a piece of one: a case is made by `urtext-unreal-fixtures` or `kraken-fixtures`. No run's output,
   no machine's path, no player's name.
 - **What a reader derives from is in [NOTICES](NOTICES.md)**, with its licence, in the change that brings it.
 - **A character has no gender in our words**: say the character, its name or the body.

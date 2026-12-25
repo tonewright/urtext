@@ -23,6 +23,22 @@ cargo doc --locked --workspace --no-deps
 
 [The workflow](.github/workflows/check.yml) runs them all on Windows and Linux.
 
+## Fuzzing
+
+`tools/spoilt` holds each reader as a function over any bytes, and `tools/fuzz` a fuzz target for each. A change to a
+reader is fuzzed for some minutes before its commit. It needs Linux (WSL will do), a nightly and `cargo-fuzz`:
+
+```
+cargo run -p spoilt --example seeds -- tools/fuzz/corpus
+cargo +nightly fuzz run --fuzz-dir tools/fuzz <reader> -- -malloc_limit_mb=600 -timeout=10
+```
+
+What it finds becomes a case in the reader's own tests, made by the fixtures; its corpus is not committed. Before a long
+run, look at what the last one reached: `cargo run -p spoilt --example replay -- <reader> <corpus>` runs a corpus again
+under coverage. A path no input reaches needs a seed, not more hours.
+
+A change to `kraken`'s `unsafe` also runs its tests under Miri, some minutes: `cargo +nightly miri test -p kraken -- lz streams`.
+
 ## Commits
 
 One commit holds one whole change with its tests and docs. Its subject is a Conventional Commit of at most 72

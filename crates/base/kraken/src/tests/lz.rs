@@ -2,51 +2,41 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use super::*;
+use kraken_fixtures::{huffman, Back, Distances, Lz, Run};
 
-const COMMANDS: [(usize, usize, usize); 3] = [(1, 16, 8), (1, 16, 8), (1, 8, 16)];
-
-pub(super) fn payload() -> Vec<u8> {
-    let mut payload = b"ABCDEFGH".to_vec();
-    payload.extend(stream(0, b"pqrST", 0));
-    payload.extend(stream(0, &[0x39, 0x39, 0xD9], 0));
-    payload.extend(stream(0, &[0x08], 0));
-    payload.extend(stream(0, &[], 0));
-    payload.extend([0x00, 0x80]);
-    payload
+pub(super) fn short(delta: bool) -> Lz {
+    let run = |back, matched| Run { literals: 1, back, matched };
+    Lz { first: *b"ABCDEFGH", literals: b"pqrST".to_vec(), runs: vec![run(Back::Recent(0), 16), run(Back::Recent(0), 16), run(Back::Stated(16), 8)], delta, distances: Distances::Plain }
 }
 
-fn model(delta: bool) -> Vec<u8> {
-    let mut out = b"ABCDEFGH".to_vec();
-    let mut lits = b"pqrST".iter();
-    let mut last = 8;
-    let mut literal = |out: &mut Vec<u8>, last: usize| {
-        let lit = *lits.next().expect("a literal");
-        out.push(if delta { lit.wrapping_add(out[out.len() - last]) } else { lit });
-    };
-    for (count, matched, back) in COMMANDS {
-        for _ in 0..count {
-            literal(&mut out, last);
+fn long(delta: bool, distances: Distances) -> Lz {
+    let run = |literals, back, matched| Run { literals, back, matched };
+    let runs = [run(2, Back::Recent(0), 2), run(20, Back::Stated(9), 40), run(0, Back::Stated(30), 5), run(300, Back::Recent(2), 16), run(3, Back::Recent(1), 700), run(1, Back::Stated(1000), 17)];
+    let runs: Vec<Run> = runs.iter().cycle().take(20).copied().collect();
+    let taken: usize = runs.iter().map(|run| run.literals).sum();
+    Lz { first: *b"ABCDEFGH", literals: (0..taken + 50).map(|n| (n * n % 7) as u8).collect(), runs, delta, distances }
+}
+
+#[test]
+fn an_lz_block_decodes_to_its_literals_and_matches_whatever_its_streams_are_packed_in() {
+    let packed = |bytes: &[u8]| huffman(bytes, false).unwrap_or_else(|| stream(0, bytes, 0));
+    let halved = |bytes: &[u8]| huffman(bytes, true).unwrap_or_else(|| stream(0, bytes, 0));
+    for delta in [false, true] {
+        for lz in [short(delta), long(delta, Distances::Plain), long(delta, Distances::Scaled(1)), long(delta, Distances::Scaled(12))] {
+            let want = lz.decoded().expect("matches inside the block");
+            for block in [lz.block(), lz.packed(&packed), lz.packed(&halved)] {
+                assert!(decoded(&block, want.len()) == Ok(want.clone()), "{delta} {:?}", lz.distances);
+            }
         }
-        for _ in 0..matched {
-            out.push(out[out.len() - back]);
-        }
-        last = back;
     }
-    literal(&mut out, last);
-    literal(&mut out, last);
-    out
 }
 
 #[test]
-fn an_lz_chunk_copies_its_literals_and_matches_at_recent_and_stated_distances() {
-    let want = model(false);
-    assert_eq!(decoded(&quantum(&chunk(1, &payload())), want.len()).expect("decodes"), want);
-}
-
-#[test]
-fn an_lz_chunk_of_delta_literals_adds_each_to_the_byte_its_last_match_stood_back() {
-    let want = model(true);
-    assert_eq!(decoded(&quantum(&chunk(0, &payload())), want.len()).expect("decodes"), want);
+fn a_match_nearer_than_the_eight_bytes_copied_at_once_is_refused() {
+    for (back, taken) in [(7, false), (8, true)] {
+        let lz = Lz { runs: vec![Run { literals: 1, back: Back::Stated(back), matched: 30 }], distances: Distances::Scaled(1), ..short(false) };
+        assert_eq!(decoded(&lz.block(), 43).is_ok(), taken);
+    }
 }
 
 #[test]

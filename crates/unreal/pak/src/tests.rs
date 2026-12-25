@@ -180,33 +180,3 @@ fn a_path_is_the_last_paks_that_holds_it_gone_where_a_later_one_deletes_it_whate
     assert_eq!((mounted.read("Game/b.uexp", &mut extractor, &mut out), &out[..]), (Ok(true), &[1; 20][..]));
     assert_eq!((mounted.read("Game/Gone.uasset", &mut extractor, &mut out), out.len()), (Ok(false), 0));
 }
-
-#[test]
-fn a_spoilt_pak_is_read_or_refused_and_never_panics() {
-    let files = [holding("Game/a.uexp", 1), File { encrypted: Some(2), ..holding("Game/b.uasset", 2) }, File { compressed: false, ..holding("Game/c.uasset", 3) }];
-    let mut state = 0x9e37_79b9_7f4a_7c15u64;
-    let mut below = |n: usize| {
-        state ^= state << 13;
-        state ^= state >> 7;
-        state ^= state << 17;
-        (state % n as u64) as usize
-    };
-    for reordered in [false, true] {
-        let good = pak(&files, reordered, Some(&KEY)).bytes;
-        let clear = pak(&[holding("Game/a.uexp", 1), File { compressed: false, ..holding("Game/c.uasset", 3) }], reordered, None).bytes;
-        for _ in 0..10_000 {
-            let mut bytes = if below(2) == 0 { good.clone() } else { clear.clone() };
-            for _ in 0..=below(3) {
-                let at = below(bytes.len());
-                bytes[at] = [0, 1, 0x7f, 0x80, 0xff, below(256) as u8][below(6)];
-            }
-            let Ok(pak) = Pak::open(&bytes, &keys(&[&KEY]), if reordered { REORDERED } else { Departures::default() }, &|_: &str| true) else { continue };
-            let mut extractor = Extractor::default();
-            for n in 0..pak.len() {
-                let Ok(entry) = pak.entry(n) else { continue };
-                _ = extractor.read(&pak, &bytes, &entry, &mut Vec::new());
-                _ = extractor.read_range(&pak, &bytes, &entry, 3, 9, &mut Vec::new());
-            }
-        }
-    }
-}

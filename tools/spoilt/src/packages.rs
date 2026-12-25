@@ -1,0 +1,81 @@
+// SPDX-FileCopyrightText: 2026 stringwright
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+use std::borrow::Cow;
+
+use urtext_packages::{dxgi, find, inline_maps, parameter_of, properties, rows, texture_binds, Departures, Frozen, MaterialInstance, Package, Payloads, ShaderLibrary, SkeletalMesh, Texture, Unprep};
+use urtext_unreal_fixtures::LONGER_SECTIONS;
+
+use crate::parted;
+
+static DEPARTING: Departures = Departures {
+    unstated: Some(522),
+    levels_flagged: true,
+    offsets_from_here: true,
+    longer_sections: Some(Cow::Borrowed(LONGER_SECTIONS)),
+    longer_skeletons: true,
+    frozen: Some(Frozen { textures: 0xb0, entry: 32 }),
+};
+
+/// The readers of a package and of every object in it: [`crate::joined`]'s flags, whose first bit says whether the
+/// engine departs, its `.uasset` and its `.uexp`, which stands for its `.ubulk` too.
+pub fn package(input: &[u8]) -> bool {
+    let Some((flags, uasset, uexp)) = parted(input) else { return false };
+    let departures = if flags & 1 == 0 { &DEPARTING } else { &Departures::STOCK };
+    let Ok(package) = Package::read(uasset, departures) else { return false };
+    _ = (package.name_count(), package.name_texts().count(), package.packages().count(), package.imported_of("Texture2D"));
+    let payloads = Payloads { uexp, ubulk: Some(uexp), uptnl: None };
+    texture(&package, uexp, &payloads);
+    mesh(&package, uexp, &payloads);
+    _ = MaterialInstance::in_package(&package);
+    _ = MaterialInstance::read(&package, uexp);
+    for (n, export) in package.exports().iter().enumerate() {
+        _ = (package.class(export), package.outer(export), package.reference(n as i32 + 1), package.reference(-(n as i32) - 1));
+        if let Ok(stated) = properties(&package, export, uexp) {
+            _ = find(&stated, &["Hat", "Hat"], |property, step| property.name == *step);
+        }
+        _ = rows(&package, export, uexp);
+        if let Ok(data) = package.data(export, uexp) {
+            _ = inline_maps(&package, data);
+        }
+    }
+    true
+}
+
+fn texture(package: &Package, uexp: &[u8], payloads: &Payloads) {
+    let Ok(Some(texture)) = Texture::read(package, uexp) else { return };
+    _ = dxgi(&texture.format);
+    let mut unprep = Unprep::default();
+    (0..texture.levels.len()).for_each(|n| _ = texture.level(n, payloads, &mut unprep));
+}
+
+fn mesh(package: &Package, uexp: &[u8], payloads: &Payloads) {
+    let Ok(Some(mesh)) = SkeletalMesh::read(package, uexp) else { return };
+    _ = mesh.morphs(package, uexp, true);
+    for lod in &mesh.lods {
+        let Ok(Some(buffers)) = lod.buffers(payloads) else { continue };
+        _ = (buffers.index(), buffers.indices(), buffers.positions(), buffers.vertices());
+        lod.sections.iter().for_each(|section| _ = buffers.influences(section, section.base_vertex).count());
+    }
+}
+
+/// The reader of a shader library: its maps looked for in its own bytes, and every map's shaders fetched.
+pub fn library(input: &[u8]) -> bool {
+    let Ok(library) = ShaderLibrary::read(&mut &input[..]) else { return false };
+    _ = library.maps_in(input);
+    for map in 0..library.maps().min(16) {
+        let shaders = library.shaders(map);
+        shaders.iter().for_each(|&shader| _ = library.stage(shader));
+        _ = library.fetch(&mut &input[..], shaders, &mut |_, _| ());
+    }
+    _ = library.fetch(&mut &input[..], &[0, 1], &mut |_, _| ());
+    true
+}
+
+/// What a shader binds: [`crate::joined`]'s two files, the tables before a shader's code and those after it.
+pub fn shader(input: &[u8]) -> bool {
+    let Some((_, head, tail)) = parted(input) else { return false };
+    let Ok(binds) = texture_binds(head, tail) else { return false };
+    binds.iter().for_each(|bind| _ = parameter_of(bind.resource));
+    true
+}

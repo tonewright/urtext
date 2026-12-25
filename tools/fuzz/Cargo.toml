@@ -1,0 +1,75 @@
+[package]
+name = "urtext-fuzz"
+version = "0.0.0"
+edition = "2021"
+description = "A fuzz target for each reader of Urtext, run by cargo-fuzz"
+license = "GPL-3.0-or-later"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[workspace]
+
+[dependencies]
+libfuzzer-sys = "0.4"
+spoilt = { path = "../spoilt" }
+
+[profile.release]
+debug = 1
+
+[[bin]]
+name = "kraken"
+path = "targets/kraken.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "runs"
+path = "targets/runs.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "lz4"
+path = "targets/lz4.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "bc7"
+path = "targets/bc7.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "pak"
+path = "targets/pak.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "package"
+path = "targets/package.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "library"
+path = "targets/library.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "shader"
+path = "targets/shader.rs"
+test = false
+doc = false
+bench = false

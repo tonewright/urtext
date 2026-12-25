@@ -9,7 +9,6 @@ use super::*;
 mod library;
 mod material;
 mod mesh;
-mod noise;
 mod package;
 mod properties;
 mod shader_code;

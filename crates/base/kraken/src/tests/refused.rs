@@ -8,8 +8,8 @@ fn samples() -> Vec<(Vec<u8>, usize)> {
     nested.extend(stream(0, b"hello", 0));
     nested.extend(stream(3, b"z", 30));
     vec![
-        (quantum(&chunk(1, &lz::payload())), 53),
-        (quantum(&chunk(0, &lz::payload())), 53),
+        (lz::short(false).block(), 53),
+        (lz::short(true).block(), 53),
         (quantum(&stream(3, &[0, b'x', b'a', b'b', 0xFD, 0x01], 17)), 17),
         (quantum(&stream(2, &[0x00, 0x69, 0x40], 50)), 50),
         (quantum(&stream(5, &nested, 35)), 35),

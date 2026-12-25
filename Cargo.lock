@@ -118,6 +118,13 @@ dependencies = [
 [[package]]
 name = "kraken"
 version = "0.1.0"
+dependencies = [
+ "kraken-fixtures",
+]
+
+[[package]]
+name = "kraken-fixtures"
+version = "0.1.0"
 
 [[package]]
 name = "libc"
@@ -132,6 +139,19 @@ version = "0.1.0"
 [[package]]
 name = "read-at"
 version = "0.1.0"
+
+[[package]]
+name = "spoilt"
+version = "0.1.0"
+dependencies = [
+ "bc7prep",
+ "kraken",
+ "kraken-fixtures",
+ "lz4-block",
+ "urtext-packages",
+ "urtext-pak",
+ "urtext-unreal-fixtures",
+]
 
 [[package]]
 name = "typenum"

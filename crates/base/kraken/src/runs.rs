@@ -9,6 +9,8 @@ use std::hint::select_unpredictable;
 use std::ptr::{read_unaligned, write_unaligned};
 
 const SLACK: usize = 32;
+// Eight bytes are copied at once, so a nearer match would read what is not yet written; no encoder states one.
+const NEAREST: usize = 8;
 const _: () = assert!(usize::BITS >= 64);
 
 #[allow(clippy::too_many_arguments)]
@@ -31,8 +33,8 @@ fn commands<const DELTA: bool>(streams: &Streams, scratch: &[u8], input: &[u8], 
     let (room, lit_room) = (window.len().checked_sub(SLACK), lit.len().checked_sub(SLACK));
     let (room, lit_room) = (room.map_or(0, |r| r.min(end) + 1), lit_room.map_or(0, |r| r.min(lit_len) + 1));
     let mut w = window.as_mut_ptr();
-    let mut recent = [-8i32; 3];
-    let (mut last, mut l, mut o, mut n) = (8usize, 0usize, 0usize, 0usize);
+    let mut recent = [-(NEAREST as i32); 3];
+    let (mut last, mut l, mut o, mut n) = (NEAREST, 0usize, 0usize, 0usize);
     let next = |n: &mut usize| -> Res<usize> {
         let v = *lens.get(*n).ok_or(Corrupt("LZ lengths"))?;
         *n += 1;
@@ -57,20 +59,20 @@ fn commands<const DELTA: bool>(streams: &Streams, scratch: &[u8], input: &[u8], 
         let matched = if short != 15 { short + 2 } else { next(&mut n)?.saturating_add(14) };
         let back = (offset as u32).wrapping_neg() as usize;
         let stop = d + literals + matched;
-        if o <= offs.len() && stop < room && l + literals < lit_room && back.wrapping_sub(8) <= d + literals - 8 && (!DELTA || last >= 8) {
+        if o <= offs.len() && stop < room && l + literals < lit_room && back.wrapping_sub(NEAREST) <= d + literals - NEAREST {
             // SAFETY: the window holds `stop + SLACK` bytes and the literals `l + literals + SLACK`, checked just above
             // (`room` and `lit_room` are one past the last such end, and zero where the slice is shorter than the
             // slack); every length is below 2^32 and `usize` is 64 bits, so none of the sums wraps. Each copy writes
             // and reads at most 16 bytes past its count, inside that slack. Reads of the window start at `d - last`
             // and `d + literals - back`, at least zero: `last` was checked against the position its match was copied
-            // to, no later than `d`, and `back` against `d + literals` above. With both at least 8, an 8-byte chunk
+            // to, no later than `d`, and `back` against `d + literals` above. Both are at least `NEAREST`: an 8-byte chunk
             // reads only bytes an earlier chunk or command wrote, so over-written slack is never read before it is
             // written again. `w` is the window's pointer, taken again after every use of the window.
             debug_assert!(stop + SLACK <= window.len() && l + literals + SLACK <= lit.len());
             unsafe { fast::<DELTA>(w, lit.as_ptr(), d, l, literals, last, back, matched) };
         } else {
             check(o <= offs.len() && literals <= lit_len - l && matched <= end - d && literals <= end - d - matched, "LZ commands")?;
-            check(offset <= 0 && back <= d + literals, "LZ offsets")?;
+            check(offset <= 0 && back >= NEAREST && back <= d + literals, "LZ offsets")?;
             copy_literals::<DELTA>(window, lit, d, l, literals, last);
             copy_match(window, d + literals, back, matched);
             w = window.as_mut_ptr();
@@ -90,7 +92,7 @@ fn copy_literals<const DELTA: bool>(window: &mut [u8], lit: &[u8], d: usize, l: 
     let lit = &lit[l..l + n];
     if !DELTA {
         window[d..d + n].copy_from_slice(lit);
-    } else if last >= 8 {
+    } else {
         let mut k = 0;
         while k < n {
             let m = last.min(n - k);
@@ -101,24 +103,14 @@ fn copy_literals<const DELTA: bool>(window: &mut [u8], lit: &[u8], d: usize, l: 
             }
             k += m;
         }
-    } else {
-        for k in (0..n).step_by(8) {
-            let m = 8.min(n - k);
-            let mut sum = [0u8; 8];
-            for (i, s) in sum[..m].iter_mut().enumerate() {
-                *s = lit[k + i].wrapping_add(window[d + k + i - last]);
-            }
-            window[d + k..d + k + m].copy_from_slice(&sum[..m]);
-        }
     }
 }
 
 fn copy_match(window: &mut [u8], d: usize, back: usize, n: usize) {
     let s = d - back;
-    let step = if back >= 8 { back } else { 8 };
     let mut k = 0;
     while k < n {
-        let m = step.min(n - k);
+        let m = back.min(n - k);
         window.copy_within(s + k..s + k + m, d + k);
         k += m;
     }

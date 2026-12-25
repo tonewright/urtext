@@ -1,0 +1,10 @@
+[package]
+name = "kraken-fixtures"
+version.workspace = true
+edition.workspace = true
+description = "Kraken blocks made in memory for tests: each part of the format written as `kraken` reads it, with what it decodes to"
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true

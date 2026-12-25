@@ -149,6 +149,6 @@ pub fn tests(at: &Path) -> bool {
     at.components().any(|part| {
         let part = part.as_os_str().to_string_lossy();
         let stem = part.trim_end_matches(".rs");
-        ["tests", "unreal-fixtures", "bench", "examples"].contains(&stem) || stem.ends_with("_tests")
+        ["tests", "unreal-fixtures", "kraken-fixtures", "bench", "spoilt", "fuzz", "examples"].contains(&stem) || stem.ends_with("_tests")
     })
 }

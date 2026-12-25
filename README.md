@@ -1,6 +1,6 @@
 # Urtext
 
-**Status:** partly built, 2026-12-24. Early and private: it reads Unreal Engine 4's paks and cooked packages; Unity's files come next, and its interface will change.
+**Status:** partly built, 2026-12-25. Early and private: it reads Unreal Engine 4's paks and cooked packages; Unity's files come later, and its interface will change.
 
 Urtext reads the files games ship, as their engine wrote them, without the engine. It is a set of small Rust crates: a
 pak opened, a file taken out, a texture, mesh or material read into plain data. In music, an urtext is an edition that

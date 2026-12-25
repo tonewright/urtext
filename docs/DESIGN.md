@@ -1,6 +1,6 @@
 # Urtext
 
-**Status:** partly built, 2026-12-24. Steps 1 and 2 of [the steps](#steps) are built. What Urtext is, how it is laid out, what it decided and against what, and how it gets to a second engine.
+**Status:** partly built, 2026-12-25. Steps 1 and 2 of [the steps](#steps) are built. What Urtext is, what it decided and against what, how it gets to a second engine, and [the bar](#the-bar-for-going-public) it meets before it goes public.
 
 ## What Urtext is
 
@@ -51,17 +51,45 @@ music an urtext is an edition that gives a score as its composer wrote it.
 | 2 | What it costs, beside the reader most tools use | a benchmark anyone with a game can run |
 | 3 | A trial of Unity's files on a second game: containers, the Oodle codecs it needs, objects by type tree | every object of the classes tried read to its exact length |
 | 4 | `crates/unity`: bundles, then objects, by what the trial showed | the same, with textures and meshes compared with another reader's |
-| 5 | A fuzzer over every reader; every public item documented with what it refuses | a night of it without a crash |
-| 6 | The interface settled, a version, crates.io | the owner's word |
+| 5 | What [the bar](#the-bar-for-going-public) still asks: containers, codecs, static meshes, a fuzzer, a command-line tool, every public item documented with what it refuses | each row of the bar |
+| 6 | The interface settled, a version, the repository public, crates.io | every row of the bar, then the owner's word |
+
+Steps 3 and 4 do not hold up 5 and 6. A second engine may join after Urtext is public.
+
+## The bar for going public
+
+Agreed on 2026-12-25. Urtext goes public once it is exceptional, and its benchmarks show it superior. Every row must hold.
+
+| Part | The bar |
+| :--- | :--- |
+| Speed | Opening, extracting, textures and meshes, on one thread and on every fast core, cached and not: Urtext's slowest round beats the quickest of each rival that does that work. CUE4Parse runs twice, with its own decoder and with Oodle's |
+| Memory | The most held is less than each rival's in every one of those rows |
+| Rivals | CUE4Parse for all of it, `repak` for paks, `retoc` and `unrealfs` for IoStore. Bare decoding beside Oodle's library is printed whoever wins |
+| Right | Every file and level read has a rival's digest, or the difference is traced and shown to be the rival's fault |
+| Containers | The paks and IoStore of Unreal 4.20 to the newest 5, with `.usmap` |
+| Codecs | Zlib, Zstandard, LZ4, and Oodle's Kraken, Mermaid, Selkie and Leviathan |
+| Assets | Textures, skeletal and static meshes, skeletons, materials |
+| Games | Three, one for each way in: a stock Unreal 4 game in paks, a stock Unreal 5 one in IoStore, and one whose engine departs |
+| Safe | A day of fuzzing on each reader ends with no crash, no room made past a stated bound and no new path found; Miri passes over `kraken`'s `unsafe` |
+| Usable | A command-line tool, every public item documented, versions that keep their promise, tests on Windows and Linux, and the benchmark run again on a second machine |
+
+*Superior* is said row by row, of work both readers do on the same files, and never of reach: CUE4Parse will still read
+more games and kinds of asset. Unity, sound, animation, writing, export, Unreal 3 and Unreal 6 are outside the bar. A
+Unity reader is marked early until it meets the same rows.
 
 ## Left out
 
+Not read yet, and asked by the bar:
+
 - **IoStore** (`.utoc`, `.ucas`), the container of most Unreal 5 games, and packages without property names, which need a
-  mappings file (`.usmap`). They are what most other Unreal games would need first, and wait for a caller that has one.
-- **Paks before version 10 or after 12**, and blocks in Zlib, Zstandard or LZ4.
-- **Static meshes, animation, sound, virtual textures**, and shader maps kept in a material by an engine whose frozen
+  mappings file (`.usmap`). They are what most other Unreal games need first.
+- **Paks before version 10 or after 12**, and blocks in Zlib, Zstandard, LZ4 or Oodle's other codecs.
+- **Static meshes**, and **a command-line tool**. The benchmark is not one.
+
+Outside it:
+
+- **Animation, sound, virtual textures**, and shader maps kept in a material by an engine whose frozen
   layout nobody has stated.
 - **An object followed from one package to the next.** A reference names a package as the game does (`/Game/…`), and what
   is mounted is found by its file's path; `urtext-names` turns the second into the first, not the first into the second.
 - **Writing**, and exporting to PNG or glTF: a texture is given as the GPU reads it, a mesh as slices of its buffers.
-- **A command-line tool.** The benchmark is not one.

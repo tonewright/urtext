@@ -125,7 +125,7 @@ fn stems(asked: &Asked, mounted: &Mounted<OnDisk>) -> Result<Vec<String>, String
     let mut stems: Vec<String> = stems.into_iter().step_by(asked.every).map(String::from).collect();
     if matches!(asked.work, Work::Textures) {
         let mut work = Taken::default();
-        stems.retain(|stem| work.texture(asked, mounted, stem, |_| ()));
+        stems.retain(|stem| work.textured(asked, mounted, stem));
     }
     if let Some(list) = &asked.list {
         std::fs::write(list, stems.join("\n")).map_err(|why| format!("the list: {why}"))?;
@@ -148,12 +148,18 @@ struct Taken {
 }
 
 impl Taken {
+    // Its `.uasset` alone, so that the levels are not in the system's cache before they are timed.
+    fn textured(&mut self, asked: &Asked, mounted: &Mounted<OnDisk>, stem: &str) -> bool {
+        let held = mounted.read(&format!("{stem}.uasset"), &mut self.extractor, &mut self.uasset) == Ok(true);
+        held && Package::read(&self.uasset, &asked.departures).is_ok_and(|package| package.exported("Texture2D").is_some())
+    }
+
     fn texture(&mut self, asked: &Asked, mounted: &Mounted<OnDisk>, stem: &str, mut level: impl FnMut(&[u8])) -> bool {
-        if mounted.read(&format!("{stem}.uasset"), &mut self.extractor, &mut self.uasset) != Ok(true) {
+        if !self.textured(asked, mounted, stem) {
             return false;
         }
         let Ok(package) = Package::read(&self.uasset, &asked.departures) else { return false };
-        if package.exported("Texture2D").is_none() || mounted.read(&format!("{stem}.uexp"), &mut self.extractor, &mut self.uexp) != Ok(true) {
+        if mounted.read(&format!("{stem}.uexp"), &mut self.extractor, &mut self.uexp) != Ok(true) {
             return false;
         }
         let Ok(Some(texture)) = Texture::read(&package, &self.uexp) else { return false };

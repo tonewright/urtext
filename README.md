@@ -41,8 +41,21 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 ## How fast it is
 
-Measured beside CUE4Parse, the library FModel reads through: [BENCHMARKS](docs/BENCHMARKS.md) has how, and the program
-for each side that anyone with a game can run.
+Beside [CUE4Parse](https://github.com/FabianFG/CUE4Parse), the library FModel reads through, over one game's character
+files on one machine: the time each took, and the most memory it held.
+
+| Work | Threads | Urtext | CUE4Parse |
+| :--- | ---: | ---: | ---: |
+| Open every pak's index | 16 | 191 ms, 256 MB | 639 ms, 925 MB |
+| Extract the packages whole | 1 | 4.0 s, 277 MB | 9.4 s, 1,533 MB |
+| Extract the packages whole | 16 | 416 ms, 459 MB | 1.1 s, 2,424 MB |
+| Take every level of the textures out | 1 | 4.1 s, 278 MB | 8.2 s, 1,630 MB |
+| Take every level of the textures out | 16 | 467 ms, 558 MB | 1.6 s, 5,985 MB |
+
+That is 2 to 3.3 times faster, and 3 to 6 times faster where the files are not yet in the system's cache, in between a
+quarter and a tenth of the memory. Both extracted the same bytes. CUE4Parse ran its managed Oodle decoder; Oodle's own,
+which it can be given, was not timed. [BENCHMARKS](docs/BENCHMARKS.md) says how it was measured, what was not, and how
+to run both sides over a game of yours.
 
 ## What it reads
 

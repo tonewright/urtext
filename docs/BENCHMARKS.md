@@ -7,6 +7,34 @@
 [CUE4Parse](https://github.com/FabianFG/CUE4Parse) is the library FModel reads through, and the one most tools use.
 Both read the character files of Wuthering Waves, an Unreal 4.26 game: one package in twelve, the same list for each.
 
+| Work | Threads | Urtext | CUE4Parse | Times faster |
+| :--- | ---: | ---: | ---: | ---: |
+| Open every pak's index | 16 | 191 ms | 639 ms | 3.3 |
+| Extract the packages whole | 1 | 4.0 s | 9.4 s | 2.3 |
+| Extract the packages whole | 16 | 416 ms | 1.1 s | 2.6 |
+| Take every level of the textures out | 1 | 4.1 s | 8.2 s | 2.0 |
+| Take every level of the textures out | 16 | 467 ms | 1.6 s | 3.3 |
+
+The first run after the paks were dropped from the system's cache:
+
+| Work | Threads | Urtext | CUE4Parse | Times faster |
+| :--- | ---: | ---: | ---: | ---: |
+| Open every pak's index | 16 | 168 ms | 821 ms | 4.9 |
+| Extract the packages whole | 1 | 5.5 s | 16.4 s | 3.0 |
+| Extract the packages whole | 16 | 580 ms | 2.9 s | 4.9 |
+| Take every level of the textures out | 1 | 4.6 s | 14.8 s | 3.2 |
+| Take every level of the textures out | 16 | 516 ms | 3.2 s | 6.1 |
+
+The most memory each held:
+
+| Work | Threads | Urtext | CUE4Parse |
+| :--- | ---: | ---: | ---: |
+| Open every pak's index | 16 | 256 MB | 925 MB |
+| Extract the packages whole | 1 | 277 MB | 1,533 MB |
+| Extract the packages whole | 16 | 459 MB | 2,424 MB |
+| Take every level of the textures out | 1 | 278 MB | 1,630 MB |
+| Take every level of the textures out | 16 | 558 MB | 5,985 MB |
+
 - **The bytes are the same.** Both gave one digest over every extracted file. Over the textures they differ, and CUE4Parse
   is the one that is wrong: a missing cast in its BC7Prep decoder spoils some levels of about a third of the textures
   sampled. With the cast added, on the same commit, the digests met.
@@ -16,10 +44,15 @@ Both read the character files of Wuthering Waves, an Unreal 4.26 game: one packa
 
 ## How
 
-- **The machine**: an Intel Core i9-13900KF and an NVMe disk, Windows 11, each program pinned to the eight fast cores and
-  their sixteen threads at high priority, one after the other, the game closed. The machine was in ordinary use.
-- **The builds**: Urtext at its release profile, Rust 1.95. CUE4Parse at commit `158f7469`, release, .NET 10, with the
-  managed Oodle decoder it uses unless told of another, and .NET's memory manager as it is by default.
+- **The machine**: one desktop PC with a solid-state disk, Windows 11, each program pinned to the eight fast cores and
+  their sixteen threads at high priority, one after the other, the game closed. The machine was in ordinary use:
+  each pair waited for the other programs to leave it, and began with them using 9 to 35% of the processor, but for
+  one of the three rounds of extracting on one thread, begun at 100%. The two texture rows from an emptied cache were
+  timed again later, at 37 to 60% and one round at 100%, as the first time Urtext had read the textures while
+  choosing them.
+- **The builds**: Urtext at commit `52e0936`, its release profile, Rust 1.95; the two rows timed later at `90e43bd`. CUE4Parse at commit `158f7469`, release, .NET 10, with the
+  managed Oodle decoder it uses unless told of another, and .NET's memory manager as it is by default. With its server
+  memory manager, on sixteen threads, extracting took 1.1 s and 1,953 MB, and the textures 1.5 s and 3,276 MB.
 - **The work**: *open* reads every pak's index and mounts them. *Extract* reads each package's `.uasset`, `.uexp` and
   `.ubulk` out whole. *Textures* reads each package that holds a texture and takes every level out as a graphics card
   reads it, BC7Prep undone. Opening is not in the times of the other two.

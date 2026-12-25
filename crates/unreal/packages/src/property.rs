@@ -1,135 +1,134 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use crate::{Export, Name, Package};
+use crate::stated::{each, head, Held, Of, Word};
+use crate::typed::{Kind, Nodes, Shape};
+use crate::value::Walk;
+use crate::{Export, Package};
 use urtext_cursor::{Cursor, Refused};
+use urtext_names::one_name;
 
-pub(crate) struct Tag<'a> {
-    pub(crate) name: Name,
-    pub(crate) kind: Name,
-    pub(crate) inner: Option<Name>,
-    pub(crate) flag: bool,
-    pub(crate) value: &'a [u8],
+/// A property an object states, its bytes found and not read.
+pub(crate) struct Tag<'t> {
+    name: Word<'t>,
+    kind: Kind<'t>,
+    flag: bool,
+    // None where every byte of it is zero and none is written.
+    value: Option<&'t [u8]>,
 }
 
+/// What `export` states its properties as.
+pub(crate) fn of<'p>(package: &'p Package, export: &Export) -> Of<'p> {
+    let schema = package.mappings.filter(|_| package.unversioned).and_then(|mappings| mappings.schema(package.class(export)?));
+    Of { schema, object: true }
+}
+
+/// Passes over `export`'s properties and the mark that ends them, to what its class writes after them.
 pub(crate) fn object(c: &mut Cursor, package: &Package, export: &Export) -> Result<(), Refused> {
     tagged(c, package, export, |_| Ok(()))
 }
 
-pub(crate) fn tagged<'a>(c: &mut Cursor<'a>, package: &Package, export: &Export, seen: impl FnMut(Tag<'a>) -> Result<(), Refused>) -> Result<(), Refused> {
-    each(c, package, seen)?;
+/// [`object`], giving `seen` each property.
+pub(crate) fn tagged(c: &mut Cursor, package: &Package, export: &Export, seen: impl FnMut(Tag) -> Result<(), Refused>) -> Result<(), Refused> {
+    stated(c, package, of(package, export), seen)?;
     if !export.is_default() && c.bool()? {
         c.skip(16)?;
     }
     Ok(())
 }
 
-pub(crate) fn skip(c: &mut Cursor, package: &Package) -> Result<(), Refused> {
-    each(c, package, |_| Ok(()))
-}
-
-pub(crate) fn each<'a>(c: &mut Cursor<'a>, package: &Package, mut seen: impl FnMut(Tag<'a>) -> Result<(), Refused>) -> Result<(), Refused> {
-    package.tagged()?;
-    loop {
-        let name = package.name(c)?;
-        if package.is(name, "None") {
-            return Ok(());
-        }
-        let (kind, inner, flag, size) = head(c, package)?;
-        let value = c.take(size)?;
-        seen(Tag { name, kind, inner, flag, value })?;
-    }
-}
-
-fn head(c: &mut Cursor, package: &Package) -> Result<(Name, Option<Name>, bool, usize), Refused> {
-    let kind = package.name(c)?;
-    let size = usize::try_from(c.i32()?).map_err(|_| Refused::Layout("a property's size"))?;
-    c.skip(4)?;
-    let mut flag = false;
-    let inner = match package.text(kind) {
-        "StructProperty" => {
-            let inner = package.name(c)?;
-            c.skip(16)?;
-            Some(inner)
-        }
-        "ByteProperty" | "EnumProperty" | "ArrayProperty" | "SetProperty" => Some(package.name(c)?),
-        "BoolProperty" => {
-            flag = c.u8()? != 0;
-            None
-        }
-        "MapProperty" => {
-            c.skip(16)?;
-            None
-        }
-        _ => None,
-    };
-    if c.u8()? != 0 {
-        c.skip(16)?;
-    }
-    Ok((kind, inner, flag, size))
+pub(crate) fn stated(c: &mut Cursor, package: &Package, of: Of, mut seen: impl FnMut(Tag) -> Result<(), Refused>) -> Result<(), Refused> {
+    let mut walk = Walk::passing(package);
+    each(c, package, of, &mut |c, stated| {
+        let (value, flag) = match stated.held {
+            Held::Zero => (None, false),
+            Held::Whole(bytes, marks) => (Some(bytes), marks.truth),
+            Held::Next => {
+                let from = c.at();
+                walk.next(c, stated.kind, 0)?;
+                let bytes = c.since(from);
+                (Some(bytes), bytes.first().is_some_and(|&byte| byte != 0))
+            }
+        };
+        seen(Tag { name: stated.name, kind: stated.kind, flag, value })
+    })
 }
 
 impl Tag<'_> {
-    pub(crate) fn object(&self, package: &Package) -> Result<i32, Refused> {
-        match package.is(self.kind, "ObjectProperty") {
-            true => Cursor::new(self.value).i32(),
-            false => Err(Refused::Layout("an object property")),
+    pub(crate) fn is(&self, package: &Package, text: &str) -> bool {
+        match self.name {
+            Word::Stored(name) => package.is(name, text),
+            Word::Told(name) => one_name(name, text),
         }
     }
 
-    pub(crate) fn name(&self, package: &Package) -> Result<Name, Refused> {
-        match package.is(self.kind, "NameProperty") {
-            true => package.name(&mut Cursor::new(self.value)),
-            false => Err(Refused::Layout("a name property")),
+    pub(crate) fn object(&self) -> Result<i32, Refused> {
+        match (self.kind.shape(), self.value) {
+            (Shape::Plain("ObjectProperty"), Some(value)) => Cursor::new(value).i32(),
+            (Shape::Plain("ObjectProperty"), None) => Ok(0),
+            _ => Err(Refused::Layout("an object property")),
         }
     }
 
-    pub(crate) fn boolean(&self, package: &Package) -> Result<bool, Refused> {
-        match package.is(self.kind, "BoolProperty") {
-            true => Ok(self.flag),
-            false => Err(Refused::Layout("a boolean property")),
+    pub(crate) fn name(&self, package: &Package) -> Result<String, Refused> {
+        match (self.kind.shape(), self.value) {
+            (Shape::Plain("NameProperty"), Some(value)) => Ok(package.spelled(package.name(&mut Cursor::new(value))?)),
+            (Shape::Plain("NameProperty"), None) => Ok("None".to_string()),
+            _ => Err(Refused::Layout("a name property")),
         }
     }
 
-    pub(crate) fn fields(&self, package: &Package, seen: impl FnMut(Tag<'_>) -> Result<(), Refused>) -> Result<(), Refused> {
-        match package.is(self.kind, "StructProperty") {
-            true => each(&mut Cursor::new(self.value), package, seen),
-            false => Err(Refused::Layout("a struct property")),
+    pub(crate) fn boolean(&self) -> Result<bool, Refused> {
+        match self.kind.shape() {
+            Shape::Plain("BoolProperty") => Ok(self.flag),
+            _ => Err(Refused::Layout("a boolean property")),
         }
     }
 
-    pub(crate) fn objects(&self, package: &Package) -> Result<Vec<i32>, Refused> {
-        if !package.is(self.kind, "ArrayProperty") || !self.inner.is_some_and(|inner| package.is(inner, "ObjectProperty")) {
+    pub(crate) fn fields(&self, package: &Package, seen: impl FnMut(Tag) -> Result<(), Refused>) -> Result<(), Refused> {
+        match (self.kind.shape(), self.value) {
+            (Shape::Struct(_), Some(value)) => stated(&mut Cursor::new(value), package, Of { schema: self.kind.schema(), object: false }, seen),
+            (Shape::Struct(_), None) => Ok(()),
+            _ => Err(Refused::Layout("a struct property")),
+        }
+    }
+
+    pub(crate) fn objects(&self) -> Result<Vec<i32>, Refused> {
+        let Shape::Array(of) = self.kind.shape() else { return Err(Refused::Layout("an array of objects")) };
+        if !matches!(of.shape(), Shape::Plain("ObjectProperty")) {
             return Err(Refused::Layout("an array of objects"));
         }
-        let mut c = Cursor::new(self.value);
+        let mut c = Cursor::new(self.value.unwrap_or(&[0; 4]));
         let count = c.count()?;
         let objects = (0..count).map(|_| c.i32()).collect::<Result<Vec<i32>, Refused>>()?;
-        match c.at() == self.value.len() {
-            true => Ok(objects),
-            false => Err(Refused::Layout("an array's elements")),
-        }
+        if c.left() == 0 { Ok(objects) } else { Err(Refused::Layout("an array's elements")) }
     }
 
-    pub(crate) fn tagged_elements(&self, package: &Package, mut seen: impl FnMut(Tag<'_>) -> Result<(), Refused>) -> Result<(), Refused> {
-        if !package.is(self.kind, "ArrayProperty") || !self.inner.is_some_and(|inner| package.is(inner, "StructProperty")) {
-            return Err(Refused::Layout("an array of structs"));
-        }
-        let mut c = Cursor::new(self.value);
-        let count = c.count()?;
-        let name = package.name(&mut c)?;
-        let (kind, inner, flag, size) = head(&mut c, package)?;
-        let end = c.at().checked_add(size).filter(|&end| end == self.value.len()).ok_or(Refused::Layout("an array's size"))?;
-        let mut rest = Cursor::new(&self.value[..end]);
-        rest.seek(c.at())?;
+    /// Gives `seen` each element of an array of structs, as a property of that struct.
+    pub(crate) fn elements(&self, package: &Package, mut seen: impl FnMut(Tag) -> Result<(), Refused>) -> Result<(), Refused> {
+        let of = match self.kind.shape() {
+            Shape::Array(of) if matches!(of.shape(), Shape::Struct(_)) => of,
+            _ => return Err(Refused::Layout("an array of structs")),
+        };
+        let mut c = Cursor::new(self.value.unwrap_or(&[0; 4]));
+        let (count, mut nodes) = (c.count()?, Nodes::default());
+        // What struct they are is said once, in a tag of its own before the first.
+        let kind = match of.shape() {
+            Shape::Struct(None) if !package.unversioned => {
+                package.name(&mut c)?;
+                if head(&mut c, package, &mut nodes)?.size != c.left() {
+                    return Err(Refused::Layout("an array's size"));
+                }
+                Kind::Named(package, &nodes)
+            }
+            _ => of,
+        };
+        let mut walk = Walk::passing(package);
         for _ in 0..count {
-            let start = rest.at();
-            skip(&mut rest, package)?;
-            seen(Tag { name, kind, inner, flag, value: &self.value[start..rest.at()] })?;
+            let from = c.at();
+            walk.read(&mut c, kind, 0)?;
+            seen(Tag { name: self.name, kind, flag: false, value: Some(c.since(from)) })?;
         }
-        match rest.at() == end {
-            true => Ok(()),
-            false => Err(Refused::Layout("an array's elements")),
-        }
+        if c.left() == 0 { Ok(()) } else { Err(Refused::Layout("an array's elements")) }
     }
 }

@@ -139,12 +139,13 @@ impl SkeletalMesh {
     /// The skeletal mesh `package` exports; none where it exports none.
     pub fn read(package: &Package, uexp: &[u8]) -> Result<Option<SkeletalMesh>, Refused> {
         let Some(export) = package.exported("SkeletalMesh") else { return Ok(None) };
+        package.four()?;
         let crate::package::Located { data, at, .. } = package.located(export, uexp)?;
         let mut c = Cursor::new(data);
         let mut morphs = Vec::new();
         property::tagged(&mut c, package, export, |tag| {
-            if package.is(tag.name, MORPH_TARGETS) {
-                morphs = tag.objects(package).unwrap_or_default();
+            if tag.is(package, MORPH_TARGETS) {
+                morphs = tag.objects().unwrap_or_default();
             }
             Ok(())
         })?;

@@ -15,6 +15,7 @@ mod library;
 mod linked;
 mod material;
 mod mesh;
+mod native;
 mod package;
 mod properties;
 mod property;
@@ -22,8 +23,12 @@ mod scripts;
 mod shader_code;
 mod shader_maps;
 mod skeleton;
+mod stated;
 mod summary;
+mod text;
 mod texture;
+mod typed;
+mod value;
 
 pub use bc7prep::Header;
 pub use bulk::{Payloads, Place};
@@ -33,14 +38,16 @@ pub use library::{Hash, ShaderLibrary};
 pub use material::{MaterialInstance, TextureParameter, CLASSES as MATERIAL_CLASSES};
 pub use mesh::{Buffers, Influence, Lod, MorphTarget, Section, SkeletalMesh, Slot};
 pub use package::{Export, Name, Package, Reference};
-pub use properties::{find, properties, rows, Property, Value};
+pub use properties::{find, properties, rows, Property};
 pub use scripts::Scripts;
 pub use shader_code::{parameter_of, texture_binds, TextureBind};
 pub use shader_maps::{inline_maps, InlineMap};
 pub use skeleton::{Bone, Pose};
 pub use texture::{dxgi, Level, Texture, Unprep};
 pub use urtext_cursor::{Ranges, Refused};
+pub use urtext_mappings::Mappings;
 pub use urtext_names::PackageId;
+pub use value::Value;
 
 #[cfg(test)]
 mod tests;

@@ -22,7 +22,7 @@ pub enum Engine {
     Five3,
     /// 5.4 and 5.5.
     Five4,
-    /// 5.6.
+    /// 5.6 to 5.8.
     Five6,
 }
 
@@ -80,7 +80,7 @@ pub struct Bundle {
     pub exports: Vec<Shown>,
     /// Its payloads.
     pub payloads: Vec<Payload>,
-    /// Whether it lists its payloads before its imports, as every engine up to 5.6 does from 5.2 on.
+    /// Whether it lists its payloads before its imports, as every engine up to 5.8 does from 5.2 on.
     pub tabled: bool,
     /// The engine's file version it states, where it does.
     pub stated: Option<i32>,

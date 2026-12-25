@@ -11,6 +11,8 @@ publish.workspace = true
 bc7prep.workspace = true
 # A shader library's shaders, each an LZ4 block.
 lz4-block.workspace = true
+# The properties of a game that ships its packages without their names.
+urtext-mappings.workspace = true
 # How the engine compares two names.
 urtext-names.workspace = true
 # How the engine writes a package, a library read by range, and why one is not read.

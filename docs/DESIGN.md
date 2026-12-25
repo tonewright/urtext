@@ -62,10 +62,20 @@ music an urtext is an edition that gives a score as its composer wrote it.
     and keep a cache whose size only the host can judge. An object named as the package it lies in, as most are, needs
     neither from 5.3 on, whose packages state the paths they import from: the name's hash says it.
 
-13. **A header's layout is told by the header.** Six layouts from 4.26 to 5.6 differ in places no field states, and each
+13. **A header's layout is told by the header.** Six layouts from 4.26 to 5.8 differ in places no field states, and each
     gives itself away: by an offset where a count could never reach one, or by how much lies between its names and its
     hashes. Against asking the host for the engine's version, which
     it mostly cannot know, and which a wrong answer would read as another package.
+
+14. **A property is read one way, however it is stated.** Four forms say what an object holds: Unreal 4's tags, two of
+    Unreal 5's, and numbers that only the game's mappings can name. One reader frames them all, one type stands for a tag's
+    and a mapping's, and one walk either builds a value or passes over it. Against a reader a form: each value's layout
+    would be written four times.
+
+15. **Where nothing says how long a value is, one not known refuses its object.** A tag states its value's length, so what
+    this library cannot read is left unread, and what follows still reads. Without names nothing does, and a struct
+    the engine writes its own way looks like any other. Those known to be written so are listed by name, with their layout
+    or with none. Against reading on: every property after it would be another's bytes.
 
 ## Steps
 
@@ -105,8 +115,10 @@ Unity reader is marked early until it meets the same rows.
 
 Not read yet, and asked by the bar:
 
-- **What the objects of a package Unreal 5 cooked hold**, a `.uasset` it cooked into a pak, and packages without
-  property names, which need a mappings file (`.usmap`). They are what most Unreal 5 games need first.
+- **What an object Unreal 5 cooked holds past its properties**, a texture's levels and a mesh's sections first, and a
+  `.uasset` it cooked into a pak.
+- **An object of a class its package makes**, as a game's editor does, in a package without property names: the class says
+  its own properties, in a form not read yet. And the structs the engine writes its own way that are listed as unread.
 - **IoStore tables after version 9**, which Unreal 6 writes, and an encrypted container that lists no path, as nothing in
   it says whether a key is right.
 - **Paks after version 12**, and blocks in Oodle's Mermaid, Selkie and Leviathan.

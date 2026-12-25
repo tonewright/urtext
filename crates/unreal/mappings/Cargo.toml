@@ -1,0 +1,22 @@
+[package]
+name = "urtext-mappings"
+version.workspace = true
+edition.workspace = true
+description = "A game's mappings read from the .usmap file its players make: each class's and struct's properties in the order the engine numbers them, and each enumeration's values; no file of the game read"
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+# The codecs a mappings file is packed in.
+urtext-blocks.workspace = true
+# How it writes a number and a string, and why one is not read.
+urtext-cursor.workspace = true
+# How the engine compares two names.
+urtext-names.workspace = true
+
+[dev-dependencies]
+# The files its tests read, made in memory.
+urtext-unreal-fixtures.workspace = true
+
+[lints]
+workspace = true

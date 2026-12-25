@@ -265,6 +265,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "urtext-mappings"
+version = "0.1.0"
+dependencies = [
+ "urtext-blocks",
+ "urtext-cursor",
+ "urtext-names",
+ "urtext-unreal-fixtures",
+]
+
+[[package]]
 name = "urtext-mounted"
 version = "0.1.0"
 dependencies = [
@@ -291,6 +301,7 @@ dependencies = [
  "lz4-block",
  "read-at",
  "urtext-cursor",
+ "urtext-mappings",
  "urtext-mounted",
  "urtext-names",
  "urtext-pak",

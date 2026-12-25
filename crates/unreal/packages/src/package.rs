@@ -1,10 +1,12 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+use crate::bundle;
 use crate::linked::Links;
 use crate::Departures;
 use std::borrow::Cow;
 use urtext_cursor::{Cursor, Refused};
+use urtext_mappings::Mappings;
 use urtext_names::{one_name, PackageId};
 
 pub(crate) const UNVERSIONED: u32 = 0x2000;
@@ -92,9 +94,12 @@ pub struct Package<'a> {
     pub(crate) bulk_start: i64,
     pub(crate) unversioned: bool,
     pub(crate) engine: i32,
+    // Whether nothing says that version but the shape of its header, which several share.
+    pub(crate) guessed: bool,
     pub(crate) links: Option<Links<'a>>,
     pub(crate) resources: Vec<Resource>,
     pub(crate) departures: &'a Departures,
+    pub(crate) mappings: Option<&'a Mappings>,
 }
 
 // A payload a container's package places in its header.
@@ -115,6 +120,19 @@ pub(crate) struct Located<'b> {
 const DEEPEST: usize = 64;
 
 impl<'a> Package<'a> {
+    /// Reads its objects' properties by `mappings` where it keeps no property's name, as most games of Unreal 5 ship; without
+    /// them those are refused with [`Refused::Unversioned`]. The engine they state is taken for its own where neither it nor
+    /// its departures state one, and it could be.
+    pub fn mapped(self, mappings: &'a Mappings) -> Package<'a> {
+        let told = mappings.version().filter(|&version| self.guessed && bundle::shaped(version) == Some(self.engine));
+        Package { mappings: Some(mappings), engine: told.unwrap_or(self.engine), guessed: self.guessed && told.is_none(), ..self }
+    }
+
+    /// Whether it keeps no property's name, so that reading what its objects hold takes [`Package::mapped`].
+    pub fn unversioned(&self) -> bool {
+        self.unversioned
+    }
+
     /// The objects it exports.
     pub fn exports(&self) -> &[Export] {
         &self.exports
@@ -280,12 +298,9 @@ impl<'a> Package<'a> {
         self.departures
     }
 
-    pub(crate) fn tagged(&self) -> Result<(), Refused> {
-        match (self.unversioned, self.engine) {
-            (true, _) => Err(Refused::Unversioned),
-            (false, 1000..) => Err(Refused::Version(self.engine.unsigned_abs())),
-            _ => Ok(()),
-        }
+    // What an object writes after its properties is known of Unreal 4 alone.
+    pub(crate) fn four(&self) -> Result<(), Refused> {
+        if self.engine < 1000 { Ok(()) } else { Err(Refused::Version(self.engine.unsigned_abs())) }
     }
 }
 

@@ -87,6 +87,15 @@ forms, read the same as their `.uasset`: every export's name, class, outer and b
 all 6,089 levels of their textures came out alike. The layouts of 5.2 and 5.3 were read from files made here alone. An
 installed game's global container gave its 88,034 script objects.
 
+## Properties with names and without
+
+Checked, not timed. CUE4Parse keeps for its own tests the same packages cooked by Unreal 5.8 twice, with property names and
+without, and the mappings that name them. 622 of 642 objects read the same both ways,
+enumerations' values compared by their last word; the other 20 were refused without names, as their class or one of their
+structs is not known, and none read otherwise. Of the packages retoc keeps, every object of 5.4's and 4.27's read by mappings of that engine, but for those of a class
+their package makes. Over one package in twenty of the game above, 167,202 objects, every material read as it did
+before Unreal 5's forms were added, and every property but two kinds of struct once taken for empty, now left unread.
+
 ## How
 
 - **The machine**: one desktop PC with a solid-state disk, Windows 11, each program pinned to the eight fast cores and

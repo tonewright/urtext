@@ -3,6 +3,7 @@
 
 use std::ops::Range;
 
+use crate::stated::Of;
 use crate::{property, Frozen, Package};
 use urtext_cursor::{Cursor, Refused};
 
@@ -24,8 +25,9 @@ pub struct InlineMap {
 /// keeps none, refused where the package's [`crate::Departures`] do not say how its engine froze them.
 pub fn inline_maps(package: &Package, data: &[u8]) -> Result<Vec<InlineMap>, Refused> {
     let frozen = package.departures().frozen.ok_or(Refused::Layout("a shader map frozen in a layout not stated"))?;
+    package.four()?;
     let mut c = Cursor::new(data);
-    property::each(&mut c, package, |_| Ok(()))?;
+    property::stated(&mut c, package, Of { schema: None, object: true }, |_| Ok(()))?;
     if c.bool()? {
         c.skip(16)?;
     }

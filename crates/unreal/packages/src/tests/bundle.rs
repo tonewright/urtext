@@ -107,7 +107,7 @@ fn an_engines_version_is_the_packages_own_then_its_departures_then_what_its_head
     assert_eq!([version(Engine::Five4, None, &given), version(Engine::Four, None, &given)], [Ok(1013), Ok(522)]);
     for engine in &Engine::ALL[1..] {
         assert_eq!(version(*engine, Some(1016), &given), Ok(1016), "{engine:?}");
-        assert_eq!(version(*engine, Some(1018), &given), Err(Refused::Version(1018)), "{engine:?}");
+        assert_eq!(version(*engine, Some(1019), &given), Err(Refused::Version(1019)), "{engine:?}");
     }
 }
 

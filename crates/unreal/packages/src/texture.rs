@@ -47,13 +47,14 @@ impl Texture {
         let Some((n, export)) = package.exports().iter().enumerate().find(|(_, e)| !e.is_default() && package.class(e) == Some("Texture2D")) else {
             return Ok(None);
         };
+        package.four()?;
         let located = package.located(export, uexp)?;
         let (data, at) = (located.data, located.at);
         let mut c = Cursor::new(data);
         let mut srgb = true;
         property::tagged(&mut c, package, export, |tag| {
-            if package.is(tag.name, "SRGB") {
-                srgb = tag.boolean(package)?;
+            if tag.is(package, "SRGB") {
+                srgb = tag.boolean()?;
             }
             Ok(())
         })?;

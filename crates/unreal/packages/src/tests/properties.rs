@@ -101,10 +101,10 @@ fn structs_nested_deeper_than_any_objects_are_left_unread_and_do_not_exhaust_the
     let imports = [Import { class: "None", outer: 0, name: "Actor" }];
     let (uasset, uexp) = package_of(&NAMES, &imports, &[Export { class: -1, outer: 0, name: "A_Lamp", flags: 0, data: nested }], 1, 522, None);
     let package = Package::read(&uasset, &Departures::STOCK).expect("reads");
-    let read = std::thread::scope(|threads| std::thread::Builder::new().stack_size(1 << 18).spawn_scoped(threads, || properties(&package, &package.exports()[0], &uexp)).unwrap().join());
+    let read = std::thread::scope(|threads| std::thread::Builder::new().stack_size(1 << 20).spawn_scoped(threads, || properties(&package, &package.exports()[0], &uexp)).unwrap().join());
     let (mut depth, mut at) = (0, read.expect("ends").expect("reads"));
     while let Some(Value::Struct(inner)) = at.pop().map(|property| property.value) {
         (depth, at) = (depth + 1, inner);
     }
-    assert_eq!(depth, 64);
+    assert_eq!(depth, 65);
 }

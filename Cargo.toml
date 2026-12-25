@@ -36,6 +36,7 @@ read-at = { path = "crates/base/read-at" }
 urtext-blocks = { path = "crates/unreal/blocks" }
 urtext-index = { path = "crates/unreal/index" }
 urtext-iostore = { path = "crates/unreal/iostore" }
+urtext-mappings = { path = "crates/unreal/mappings" }
 urtext-mounted = { path = "crates/unreal/mounted" }
 urtext-names = { path = "crates/unreal/names" }
 urtext-cursor = { path = "crates/unreal/cursor" }

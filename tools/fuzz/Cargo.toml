@@ -82,6 +82,13 @@ doc = false
 bench = false
 
 [[bin]]
+name = "mappings"
+path = "targets/mappings.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
 name = "library"
 path = "targets/library.rs"
 test = false

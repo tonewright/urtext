@@ -4,7 +4,7 @@
 use std::borrow::Cow;
 
 use urtext_iostore::Header;
-use urtext_packages::{dxgi, find, inline_maps, parameter_of, properties, rows, texture_binds, Departures, Frozen, MaterialInstance, Package, PackageId, Payloads, Scripts, ShaderLibrary, Shared, SkeletalMesh, Texture, Unprep};
+use urtext_packages::{dxgi, find, inline_maps, parameter_of, properties, rows, texture_binds, Departures, Frozen, Mappings, MaterialInstance, Package, PackageId, Payloads, Scripts, ShaderLibrary, Shared, SkeletalMesh, Texture, Unprep};
 use urtext_unreal_fixtures::LONGER_SECTIONS;
 
 use crate::parted;
@@ -29,10 +29,15 @@ pub fn package(input: &[u8]) -> bool {
 }
 
 /// The reader of a container's package and of every object in it: [`crate::joined`]'s flags as [`package`] takes them, the
-/// package, and what its container keeps apart, read as the engine's own objects and as its list of packages.
+/// package, and what its container keeps apart, read as the engine's own objects, those after a game's mappings, and as its
+/// list of packages.
 pub fn bundle(input: &[u8]) -> bool {
     let Some((flags, bytes, apart)) = parted(input) else { return false };
     let departures = if flags & 1 == 0 { &DEPARTING } else { &Departures::STOCK };
+    let (held, apart) = match parted(apart) {
+        Some((5, usmap, apart)) => (Mappings::read(usmap).ok(), apart),
+        _ => (None, apart),
+    };
     let scripts = match parted(apart) {
         Some((4, names, load)) => Scripts::read_apart(names, load),
         _ => Scripts::read(apart),
@@ -47,6 +52,9 @@ pub fn bundle(input: &[u8]) -> bool {
     }
     assert!(package.unlinked().is_empty(), "each is linked once");
     _ = Package::header_len(bytes);
+    if let Some(held) = &held {
+        package = package.mapped(held);
+    }
     objects(&package, bytes);
     true
 }
@@ -85,6 +93,19 @@ fn mesh(package: &Package, uexp: &[u8], payloads: &Payloads) {
         _ = (buffers.index(), buffers.indices(), buffers.positions(), buffers.vertices());
         lod.sections.iter().for_each(|section| _ = buffers.influences(section, section.base_vertex).count());
     }
+}
+
+/// The reader of a game's mappings: each class's properties by their numbers, and their types.
+pub fn mappings(input: &[u8]) -> bool {
+    let Ok(read) = Mappings::read(input) else { return false };
+    for name in ["Lamp", "Hat", "Clothing"] {
+        let Some(schema) = read.schema(name) else { continue };
+        for field in (0..600).filter_map(|slot| schema.field(slot)) {
+            _ = (format!("{:?}", field.kind), field.kind.schema().is_some());
+        }
+    }
+    _ = (read.enumerated("EBlend", 1), read.version());
+    true
 }
 
 /// The reader of a shader library: its maps looked for in its own bytes, and every map's shaders fetched.

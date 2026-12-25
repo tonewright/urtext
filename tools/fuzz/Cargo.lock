@@ -257,6 +257,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "urtext-mappings"
+version = "0.1.0"
+dependencies = [
+ "urtext-blocks",
+ "urtext-cursor",
+ "urtext-names",
+]
+
+[[package]]
 name = "urtext-mounted"
 version = "0.1.0"
 dependencies = [
@@ -281,6 +290,7 @@ dependencies = [
  "bc7prep",
  "lz4-block",
  "urtext-cursor",
+ "urtext-mappings",
  "urtext-names",
 ]
 

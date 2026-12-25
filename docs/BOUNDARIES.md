@@ -28,6 +28,9 @@ Urtext says how an engine stores a thing. What the thing is to a game, a mod or 
   `Refused::Io`, so a host that holds a file back while a game runs knows its own refusal.
 - **Keys**, 32 bytes each. Which one opens a container is Urtext's to try; one none opens is refused by the name its footer
   gives the key.
+- **Mappings**: a game's `.usmap`, where its packages keep no property names. Which file is right for a game is the host's
+  to know: one of another build reads as nonsense or is refused, and nothing in it says so. It names no package, so a class or a struct is found by its
+  name alone. Where neither a container's package nor its departures state an engine, the file's is taken.
 - **Departures**: `Departures` of `urtext-pak` for its paks, and of `urtext-packages` for its packages. The default is the engine's own.
 - **What to keep** of an index, a folder at a time. A tool that reads one folder need hold no path of the rest.
 

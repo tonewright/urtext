@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use urtext_unreal_fixtures::{bulk, container, data_table, formatted, header_len, inline_maps, library, listing, morph_target, object, package, pak, pak_as, pak_deleting, scripts, skeletal_mesh_listing, texture, Bulk, Bundle, Cooked, Engine, Export, File, FixtureLod, FixtureSection, FrozenMap, Held, Layout, Material, Packing, Shelving, Shown, KEY, W};
+use urtext_unreal_fixtures::{bulk, container, data_table, formatted, header_len, inline_maps, library, listing, morph_target, nameless, object, package, pak, pak_as, pak_deleting, scripts, skeletal_mesh_listing, texture, Bulk, Bundle, Cooked, Engine, Export, File, FixtureLod, FixtureSection, FrozenMap, Held, KEY, Layout, Material, Packing, Shelving, Shown, Typed, Usmap, W};
 
 use kraken_fixtures::{arrays, huffman, quantum, stream, Back, Distances, Lz, Run, KRAKEN};
 
@@ -21,6 +21,7 @@ pub fn seeds(reader: &str) -> Vec<Vec<u8>> {
         "container" => containers(),
         "package" => packages(),
         "bundle" => bundles(),
+        "mappings" => [None, Some(Packing::Oodle), Some(Packing::Zstd)].map(|packing| Usmap { packing, ..usmap() }.bytes()).to_vec(),
         "library" => vec![library(&[([1; 20], vec![0, 1]), ([2; 20], vec![1])], &[(vec![3; 60], 5), (vec![4; 90], 0)])],
         "shader" => vec![shader()],
         other => panic!("no reader is named {other}"),
@@ -101,7 +102,7 @@ fn bundles() -> Vec<Vec<u8>> {
         Engine::Five0 => listing(1, &[(4, &[5, 6])]),
         _ => five.clone(),
     };
-    Engine::ALL.iter().map(|&engine| {
+    let mut made: Vec<Vec<u8>> = Engine::ALL.iter().map(|&engine| {
         let class = Held::Script("/Script/Engine/Texture2D");
         let shown = |name, outer, data| Shown { name, outer, class, public: Some(name), flags: 0, data };
         let of = Bundle {
@@ -114,7 +115,41 @@ fn bundles() -> Vec<Vec<u8>> {
             ..Bundle::default()
         };
         joined(2 * u8::from(engine == Engine::Five0), &of.bytes(), &apart(engine))
-    }).collect()
+    }).collect();
+    made.extend([Engine::Four, Engine::Five4].map(|engine| {
+        let shown = Shown { name: "Lit", outer: Held::Nothing, class: Held::Script("/Script/Engine/Lamp"), public: None, flags: 0, data: lamp() };
+        let of = Bundle { engine, flags: 0x2000, exports: vec![shown], ..Bundle::default() };
+        let (five, names, load) = scripts(&["/Script/Engine", "/Script/Engine/Lamp"]);
+        joined(0, &of.bytes(), &joined(5, &usmap().bytes(), &if engine == Engine::Four { joined(4, &names, &load) } else { five }))
+    }));
+    made
+}
+
+fn usmap() -> Usmap {
+    const INT: Typed = Typed::Plain(2);
+    const HAT: Typed = Typed::Struct("Hat");
+    let lamp = vec![
+        (0, 2, "Watts", INT),
+        (2, 1, "Hats", Typed::Array(&HAT)),
+        (3, 1, "Blend", Typed::Enum(&Typed::Plain(0), "EBlend")),
+        (4, 1, "Named", Typed::Map(&Typed::Plain(5), &HAT)),
+        (5, 1, "Label", Typed::Plain(11)),
+        (6, 1, "Bent", Typed::Optional(&Typed::Set(&Typed::Struct("Vector")))),
+        (7, 1, "Lit", Typed::Plain(1)),
+    ];
+    Usmap {
+        stated: Some((522, 1012)),
+        enums: vec![("EBlend", vec![(0, "Opaque"), (1, "Masked")])],
+        structs: vec![("Lamp", Some("Clothing"), 8, lamp), ("Hat", None, 1, vec![(0, 1, "Brim", INT)]), ("Clothing", None, 1, vec![(0, 1, "Price", INT)])],
+        ..Usmap::default()
+    }
+}
+
+fn lamp() -> Vec<u8> {
+    let hat = [nameless(&[(0, false)]), vec![4, 0, 0, 0]].concat();
+    let word = |n: u32| n.to_le_bytes().to_vec();
+    let stated = nameless(&[(0, true), (1, false), (2, false), (3, false), (4, false), (5, false), (6, false), (7, true), (8, false)]);
+    [stated, word(60), word(2), hat.clone(), hat.clone(), vec![1], word(0), word(1), word(1), word(0), hat, word(0), vec![0xff], word(0), word(1), word(0), word(0), word(9), word(0)].concat()
 }
 
 fn shader() -> Vec<u8> {

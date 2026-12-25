@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use crate::property::{self, Tag};
+use crate::stated::Of;
 use crate::{Package, Reference};
 use urtext_cursor::{Cursor, Refused};
 
@@ -45,25 +46,26 @@ impl MaterialInstance {
     /// The material instance or material `package` exports, read from its `uexp`; none where it exports neither.
     pub fn read(package: &Package, uexp: &[u8]) -> Result<Option<MaterialInstance>, Refused> {
         if let Some(export) = package.exported(MASTER) {
-            return master(package.data(export, uexp)?, package).map(Some);
+            package.four()?;
+            return master(package.data(export, uexp)?, package, property::of(package, export)).map(Some);
         }
         let Some(export) = package.exported(CLASS) else { return Ok(None) };
         let mut instance = MaterialInstance::default();
-        property::each(&mut Cursor::new(package.data(export, uexp)?), package, |tag| {
-            if package.is(tag.name, "Parent") {
-                instance.parent = package.reference(tag.object(package)?);
-            } else if package.is(tag.name, "StaticParameters") {
+        property::stated(&mut Cursor::new(package.data(export, uexp)?), package, property::of(package, export), |tag| {
+            if tag.is(package, "Parent") {
+                instance.parent = package.reference(tag.object()?);
+            } else if ["StaticParameters", "StaticParametersRuntime"].iter().any(|name| tag.is(package, name)) {
                 tag.fields(package, |set| {
-                    if package.is(set.name, "StaticSwitchParameters") {
-                        set.tagged_elements(package, |element| {
+                    if set.is(package, "StaticSwitchParameters") {
+                        set.elements(package, |element| {
                             instance.switches.extend(switch(&element, package)?);
                             Ok(())
                         })?;
                     }
                     Ok(())
                 })?;
-            } else if package.is(tag.name, "TextureParameterValues") {
-                tag.tagged_elements(package, |element| {
+            } else if tag.is(package, "TextureParameterValues") {
+                tag.elements(package, |element| {
                     instance.textures.extend(parameter(&element, package)?);
                     Ok(())
                 })?;
@@ -74,22 +76,22 @@ impl MaterialInstance {
     }
 }
 
-fn master(data: &[u8], package: &Package) -> Result<MaterialInstance, Refused> {
+fn master(data: &[u8], package: &Package, of: Of) -> Result<MaterialInstance, Refused> {
     let (mut entries, mut defaults): (Vec<Vec<String>>, Vec<i32>) = (Vec::new(), Vec::new());
-    property::each(&mut Cursor::new(data), package, |tag| {
-        if !package.is(tag.name, "CachedExpressionData") {
+    property::stated(&mut Cursor::new(data), package, of, |tag| {
+        if !tag.is(package, "CachedExpressionData") {
             return Ok(());
         }
         tag.fields(package, |cached| {
-            if !package.is(cached.name, "Parameters") {
+            if !cached.is(package, "Parameters") {
                 return Ok(());
             }
             cached.fields(package, |field| {
-                if package.is(field.name, "RuntimeEntries") {
+                if field.is(package, "RuntimeEntries") {
                     let mut names = Vec::new();
                     field.fields(package, |entry| {
-                        if package.is(entry.name, "ParameterInfos") {
-                            entry.tagged_elements(package, |element| {
+                        if entry.is(package, "ParameterInfos") {
+                            entry.elements(package, |element| {
                                 names.push(info(&element, package)?.unwrap_or_default());
                                 Ok(())
                             })?;
@@ -97,8 +99,8 @@ fn master(data: &[u8], package: &Package) -> Result<MaterialInstance, Refused> {
                         Ok(())
                     })?;
                     entries.push(names);
-                } else if package.is(field.name, "TextureValues") {
-                    defaults = field.objects(package)?;
+                } else if field.is(package, "TextureValues") {
+                    defaults = field.objects()?;
                 }
                 Ok(())
             })
@@ -116,12 +118,12 @@ fn master(data: &[u8], package: &Package) -> Result<MaterialInstance, Refused> {
 fn switch(element: &Tag, package: &Package) -> Result<Option<(String, bool)>, Refused> {
     let (mut name, mut value, mut set) = (None, false, true);
     element.fields(package, |field| {
-        if package.is(field.name, "ParameterInfo") {
+        if field.is(package, "ParameterInfo") {
             name = info(&field, package)?;
-        } else if package.is(field.name, "Value") {
-            value = field.boolean(package)?;
-        } else if package.is(field.name, "bOverride") {
-            set = field.boolean(package)?;
+        } else if field.is(package, "Value") {
+            value = field.boolean()?;
+        } else if field.is(package, "bOverride") {
+            set = field.boolean()?;
         }
         Ok(())
     })?;
@@ -131,8 +133,8 @@ fn switch(element: &Tag, package: &Package) -> Result<Option<(String, bool)>, Re
 fn info(field: &Tag, package: &Package) -> Result<Option<String>, Refused> {
     let mut name = None;
     field.fields(package, |info| {
-        if package.is(info.name, "Name") {
-            name = Some(package.spelled(info.name(package)?));
+        if info.is(package, "Name") {
+            name = Some(info.name(package)?);
         }
         Ok(())
     })?;
@@ -142,12 +144,12 @@ fn info(field: &Tag, package: &Package) -> Result<Option<String>, Refused> {
 fn parameter(element: &Tag, package: &Package) -> Result<Option<TextureParameter>, Refused> {
     let (mut name, mut texture) = (None, None);
     element.fields(package, |field| {
-        if package.is(field.name, "ParameterInfo") {
+        if field.is(package, "ParameterInfo") {
             name = info(&field, package)?;
-        } else if package.is(field.name, "ParameterName") {
-            name = Some(package.spelled(field.name(package)?));
-        } else if package.is(field.name, "ParameterValue") {
-            texture = package.reference(field.object(package)?);
+        } else if field.is(package, "ParameterName") {
+            name = Some(field.name(package)?);
+        } else if field.is(package, "ParameterValue") {
+            texture = package.reference(field.object()?);
         }
         Ok(())
     })?;

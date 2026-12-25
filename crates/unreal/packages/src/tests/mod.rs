@@ -10,6 +10,7 @@ mod bundle;
 mod library;
 mod material;
 mod mesh;
+mod nameless;
 mod package;
 mod properties;
 mod shader_code;

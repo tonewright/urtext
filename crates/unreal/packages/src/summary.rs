@@ -77,9 +77,11 @@ impl<'a> Package<'a> {
             bulk_start,
             unversioned: flags & UNVERSIONED != 0,
             engine,
+            guessed: false,
             links: None,
             resources: Vec::new(),
             departures,
+            mappings: None,
         };
         at(&mut c, names.1)?;
         for _ in 0..names.0 {

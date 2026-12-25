@@ -1,7 +1,9 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use crate::mesh::{Lod, Section};
+use crate::bulk::Place;
+use crate::mesh::{Layout, Lod, Section};
+use crate::vertices::{self, Vertices};
 use crate::Payloads;
 use urtext_cursor::{Cursor, Refused};
 
@@ -30,12 +32,14 @@ impl Influence {
 pub struct Buffers<'a> {
     index: u8,
     indices: &'a [u8],
-    positions: &'a [u8],
+    vertices: Vertices<'a>,
+    colours: &'a [u8],
+    // Empty of a static mesh.
     skin: Skin<'a>,
 }
 
 // The bones moving each vertex and their weights: all of a vertex's bones, then its weights.
-#[derive(Debug)]
+#[derive(Debug, Default)]
 struct Skin<'a> {
     data: &'a [u8],
     // Of each vertex, or where they vary at most.
@@ -86,16 +90,47 @@ impl<'a> Buffers<'a> {
 
     /// Its positions, three floats a vertex.
     pub fn positions(&self) -> &'a [u8] {
-        self.positions
+        self.vertices.positions
     }
 
     /// How many vertices it holds.
     pub fn vertices(&self) -> u32 {
-        (self.positions.len() / 12) as u32
+        self.vertices.count() as u32
+    }
+
+    /// Its tangents and normals, one of each a vertex: four numbers from -1 to 1, the last of a normal its bitangent's sign.
+    pub fn tangents(&self) -> &'a [u8] {
+        self.vertices.tangents
+    }
+
+    /// The bytes of one tangent or normal: 4, a signed byte a number, or 8, two bytes a number.
+    pub fn tangent(&self) -> u8 {
+        if self.vertices.fine { 8 } else { 4 }
+    }
+
+    /// How many texture coordinates each vertex has.
+    pub fn channels(&self) -> u32 {
+        self.vertices.channels
+    }
+
+    /// Its texture coordinates, all of a vertex's together.
+    pub fn coordinates(&self) -> &'a [u8] {
+        self.vertices.coordinates
+    }
+
+    /// The bytes of one texture coordinate: 4, two halves, or 8, two floats.
+    pub fn coordinate(&self) -> u8 {
+        if self.vertices.whole { 8 } else { 4 }
+    }
+
+    /// A static mesh's vertex colours, a byte each of blue, green, red and alpha; empty where it has none, and of a skeletal
+    /// mesh, whose own are not read.
+    pub fn colours(&self) -> &'a [u8] {
+        self.colours
     }
 
     /// The bones moving vertex `vertex` of `section`, those of no weight left out; none where the vertex is not in its
-    /// buffers.
+    /// buffers, and of a static mesh.
     pub fn influences<'s>(&'s self, section: &'s Section, vertex: u32) -> impl Iterator<Item = Influence> + 's {
         let (bones, weights) = self.skin.of(vertex as usize).unwrap_or_default();
         let (wide_bones, wide_weights) = (self.skin.wide_bones, self.skin.wide_weights);
@@ -113,29 +148,43 @@ impl<'a> Buffers<'a> {
 }
 
 impl Lod {
-    /// Its buffers, read from `payloads`; none where the file they lie in is not there, refused where a section's
-    /// vertices lie past them.
+    /// Whether the cook kept its buffers, wherever they lie: a server's keeps none, nor does one for a platform that never
+    /// draws it.
+    pub fn is_drawn(&self) -> bool {
+        self.buffers != Place::Absent
+    }
+
+    /// Its buffers, read from `payloads`; none where the file they lie in is not there or the cook kept none
+    /// ([`Lod::is_drawn`]), refused where a section's vertices or indices lie past them.
     pub fn buffers<'p>(&self, payloads: &Payloads<'p>) -> Result<Option<Buffers<'p>>, Refused> {
         let Some(bytes) = payloads.at(self.buffers)? else { return Ok(None) };
         let mut c = Cursor::new(bytes);
         c.skip(2)?;
-        let index = c.u8()?;
-        let indices = array(&mut c, usize::from(index))?;
-        c.skip(4 + 4)?;
-        let positions = array(&mut c, 12)?;
-        c.skip(2)?;
-        let channels = c.u32()?;
-        c.skip(4 + 4 + 4)?;
-        array(&mut c, 0)?;
-        array(&mut c, 0)?;
-        c.skip(2)?;
-        let (skin, skinned) = skin(&mut c, self.finer)?;
-        let vertices = positions.len() / 12;
-        let within = self.sections.iter().all(|s| s.base_vertex.checked_add(s.vertices).is_some_and(|end| end as usize <= vertices));
-        if skinned as usize != vertices || !skin.fits(vertices) || !within || channels == 0 || !matches!(index, 2 | 4) {
+        let read = match self.layout {
+            Layout::Skeletal { finer } => {
+                let index = c.u8()?;
+                let indices = vertices::array(&mut c, usize::from(index))?;
+                let vertices = vertices::read(&mut c)?;
+                c.skip(2)?;
+                let (skin, skinned) = skin(&mut c, finer)?;
+                if skinned as usize != vertices.count() || !skin.fits(vertices.count()) {
+                    return Err(Refused::Layout("a level's skin"));
+                }
+                Buffers { index, indices, vertices, colours: &[], skin }
+            }
+            Layout::Static => {
+                let vertices = vertices::read(&mut c)?;
+                let colours = vertices::colours(&mut c, vertices.count())?;
+                let (index, indices) = vertices::indices(&mut c)?;
+                Buffers { index, indices, vertices, colours, skin: Skin::default() }
+            }
+        };
+        let indexed = |s: &Section| s.count == 0 || s.first.checked_add(s.count).is_some_and(|end| end as usize <= read.indices.len() / usize::from(read.index).max(1));
+        let within = |s: &Section| indexed(s) && (s.vertices == 0 || s.base_vertex.checked_add(s.vertices).is_some_and(|end| end <= read.vertices()));
+        if !matches!(read.index, 2 | 4) || !self.sections.iter().all(within) {
             return Err(Refused::Layout("a level's buffers"));
         }
-        Ok(Some(Buffers { index, indices, positions, skin }))
+        Ok(Some(read))
     }
 }
 
@@ -147,22 +196,13 @@ fn skin<'a>(c: &mut Cursor<'a>, finer: bool) -> Result<(Skin<'a>, u32), Refused>
     let vertices = c.u32()?;
     let wide_bones = c.bool()?;
     let wide_weights = finer && c.bool()?;
-    let data = array(c, 1)?;
+    let data = vertices::array(c, 1)?;
     let looked = match varying {
         true => {
             c.skip(2 + 4)?;
-            Some(array(c, 4)?.as_chunks().0)
+            Some(vertices::array(c, 4)?.as_chunks().0)
         }
         false => None,
     };
     Ok((Skin { data, influences, looked, wide_bones, wide_weights }, vertices))
-}
-
-fn array<'a>(c: &mut Cursor<'a>, size: usize) -> Result<&'a [u8], Refused> {
-    let stated = usize::try_from(c.i32()?).map_err(|_| Refused::Layout("an element's size"))?;
-    if size != 0 && stated != size {
-        return Err(Refused::Layout("an element's size"));
-    }
-    let n = c.count()?;
-    c.take(n.checked_mul(stated).ok_or(Refused::Short)?)
 }

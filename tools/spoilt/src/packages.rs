@@ -4,8 +4,8 @@
 use std::borrow::Cow;
 
 use urtext_iostore::Header;
-use urtext_packages::{dxgi, find, inline_maps, parameter_of, properties, rows, texture_binds, Departures, Frozen, Mappings, MaterialInstance, Package, PackageId, Payloads, Scripts, ShaderLibrary, Shared, SkeletalMesh, Texture, Unprep};
-use urtext_unreal_fixtures::LONGER_SECTIONS;
+use urtext_packages::{dxgi, find, inline_maps, parameter_of, properties, rows, texture_binds, Departures, Frozen, Lod, Mappings, MaterialInstance, Package, PackageId, Payloads, Scripts, ShaderLibrary, Shared, SkeletalMesh, StaticMesh, Texture, Unprep};
+use urtext_unreal_fixtures::{LONGER_SECTIONS, STILL_DEPARTS};
 
 use crate::parted;
 
@@ -15,6 +15,10 @@ static DEPARTING: Departures = Departures {
     offsets_from_here: true,
     longer_sections: Some(Cow::Borrowed(LONGER_SECTIONS)),
     longer_skeletons: true,
+    bodies_apart: Some(Cow::Borrowed(STILL_DEPARTS[0])),
+    level_distances: Some(Cow::Borrowed(STILL_DEPARTS[1])),
+    listed_sections: true,
+    sparse_distances: true,
     frozen: Some(Frozen { textures: 0xb0, entry: 32 }),
 };
 
@@ -86,11 +90,23 @@ fn texture(package: &Package, uexp: &[u8], payloads: &Payloads) {
 }
 
 fn mesh(package: &Package, uexp: &[u8], payloads: &Payloads) {
-    let Ok(Some(mesh)) = SkeletalMesh::read(package, uexp) else { return };
-    _ = mesh.morphs(package, uexp, true);
-    for lod in &mesh.lods {
+    if let Ok(Some(mesh)) = SkeletalMesh::read(package, uexp) {
+        _ = mesh.morphs(package, uexp, true);
+        levels(&mesh.lods, payloads);
+    }
+    if let Ok(Some(mesh)) = StaticMesh::read(package, uexp) {
+        levels(&mesh.lods, payloads);
+    }
+}
+
+fn levels(lods: &[Lod], payloads: &Payloads) {
+    for lod in lods {
         let Ok(Some(buffers)) = lod.buffers(payloads) else { continue };
-        _ = (buffers.index(), buffers.indices(), buffers.positions(), buffers.vertices());
+        let vertices = buffers.vertices() as usize;
+        assert_eq!(buffers.tangents().len(), vertices * 2 * usize::from(buffers.tangent()), "each vertex faces somewhere");
+        assert_eq!(buffers.coordinates().len(), vertices * buffers.channels() as usize * usize::from(buffers.coordinate()), "each vertex lies on every channel");
+        assert!(buffers.colours().is_empty() || buffers.colours().len() == vertices * 4, "each vertex is coloured, or none");
+        _ = (buffers.index(), buffers.indices(), buffers.positions());
         lod.sections.iter().for_each(|section| [section.base_vertex, buffers.vertices().saturating_sub(1), u32::MAX].iter().for_each(|&vertex| _ = buffers.influences(section, vertex).count()));
     }
 }

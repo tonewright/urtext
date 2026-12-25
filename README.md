@@ -115,7 +115,7 @@ to run both sides over a game of yours.
 | [`urtext-pak`](crates/unreal/pak) | Unreal's paks, versions 5 to 12, from Unreal 4.20 on: encrypted or not, stored or compressed; a whole file or a range of it |
 | [`urtext-iostore`](crates/unreal/iostore) | IoStore containers (`.utoc`, `.ucas`), table versions 1 to 9, from Unreal 4.25 on: a chunk found by its path or its id, whole or a range of it, encrypted or not, from one `.ucas` or several |
 | [`urtext-mounted`](crates/unreal/mounted) | Paks and containers mounted over each other, patches and deletions included, a file read by its path |
-| [`urtext-packages`](crates/unreal/packages) | A container's packages from Unreal 4.26 to 5.8, and a pak's from 4.20 to 4.27: names, imports, exports, each one's class and bytes; any object's properties, whether its package keeps their names or not; data tables, and material instances; textures with every level, Oodle Texture's BC7Prep undone; skeletal meshes with their skeleton, sections, buffers and morph targets. From those Unreal 4 cooked, too: materials and shader libraries |
+| [`urtext-packages`](crates/unreal/packages) | A container's packages from Unreal 4.26 to 5.8, and a pak's from 4.20 to 4.27: names, imports, exports, each one's class and bytes; any object's properties, whether its package keeps their names or not; data tables, and material instances; textures with every level, Oodle Texture's BC7Prep undone; skeletal meshes with their skeleton, sections, buffers and morph targets; static meshes, from Unreal 4.26 on, with their sections and buffers. From those Unreal 4 cooked, too: materials and shader libraries |
 | [`urtext-mappings`](crates/unreal/mappings) | A game's `.usmap` file, versions 0 to 5, whole or packed by Oodle or in Zstandard: every class's properties and their types, and every enumeration's values |
 | [`urtext-blocks`](crates/unreal/blocks) | The compressed blocks in them: Oodle's Kraken, Mermaid, Selkie and Leviathan, LZ4, Zlib, Gzip and Zstandard |
 | [`kraken`](crates/base/kraken), [`bc7prep`](crates/base/bc7prep), [`lz4-block`](crates/base/lz4-block) | The codecs, each on its own; `kraken` holds the four of Oodle's |
@@ -130,7 +130,8 @@ textures; a `.uasset` Unreal 5 cooked into a pak; in a package without property
 names, an object of a class made in the game's editor, which its `.usmap` leaves out, or holding one of the structs the engine
 writes its own way that are not known yet; what most of those hold, as a colour's or a vector's numbers; a `.usmap` packed
 with Brotli; paks before 5 or after 12, and those with a frozen index; blocks in Oodle's
-older codecs, LZNA and BitKnit among them; static meshes, animation, sound and virtual textures. It writes nothing and exports no PNG or glTF. If you
+older codecs, LZNA and BitKnit among them; Nanite's clusters, so that a mesh Nanite draws gives the simpler one drawn in its
+place, and says so; a tree SpeedTree's wind moves; animation, sound and virtual textures. It writes nothing and exports no PNG or glTF. If you
 need one of those today, use [CUE4Parse](https://github.com/FabianFG/CUE4Parse) from .NET, or
 [repak](https://github.com/trumank/repak) and [retoc](https://github.com/trumank/retoc) from Rust.
 

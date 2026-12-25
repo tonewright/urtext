@@ -91,7 +91,7 @@ music an urtext is an edition that gives a score as its composer wrote it.
 | 2 | What it costs, beside the reader most tools use | a benchmark anyone with a game can run |
 | 3 | A trial of Unity's files on a second game: containers, the Oodle codecs it needs, objects by type tree | every object of the classes tried read to its exact length |
 | 4 | `crates/unity`: bundles, then objects, by what the trial showed | the same, with textures and meshes compared with another reader's |
-| 5 | What [the bar](#the-bar-for-going-public) still asks: containers, codecs, static meshes, a fuzzer, a command-line tool, every public item documented with what it refuses | each row of the bar |
+| 5 | What [the bar](#the-bar-for-going-public) still asks: containers, codecs, a fuzzer, a command-line tool, every public item documented with what it refuses | each row of the bar |
 | 6 | The interface settled, a version, the repository public and Metronome, which its tests use, before it; crates.io | every row of the bar, then the owner's word |
 
 Steps 3 and 4 do not hold up 5 and 6. A second engine may join after Urtext is public.
@@ -129,12 +129,15 @@ Not read yet, and asked by the bar:
 - **IoStore tables after version 9**, which Unreal 6 writes, and an encrypted container that lists no path, as nothing in
   it says whether a key is right.
 - **Paks after version 12**.
-- **Static meshes**, and **a command-line tool**. The benchmark is not one.
+- **A command-line tool**. The benchmark is not one.
+- **Meshes of Unreal 4.20 to 4.25**: a static one is refused by its version, and a skeletal one reads only where it is laid out
+  as 4.26's.
 
 Outside it:
 
 - **Paks before version 5**, which no engine from Unreal 4.20 on writes, and version 9's frozen index, which an engine
   writes only where a studio asks it to.
+- **Nanite's clusters**: a static mesh says that Nanite draws it, and gives the levels drawn where Nanite does not run.
 - **Animation, sound, virtual textures**, and shader maps kept in a material by an engine whose frozen
   layout nobody has stated.
 - **An object followed from one package to the next.** A reference names a package as the game does (`/Game/…`), and what

@@ -131,7 +131,7 @@ fn a_level_whose_vertices_are_not_all_moved_by_bones_it_holds_or_past_what_a_mes
             mesh.lods[0].buffers(&Payloads { uexp: bytes, ubulk: Some(&level), uptnl: None }).map(|read| read.is_some())
         })
     };
-    let refused = Err(Refused::Layout("a level's buffers"));
+    let refused = Err(Refused::Layout("a level's skin"));
     // Its last vertex's lookup lies before nine bytes, and the count of lookups before all three.
     assert_eq!(read(FiveSkin::Varying, &|_| ()), Ok(true));
     assert_eq!(read(FiveSkin::Varying, &|level| { let at = level.len() - 9 - 3; level[at] = 0xff }), refused);

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! Unreal files made in memory for tests: a pak or an IoStore container of any version, its files packed by any codec and
-//! encrypted whole or in part, and a package exporting a texture, an Oodle storage provider, a skeletal mesh, a morph target, a material instance and the
+//! encrypted whole or in part, and a package exporting a texture, an Oodle storage provider, a skeletal or static mesh, a morph target, a material instance and the
 //! shader maps it keeps inline, an animation notify, a data table or imports alone, and a shader library, laid out as
 //! `urtext-pak`, `urtext-iostore` and `urtext-packages` read them, with each departure from the engine they know.
 
@@ -18,6 +18,7 @@ mod mesh;
 mod package;
 mod packing;
 mod pak;
+mod still;
 mod table;
 mod tagged;
 
@@ -34,6 +35,7 @@ pub use package::{bulk, formatted, header_len, name, named, numbered, object, pa
 pub use packing::Packing;
 pub use pak::{pak, pak_as, pak_deleting, Built, File, Layout, KEY, OTHER};
 pub use table::{data_table, importing};
+pub use still::{StillBuffers, StillMesh, STILL_DEPARTS};
 pub use tagged::Tagged;
 
 /// `key` as the 64 hex digits a person pastes.

@@ -17,13 +17,32 @@ pub struct Departures {
     pub longer_sections: Option<Cow<'static, str>>,
     /// Whether a second map of bones by name, and four bytes, follow a reference skeleton's own.
     pub longer_skeletons: bool,
+    /// The boolean property by which a static mesh says that the number of its collision body is left out.
+    pub bodies_apart: Option<Cow<'static, str>>,
+    /// The boolean property by which a static mesh says that how far each level is drawn may follow what it is rendered with.
+    pub level_distances: Option<Cow<'static, str>>,
+    /// Whether each section of a static mesh holds a list of numbers more.
+    pub listed_sections: bool,
+    /// Whether an Unreal 4 writes a static mesh's distance fields as Unreal 5 does.
+    pub sparse_distances: bool,
     /// Where a frozen shader map holds what a material binds; inline shader maps are refused where none.
     pub frozen: Option<Frozen>,
 }
 
 impl Departures {
     /// Departing nowhere, as the default does.
-    pub const STOCK: Departures = Departures { unstated: None, levels_flagged: false, offsets_from_here: false, longer_sections: None, longer_skeletons: false, frozen: None };
+    pub const STOCK: Departures = Departures {
+        unstated: None,
+        levels_flagged: false,
+        offsets_from_here: false,
+        longer_sections: None,
+        longer_skeletons: false,
+        bodies_apart: None,
+        level_distances: None,
+        listed_sections: false,
+        sparse_distances: false,
+        frozen: None,
+    };
 }
 
 /// Where a frozen shader map's uniform buffer holds its 2D texture parameters: a layout of one engine build's, which

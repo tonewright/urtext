@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use urtext_unreal_fixtures::{bulk, container, data_table, five_mappings, five_texture, formatted, header_len, inline_maps, library, listing, morph_target, nameless, object, package, pak, pak_as, pak_deleting, scripts, skeletal_mesh_listing, texture, Bulk, Bundle, Cooked, Engine, Export, File, FiveBuffers, FiveMesh, FiveMorph, FiveSkin, FixtureLod, FixtureSection, FrozenMap, Held, KEY, Layout, Material, Packing, Shelving, Shown, Typed, Usmap, FIVE_NAMES, W};
+use urtext_unreal_fixtures::{bulk, container, data_table, five_mappings, five_texture, formatted, header_len, inline_maps, library, listing, morph_target, nameless, object, package, pak, pak_as, pak_deleting, scripts, skeletal_mesh_listing, texture, Bulk, Bundle, Cooked, Engine, Export, File, FiveBuffers, FiveMesh, FiveMorph, FiveSkin, FixtureLod, FixtureSection, FrozenMap, Held, KEY, Layout, Material, Packing, Shelving, Shown, StillBuffers, StillMesh, Typed, Usmap, FIVE_NAMES, W};
 
 use kraken_fixtures::{arrays, huffman, quantum, stream, Back, Distances, Leviathan, Lz, Mermaid, Run, Step, Written, KRAKEN};
 
@@ -132,7 +132,33 @@ fn bundles() -> Vec<Vec<u8>> {
         joined(0, &of.bytes(), &joined(5, &usmap().bytes(), &if engine == Engine::Four { joined(4, &names, &load) } else { five }))
     }));
     made.extend(fives());
+    made.extend(stills());
     made
+}
+
+// A static mesh of each release whose form differs, as its engine cooks it and as one that departs does.
+fn stills() -> Vec<Vec<u8>> {
+    const CLASS: &str = "/Script/Engine/StaticMesh";
+    let (five, names, load) = scripts(&["/Script/Engine", CLASS]);
+    let kinds = [(Engine::Four, None, true), (Engine::Four, None, false), (Engine::Five0, Some(1), false), (Engine::Five3, Some(3), false), (Engine::Five4, Some(5), false), (Engine::Five6, Some(6), true), (Engine::Five6, Some(8), false)];
+    kinds.into_iter().map(|(engine, release, departing)| {
+        let mesh = StillMesh { whole: true, departing, ..StillMesh::plain(release, &[StillBuffers::Inline, StillBuffers::Apart(0)]) };
+        let level = mesh.level_buffers();
+        // The package stands for its own `.ubulk`, where the level streamed apart finds the bytes of the one that is not.
+        let at = |place: u64| Bundle {
+            engine,
+            names: FIVE_NAMES.to_vec(),
+            flags: 0x2000,
+            packages: vec!["/Game/Body/MI_Hair"],
+            imports: vec![Held::Package(0, "MI_Hair")],
+            exports: vec![Shown { name: "Root", outer: Held::Nothing, class: Held::Script(CLASS), public: None, flags: 0, data: mesh.bytes() }],
+            payloads: vec![(place, level.len() as u64, 0x1_0100, 0)],
+            ..Bundle::default()
+        }.bytes();
+        let place = at(0).windows(level.len()).position(|held| held == level).expect("the first level's");
+        let apart = if engine == Engine::Four { joined(4, &names, &load) } else { five.clone() };
+        joined(u8::from(!departing), &at(place as u64), &joined(5, &five_mappings().bytes(), &apart))
+    }).collect()
 }
 
 // A mesh and its morph target, and a texture, of each Unreal 5 whose form differs.

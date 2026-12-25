@@ -123,6 +123,16 @@ retoc keeps, of 5.4, 5.5 and 5.6, read to their last level. No mesh cooked by 5.
 5.3: those are read from files made here alone. Of the game above, one character mesh in six, 439 in all, reads as it did before,
 every vertex's weights with it.
 
+## Static meshes beside CUE4Parse
+
+Checked, not timed. Of the game above, one static mesh in four, 7,379 in all and 14,457 levels, reads as CUE4Parse reads it:
+every section, index, position, tangent, texture coordinate and colour, and every slot's material. In three, a slot's name begins or
+ends in a space or a new line, which CUE4Parse drops. All 29,482 were read, each to the last byte of its object. Those CUE4Parse and retoc
+keep for their tests, cooked by 5.5, 5.6 and 5.8, three of them drawn by Nanite, came out alike too. No static mesh cooked by
+4.27, 5.0 to 5.4 or 5.7 was at hand, nor one of Unreal 5 with a level streamed from a file apart, as nearly all of the game's
+first levels are: those are read from files made here alone. A skeletal mesh's vertices are read by the
+same code now, and 1,375 of the game's read as they did.
+
 ## How
 
 - **The machine**: one desktop PC with a solid-state disk, Windows 11, each program pinned to the eight fast cores and

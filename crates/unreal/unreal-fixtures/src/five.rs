@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use crate::{nameless, Engine, Typed, Usmap, W};
+use crate::{nameless, Engine, Typed, Usmap, STILL_DEPARTS, W};
 
 /// The names a mesh, a morph target and a texture of [`Bundle`](crate::Bundle)s hold, in its order.
 pub const FIVE_NAMES: [&str; 8] = ["None", "MI_Hair", "MI_Face", "Root", "Head", "PF_BC7", "PF_DXT1", "Profile"];
@@ -48,11 +48,11 @@ pub struct FiveMesh {
 /// Mappings for the classes these fixtures are of.
 pub fn five_mappings() -> Usmap {
     const OBJECT: Typed = Typed::Plain(4);
-    let structs = vec![("SkeletalMesh", None, 1, vec![(0, 1, "MorphTargets", Typed::Array(&OBJECT))]), ("MorphTarget", None, 0, vec![]), ("Texture2D", None, 1, vec![(0, 1, "SRGB", Typed::Plain(1))])];
+    let structs = vec![("SkeletalMesh", None, 1, vec![(0, 1, "MorphTargets", Typed::Array(&OBJECT))]), ("StaticMesh", None, 2, vec![(0, 1, STILL_DEPARTS[0], Typed::Plain(1)), (1, 1, STILL_DEPARTS[1], Typed::Plain(1))]), ("MorphTarget", None, 0, vec![]), ("Texture2D", None, 1, vec![(0, 1, "SRGB", Typed::Plain(1))])];
     Usmap { structs, ..Usmap::default() }
 }
 
-fn name(w: &mut W, text: &str) {
+pub(crate) fn name(w: &mut W, text: &str) {
     let at = FIVE_NAMES.iter().position(|held| *held == text).expect("a fixture name");
     w.u32(at as u32 + 1).u32(0);
 }

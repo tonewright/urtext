@@ -16,12 +16,15 @@ const FINER_WEIGHTS: i32 = 1009;
 const RAYS_APART: i32 = 1017;
 // Past what an engine keeps of a mesh: levels may share a payload, and a caller walks it once for each.
 const MOST_LEVELS: usize = 32;
+// Far past any mesh's. A slot of a few bytes spells a name and a path told once, whose texts would multiply.
+const MOST_SLOTS: usize = 4_096;
 
-/// One section of a mesh's level of detail, a draw of its own: its material slot, its indices and the bones its
-/// vertices name.
+/// One section of a mesh's level of detail, a draw of its own: its material slot, its indices and, of a skeletal mesh, the
+/// bones its vertices name.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Section {
-    /// Its material slot, by its place among the mesh's slots.
+    /// Its material slot, by its place among the mesh's slots. A static mesh may name one it does not have, and is drawn there in
+    /// the engine's default material.
     pub slot: u16,
     /// Its first index in the level's index buffer.
     pub first: u32,
@@ -31,18 +34,26 @@ pub struct Section {
     pub base_vertex: u32,
     /// How many vertices it holds.
     pub vertices: u32,
-    /// The skeleton's bones its vertices' bone indices name, by their place in the skeleton.
+    /// The skeleton's bones its vertices' bone indices name, by their place in the skeleton; none of a static
+    /// mesh.
     pub bones: Vec<u16>,
 }
 
-/// One level of detail of a mesh: its sections, with where its buffers lie.
+/// One level of detail of a mesh, skeletal or static: its sections, with where its buffers lie.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Lod {
     /// Its sections, in draw order.
     pub sections: Vec<Section>,
     pub(crate) buffers: Place,
-    // Whether its buffers say if a weight is of two bytes.
-    pub(crate) finer: bool,
+    pub(crate) layout: Layout,
+}
+
+// How a level writes its buffers.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Layout {
+    // As a skeletal mesh does; `finer` is whether they say if a weight is of two bytes.
+    Skeletal { finer: bool },
+    Static,
 }
 
 /// A material slot of a mesh: its name, and the package of the material it draws in.
@@ -86,19 +97,7 @@ impl SkeletalMesh {
         for _ in 0..7 {
             package.real(&mut c)?;
         }
-        let mut slots = Vec::new();
-        for _ in 0..c.count()? {
-            let material = match package.reference(c.i32()?) {
-                Some(Reference::Imported { package, .. }) => Some(package),
-                _ => None,
-            };
-            let name = package.name(&mut c)?;
-            slots.push(Slot { name: package.spelled(name), material });
-            if c.bool()? {
-                c.skip(8)?;
-            }
-            c.skip(4 + 4 + 16 + if engine >= OVERLAID { 4 } else { 0 })?;
-        }
+        let slots = slots(&mut c, package, true, engine >= OVERLAID)?;
         let skeleton = skeleton::read(&mut c, package)?;
         if !c.bool()? {
             return Err(Refused::Layout("a mesh not cooked"));
@@ -114,6 +113,29 @@ impl SkeletalMesh {
         }
         Ok(Some(SkeletalMesh { slots, skeleton, lods, morphs }))
     }
+}
+
+// `sourced` is whether each may say what it was named in the file it was made from, `overlaid` whether it names an overlay's
+// material.
+pub(crate) fn slots(c: &mut Cursor, package: &Package, sourced: bool, overlaid: bool) -> Result<Vec<Slot>, Refused> {
+    let count = c.count()?;
+    if count > MOST_SLOTS {
+        return Err(Refused::Layout("a mesh's slot count"));
+    }
+    (0..count).map(|_| slot(c, package, sourced, overlaid)).collect()
+}
+
+fn slot(c: &mut Cursor, package: &Package, sourced: bool, overlaid: bool) -> Result<Slot, Refused> {
+    let material = match package.reference(c.i32()?) {
+        Some(Reference::Imported { package, .. }) => Some(package),
+        _ => None,
+    };
+    let name = package.name(c)?;
+    if sourced && c.bool()? {
+        c.skip(8)?;
+    }
+    c.skip(4 + 4 + 16 + if overlaid { 4 } else { 0 })?;
+    Ok(Slot { name: package.spelled(name), material })
 }
 
 fn lod(c: &mut Cursor, package: &Package, at: u64, longer: bool, slots: usize, bones: usize) -> Result<Lod, Refused> {
@@ -154,7 +176,7 @@ fn lod(c: &mut Cursor, package: &Package, at: u64, longer: bool, slots: usize, b
     } else {
         return Err(Refused::Layout("a level streamed apart"));
     };
-    Ok(Lod { sections, buffers, finer: package.engine >= FINER_WEIGHTS })
+    Ok(Lod { sections, buffers, layout: Layout::Skeletal { finer: package.engine >= FINER_WEIGHTS } })
 }
 
 // The section, and whether it is cloth.

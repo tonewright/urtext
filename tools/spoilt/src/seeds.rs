@@ -3,7 +3,7 @@
 
 use urtext_unreal_fixtures::{bulk, container, data_table, five_mappings, five_texture, formatted, header_len, inline_maps, library, listing, morph_target, nameless, object, package, pak, pak_as, pak_deleting, scripts, skeletal_mesh_listing, texture, Bulk, Bundle, Cooked, Engine, Export, File, FiveBuffers, FiveMesh, FiveMorph, FiveSkin, FixtureLod, FixtureSection, FrozenMap, Held, KEY, Layout, Material, Packing, Shelving, Shown, Typed, Usmap, FIVE_NAMES, W};
 
-use kraken_fixtures::{arrays, huffman, quantum, stream, Back, Distances, Lz, Run, KRAKEN};
+use kraken_fixtures::{arrays, huffman, quantum, stream, Back, Distances, Leviathan, Lz, Mermaid, Run, Step, Written, KRAKEN};
 
 use crate::joined;
 
@@ -11,7 +11,7 @@ use crate::joined;
 pub fn seeds(reader: &str) -> Vec<Vec<u8>> {
     match reader {
         "kraken" => blocks(),
-        "runs" => (0..16).map(|flags| [&[flags, 11, 3, 2, 30, 9, 0, 0, 90, 220, 200, 3, 0, 203, 5, 1, 0, 0][..], b"the literals"].concat()).collect(),
+        "runs" => (0..32).chain((0x80..=0xff).step_by(7)).map(|flags| [&[flags, 11, 3, 2, 30, 9, 0, 0, 90, 220, 200, 3, 0, 203, 5, 1, 0, 0][..], b"the literals"].concat()).collect(),
         "lz4" => sized(&[(&[0x32, b'a', b'b', b'c', 3, 0], 9), (&[0x80, b'a', b'b', b'c', b'd', b'e', b'f', b'g', b'h', 8, 0], 12)]),
         "blocks" => [Packing::Lz4, Packing::Zlib, Packing::Gzip, Packing::Zstd].iter().zip(0..).flat_map(|(packing, codec)| {
             [(0..900u32).map(|n| (n * n / 7 % 40) as u8).collect(), vec![5; 3_000]].map(|data: Vec<u8>| [&[codec][..], &(data.len() as u32).to_le_bytes()[..3], &packing.pack(&data)].concat())
@@ -31,21 +31,30 @@ pub fn seeds(reader: &str) -> Vec<Vec<u8>> {
 fn blocks() -> Vec<Vec<u8>> {
     let run = |literals, back, matched| Run { literals, back, matched };
     let runs = vec![run(1, Back::Recent(0), 16), run(9, Back::Stated(24), 300), run(2, Back::Recent(1), 40), run(30, Back::Stated(300), 5)];
-    let lz = |delta, distances| Lz { first: [3; 8], literals: (0..90).map(|n| n % 5).collect(), runs: runs.clone(), delta, distances };
+    let lz = |delta, distances| Lz { before: vec![3; 8], literals: (0..90).map(|n| n % 5).collect(), runs: runs.clone(), delta, distances };
     let cases = [lz(false, Distances::Plain), lz(true, Distances::Plain), lz(false, Distances::Scaled(1)), lz(true, Distances::Scaled(12))];
     let packed = |halves| move |bytes: &[u8]| huffman(bytes, halves).unwrap_or_else(|| stream(0, bytes, 0));
+    let steps = vec![Step::Short(3, Some(9), 15), Step::Short(0, None, 4), Step::Near(12, 95), Step::Far(0, 8), Step::Literals(64), Step::Far(0, 400)];
+    let mermaid = |delta| Mermaid { before: vec![3; 8], literals: (0..90).map(|n| n % 5).collect(), halves: [steps.clone(), Vec::new()], size: 620, delta };
+    let halved = Mermaid { literals: vec![1; 100], halves: [vec![Step::Near(8, (1 << 16) - 8)], vec![Step::Far(65_536, 65_436)]], size: 1 << 17, ..mermaid(false) };
+    let leviathan = |written| Leviathan { before: vec![3; 8], literals: (0..90).map(|n| n % 5).collect(), runs: runs.clone(), written, apart: written == Written::Four, distances: Distances::Scaled(1) };
     let mixed: Vec<u8> = (0..900u32).map(|n| (n * n / 7 % 40) as u8).collect();
     let files = [huffman(&[1; 300], false), huffman(&[2; 40], false)].map(|file| file.expect("shorter"));
     let mut made: Vec<(Vec<u8>, usize)> = cases.iter().flat_map(|lz| {
         let size = lz.decoded().expect("matches inside the block").len();
         [lz.block(), lz.packed(&packed(false)), lz.packed(&packed(true))].map(|block| (block, size))
     }).collect();
+    made.extend([mermaid(false).block(), mermaid(true).packed(&packed(false), true)].map(|block| (block, 620)));
+    made.push((halved.packed(&packed(false), false), 1 << 17));
+    made.extend(Written::ALL.map(|written| leviathan(written).made(&packed(written == Written::Whole)).expect("matches inside the block")).map(|(want, block)| (block, want.len())));
     made.extend([false, true].map(|halves| (quantum(&huffman(&mixed, halves).expect("shorter")), mixed.len())));
     made.extend([false, true].map(|narrow| (quantum(&arrays(&files, &[(0, 256), (1, 40), (0, 44)], narrow)), 340)));
     made.push((quantum(&stream(3, &[0, b'x', b'a', b'b', 0xfd, 1], 17)), 17));
     made.push((vec![0x8c, KRAKEN, 7, 0xff, 0xff, 0x5a], 300));
     made.push((vec![0xcc, KRAKEN, 1, 2, 3], 3));
-    made.iter().map(|(block, size)| [&(*size as u32).to_le_bytes()[..3], block].concat()).collect()
+    // A size of more than one chunk is asked for by the high bits `kraken` looks at.
+    let asked = |size: usize| size as u32 | if size > 4_096 { 0xf0_0000 } else { 0 };
+    made.iter().map(|(block, size)| [&asked(*size).to_le_bytes()[..3], block].concat()).collect()
 }
 
 fn sized(blocks: &[(&[u8], u32)]) -> Vec<Vec<u8>> {

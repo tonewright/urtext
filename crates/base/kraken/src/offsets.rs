@@ -4,13 +4,43 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use crate::fetch::Bits;
+use crate::stream::{Reading, Stream};
 use crate::{check, Corrupt, Res};
 
-pub(crate) struct Packed<'a> {
-    pub(crate) offsets: &'a [u8],
-    pub(crate) extra: Option<&'a [u8]>,
-    pub(crate) scale: i32,
-    pub(crate) lengths: &'a [u8],
+// How far back a chunk's matches lie, as its streams state it: a byte each and, where `scale` is neither 0 nor 1, another for
+// what is over.
+pub(crate) struct Distances {
+    offsets: Stream,
+    extra: Option<Stream>,
+    scale: i32,
+}
+
+impl Distances {
+    pub(crate) fn read(reading: &mut Reading, bound: usize) -> Res<Distances> {
+        if reading.peek()? & 0x80 == 0 {
+            return Ok(Distances { offsets: reading.stream(bound)?, extra: None, scale: 0 });
+        }
+        let scale = i32::from(reading.take(1)?[0]) - 127;
+        let offsets = reading.stream(bound)?;
+        let extra = if scale == 1 { None } else { Some(reading.stream(offsets.len)?) };
+        check(extra.is_none_or(|extra| extra.len == offsets.len), "LZ offsets")?;
+        Ok(Distances { offsets, extra, scale })
+    }
+
+    // Puts each distance in `offs`, below zero, and each of `lengths` in `lens`, from the bits both leave over, which are the
+    // rest of the chunk.
+    pub(crate) fn unpack(&self, reading: &Reading, lengths: Stream, offs: &mut Vec<i32>, lens: &mut Vec<i32>) -> Res<()> {
+        let (input, scratch) = (reading.input, &*reading.scratch);
+        let packed = Packed { offsets: self.offsets.bytes(input, scratch), extra: self.extra.map(|extra| extra.bytes(input, scratch)), scale: self.scale, lengths: lengths.bytes(input, scratch) };
+        unpack(input, reading.src, reading.end, &packed, offs, lens)
+    }
+}
+
+struct Packed<'a> {
+    offsets: &'a [u8],
+    extra: Option<&'a [u8]>,
+    scale: i32,
+    lengths: &'a [u8],
 }
 
 trait Side {
@@ -83,7 +113,7 @@ fn length<S: Side>(bits: &mut Bits) -> Res<i32> {
     Ok(rv)
 }
 
-pub(crate) fn unpack(input: &[u8], src: usize, end: usize, packed: &Packed, offs: &mut Vec<i32>, lens: &mut Vec<i32>) -> Res<()> {
+fn unpack(input: &[u8], src: usize, end: usize, packed: &Packed, offs: &mut Vec<i32>, lens: &mut Vec<i32>) -> Res<()> {
     let region = &input[src..end];
     let mut a = Bits::forward(region, 0);
     let mut b = Bits::backward(region, region.len() as isize);

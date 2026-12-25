@@ -16,7 +16,7 @@ const GZIP: i32 = 16;
 /// A codec a container's blocks are in.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Codec {
-    /// Oodle's, of whose codecs Kraken alone is decoded.
+    /// Oodle's: Kraken, Mermaid, Selkie or Leviathan, as the block itself says.
     Oodle,
     /// LZ4, a bare block.
     Lz4,

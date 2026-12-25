@@ -2,7 +2,7 @@
 name = "kraken"
 version.workspace = true
 edition.workspace = true
-description = "Oodle's Kraken decoded: a compressed block into its bytes, refused where it is malformed"
+description = "Oodle's Kraken, Mermaid, Selkie and Leviathan decoded: a compressed block into its bytes, refused where it is malformed"
 license = "GPL-3.0-or-later AND MIT"
 publish.workspace = true
 

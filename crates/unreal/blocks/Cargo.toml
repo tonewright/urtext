@@ -2,7 +2,7 @@
 name = "urtext-blocks"
 version.workspace = true
 edition.workspace = true
-description = "The compressed blocks Unreal Engine cuts a file into, decoded by the codec their container names: Oodle's Kraken, LZ4, Zlib, Gzip and Zstandard"
+description = "The compressed blocks Unreal Engine cuts a file into, decoded by the codec their container names: Oodle's, LZ4, Zlib, Gzip and Zstandard"
 license.workspace = true
 publish.workspace = true
 

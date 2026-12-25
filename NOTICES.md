@@ -7,8 +7,8 @@ below and carries the licence texts linked here.
 
 ## Kraken
 
-[`crates/base/kraken`](crates/base/kraken) decodes Oodle's Kraken. It is derived from the Kraken path of
-[oozextract](https://crates.io/crates/oozextract) 0.5.7, offered under the [MIT licence](crates/base/kraken/LICENSE-MIT).
+[`crates/base/kraken`](crates/base/kraken) decodes Oodle's Kraken, Mermaid, Selkie and Leviathan. It is derived from
+those paths of [oozextract](https://crates.io/crates/oozextract) 0.5.7, offered under the [MIT licence](crates/base/kraken/LICENSE-MIT).
 oozextract is a Rust port of [ooz](https://github.com/powzix/ooz), whose `kraken.cpp` is "Copyright (C) 2016, Powzix"
 under the GNU General Public License, version 3 or any later. This crate is therefore under the GPL, as Urtext is.
 

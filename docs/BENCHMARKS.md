@@ -1,6 +1,6 @@
 # What reading costs
 
-**Status:** record, 2026-12-25. Urtext beside CUE4Parse over one real game's files: what was timed, how, how to run it again, and what was not measured.
+**Status:** record, 2026-12-25. Urtext beside the other readers, CUE4Parse over one real game's files first: what was timed, how, how to run it again, and what was not measured.
 
 ## Urtext beside CUE4Parse
 
@@ -78,6 +78,24 @@ Seven containers retoc wrote, table versions 2 to 8, came back right, and 42 mad
 and not, read the same in both. No game's container was read, Oodle's blocks are read as a pak's are and were not compared,
 and retoc refuses a chunk of no bytes at a container's start, so none was in them. retoc was at commit `885a8dae`; the
 program that ran both is not in the repository yet.
+
+## Oodle's codecs beside OodleSharp
+
+[OodleSharp](https://www.nuget.org/packages/OodleSharp) 0.0.1 is the managed decoder CUE4Parse uses unless told of another. Both
+decoded the twelve files of the Silesia corpus, 212 MB, each packed by Oodle's own encoder in each of its four codecs, on one
+fast core at high priority: the sum of each file's quickest pass, the quickest round of each side.
+
+| Codec | Urtext | OodleSharp | Times faster |
+| :--- | ---: | ---: | ---: |
+| Kraken | 1.21 GB/s | 0.78 GB/s | 1.5 |
+| Mermaid | 2.49 GB/s | 2.00 GB/s | 1.2 |
+| Selkie | 4.28 GB/s | 4.08 GB/s | 1.05 |
+| Leviathan | 0.90 GB/s | 0.74 GB/s | 1.2 |
+
+The machine was in ordinary use, so the quickest round is the fairest to both; taken in turns, Selkie was level to 1.9
+times faster over twelve rounds, the level ones on a busy machine. All 48 came back as the file they were packed from, in both, and in
+[oozextract](https://crates.io/crates/oozextract) too. No game that ships Mermaid, Selkie or Leviathan in its paks was read,
+and Oodle's own decoder was not timed. The files are not in the repository, nor is the program that ran both.
 
 ## Container packages beside retoc
 

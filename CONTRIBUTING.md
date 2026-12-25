@@ -37,7 +37,7 @@ What it finds becomes a case in the reader's own tests, made by the fixtures; it
 run, look at what the last one reached: `cargo run -p spoilt --example replay -- <reader> <corpus>` runs a corpus again
 under coverage. A path no input reaches needs a seed, not more hours.
 
-A change to `kraken`'s `unsafe` also runs its tests under Miri, some minutes: `cargo +nightly miri test -p kraken -- lz streams`.
+A change to `kraken`'s `unsafe` also runs its tests under Miri, some minutes: `cargo +nightly miri test -p kraken -- lz streams mermaid leviathan leftovers`.
 
 ## Commits
 

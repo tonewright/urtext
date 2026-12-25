@@ -9,6 +9,8 @@ use crate::{check, huffman, tans, Corrupt, Res};
 mod nested;
 mod rle;
 
+pub(crate) use nested::arrays;
+
 const DEEPEST: u32 = 16;
 
 pub(crate) struct Head {

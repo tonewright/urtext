@@ -43,8 +43,8 @@ music an urtext is an edition that gives a score as its composer wrote it.
    tree, its types kept inside our crate. A reader of our own replaces it where it falls short on speed, copies or
    formats.
 
-9. **Zlib and Zstandard are read by [`zlib-rs`](https://crates.io/crates/zlib-rs) and Zstandard's own library**, Kraken
-   and LZ4 by ours. Both are open, tried for years on hostile files, and faster than what the other pak readers were timed with.
+9. **Zlib and Zstandard are read by [`zlib-rs`](https://crates.io/crates/zlib-rs) and Zstandard's own library**, Oodle's
+   and LZ4 by ours, each named in `urtext-blocks` alone, so that one is replaced there and no reader learns of it. Both are open, tried for years on hostile files, and faster than what the other pak readers were timed with.
    Against decoders of our own: more to prove, for formats few large games ship. Against Zstandard in Rust, `ruzstd`:
    no C compiler needed, and slower than the bar allows.
 
@@ -128,7 +128,7 @@ Not read yet, and asked by the bar:
   its own properties, in a form not read yet. And the structs the engine writes its own way that are listed as unread.
 - **IoStore tables after version 9**, which Unreal 6 writes, and an encrypted container that lists no path, as nothing in
   it says whether a key is right.
-- **Paks after version 12**, and blocks in Oodle's Mermaid, Selkie and Leviathan.
+- **Paks after version 12**.
 - **Static meshes**, and **a command-line tool**. The benchmark is not one.
 
 Outside it:

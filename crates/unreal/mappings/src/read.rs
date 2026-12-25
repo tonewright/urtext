@@ -33,7 +33,7 @@ const TYPES: [&str; 37] = [
 ];
 
 impl Mappings {
-    /// Reads a `.usmap` file, of any version up to 5, whole or packed with Oodle's Kraken or Zstandard; refused where it is
+    /// Reads a `.usmap` file, of any version up to 5, whole or packed by Oodle or in Zstandard; refused where it is
     /// packed otherwise.
     pub fn read(bytes: &[u8]) -> Result<Mappings, Refused> {
         let mut c = Cursor::new(bytes);

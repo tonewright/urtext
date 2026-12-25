@@ -1,11 +1,10 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+use crate::package::{FIVE, LARGE_WORLDS};
 use urtext_cursor::{Cursor, Refused};
 use Native::*;
 
-const FIVE: i32 = 1000;
-const LARGE_WORLDS: i32 = 1004;
 // Unreal 5.2 and 5.3 both state this one.
 const UNTOLD: i32 = 1009;
 
@@ -23,6 +22,8 @@ pub(crate) enum Native {
     Platform(usize),
     // The same, and a value for each quality level after their count.
     Quality(usize),
+    // So many lists of numbers of four bytes, one number, then so many lists.
+    Lists(usize, usize),
     // The struct it holds, how many bytes it takes, then those.
     Instanced,
     // A curve of values of so many bytes over a sequence's frames.
@@ -63,7 +64,7 @@ const NATIVE: [(&str, Native); 152] = [
     ("RelativeBodyFrameData", Unread), ("RelativeBodyGraphData", Unread), ("RichCurveKey", Bytes(27)), ("RigVMPropertyBag", Unread),
     ("Rotator", Reals(3, 0)), ("Rotator3d", Bytes(24)), ("Rotator3f", Bytes(12)), ("ScalarMaterialInput", Unread),
     ("SectionEvaluationDataTree", Unread), ("ShaderValueTypeHandle", Unread), ("ShadingModelMaterialInput", Unread), ("SimpleCurveKey", Bytes(8)),
-    ("SkeletalMeshSamplingLODBuiltData", Unread), ("SkeletalMeshSamplingRegionBuiltData", Unread), ("SmartName", Bytes(8)), ("SoftClassPath", Soft),
+    ("SkeletalMeshSamplingLODBuiltData", Lists(2, 0)), ("SkeletalMeshSamplingRegionBuiltData", Lists(4, 1)), ("SmartName", Bytes(8)), ("SoftClassPath", Soft),
     ("SoftObjectPath", Soft), ("Sphere", Reals(4, 0)), ("Sphere3d", Bytes(32)), ("Sphere3f", Bytes(16)), ("Spline", Unread),
     ("StateTreeInstanceData", Unread), ("StringAssetReference", Soft), ("StringClassReference", Soft), ("StringCurveKey", Unread),
     ("Timespan", Bytes(8)), ("Transform3d", Unread), ("Transform3f", Bytes(40)), ("TwoVectors", Reals(6, 0)), ("TypedParameter", Unread),
@@ -86,12 +87,17 @@ impl Native {
         match self {
             Reals(reals, bytes) => c.skip(if engine >= LARGE_WORLDS { 8 } else { 4 } * reals + bytes)?,
             Bytes(bytes) => c.skip(bytes)?,
-            Names => many(c, 8)?,
+            Names => _ = c.list(8)?,
             Platform(bytes) if c.bool()? => c.skip(bytes)?,
             Quality(bytes) => {
                 c.bool()?;
                 c.skip(bytes)?;
-                many(c, 4 + bytes)?;
+                c.list(4 + bytes)?;
+            }
+            Lists(before, after) => {
+                (0..before).try_for_each(|_| c.list(4).map(|_| ()))?;
+                c.skip(4)?;
+                (0..after).try_for_each(|_| c.list(4).map(|_| ()))?;
             }
             // Before 5.3 a byte comes first.
             Instanced if engine == UNTOLD => return Err(Refused::Layout("a struct 5.2 and 5.3 write otherwise")),
@@ -104,7 +110,7 @@ impl Native {
                 c.skip(2)?;
                 for _ in 0..2 {
                     let each = c.u32()? as usize;
-                    many(c, each)?;
+                    c.list(each)?;
                 }
                 c.skip(bytes)?;
                 c.bool()?;
@@ -126,11 +132,6 @@ impl Native {
         }
         Ok(())
     }
-}
-
-fn many(c: &mut Cursor, each: usize) -> Result<(), Refused> {
-    let count = c.u32()? as usize;
-    c.skip(count.checked_mul(each).ok_or(Refused::Short)?)
 }
 
 #[cfg(test)]

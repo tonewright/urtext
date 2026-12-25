@@ -127,6 +127,8 @@ fn every_kind_of_value_reads_to_its_end_by_its_mappings() {
         (Typed::Struct("Vector"), vec![0; 24], Value::Unread("Vector".into())),
         (Typed::Struct("LinearColor"), vec![0; 16], Value::Unread("LinearColor".into())),
         (Typed::Struct("GameplayTagContainer"), [int(1), name("Felt")].concat(), Value::Unread("GameplayTagContainer".into())),
+        (Typed::Struct("SkeletalMeshSamplingLODBuiltData"), [int(1), int(7), int(2), int(0), int(1), int(9)].concat(), Value::Unread("SkeletalMeshSamplingLODBuiltData".into())),
+        (Typed::Struct("SkeletalMeshSamplingRegionBuiltData"), [int(0), int(1), int(7), int(0), int(0), int(9), int(1), int(5)].concat(), Value::Unread("SkeletalMeshSamplingRegionBuiltData".into())),
         (Typed::Struct("PerPlatformInt"), [int(1), int(5)].concat(), Value::Unread("PerPlatformInt".into())),
         (Typed::Struct("PerQualityLevelInt"), [int(1), int(5), int(1), int(0), int(5)].concat(), Value::Unread("PerQualityLevelInt".into())),
         (Typed::Struct("InstancedStruct"), [int(-2), int(3), vec![1; 3]].concat(), Value::Unread("InstancedStruct".into())),

@@ -2,7 +2,7 @@
 name = "urtext-packages"
 version.workspace = true
 edition.workspace = true
-description = "Unreal Engine's cooked packages read without the engine, a pak's and a container's: names, imports and exports, and what Unreal 4's objects hold: a texture's levels, a skeletal mesh's sections and skeleton, a material instance's textures, tagged properties, a shader library's maps and shaders"
+description = "Unreal Engine's cooked packages read without the engine, a pak's and a container's: names, imports and exports, and what its objects hold: any object's properties, a texture's levels, a skeletal mesh's sections and skeleton, a material instance's textures, a shader library's maps and shaders"
 license.workspace = true
 publish.workspace = true
 

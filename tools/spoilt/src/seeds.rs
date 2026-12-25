@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use urtext_unreal_fixtures::{bulk, container, data_table, formatted, header_len, inline_maps, library, listing, morph_target, nameless, object, package, pak, pak_as, pak_deleting, scripts, skeletal_mesh_listing, texture, Bulk, Bundle, Cooked, Engine, Export, File, FixtureLod, FixtureSection, FrozenMap, Held, KEY, Layout, Material, Packing, Shelving, Shown, Typed, Usmap, W};
+use urtext_unreal_fixtures::{bulk, container, data_table, five_mappings, five_texture, formatted, header_len, inline_maps, library, listing, morph_target, nameless, object, package, pak, pak_as, pak_deleting, scripts, skeletal_mesh_listing, texture, Bulk, Bundle, Cooked, Engine, Export, File, FiveBuffers, FiveMesh, FiveMorph, FiveSkin, FixtureLod, FixtureSection, FrozenMap, Held, KEY, Layout, Material, Packing, Shelving, Shown, Typed, Usmap, FIVE_NAMES, W};
 
 use kraken_fixtures::{arrays, huffman, quantum, stream, Back, Distances, Lz, Run, KRAKEN};
 
@@ -122,7 +122,41 @@ fn bundles() -> Vec<Vec<u8>> {
         let (five, names, load) = scripts(&["/Script/Engine", "/Script/Engine/Lamp"]);
         joined(0, &of.bytes(), &joined(5, &usmap().bytes(), &if engine == Engine::Four { joined(4, &names, &load) } else { five }))
     }));
+    made.extend(fives());
     made
+}
+
+// A mesh and its morph target, and a texture, of each Unreal 5 whose form differs.
+fn fives() -> Vec<Vec<u8>> {
+    const CLASSES: [&str; 3] = ["/Script/Engine/SkeletalMesh", "/Script/Engine/MorphTarget", "/Script/Engine/Texture2D"];
+    let (five, ..) = scripts(&["/Script/Engine", CLASSES[0], CLASSES[1], CLASSES[2]]);
+    let apart = joined(5, &five_mappings().bytes(), &five);
+    let morph = |sourced, cooked, moved| FiveMorph { levels: 2, sourced, cooked, moved };
+    let kinds = [
+        (Engine::Five0, FiveSkin::Varying, FiveBuffers::Apart(0), morph(false, None, Some([(1, [1.0; 3]), (0, [0.5; 3])]))),
+        (Engine::Five2, FiveSkin::Finer, FiveBuffers::Apart(0), morph(false, None, None)),
+        (Engine::Five4, FiveSkin::Finer, FiveBuffers::Inline, morph(true, None, None)),
+        (Engine::Five6, FiveSkin::Varying, FiveBuffers::Paid(2), morph(true, Some(Some(true)), None)),
+    ];
+    kinds.into_iter().map(|(engine, skin, place, morph)| {
+        let mesh = FiveMesh { engine, skin, buffers: [FiveBuffers::Inline, place], cloth: 1 };
+        let len = mesh.level_buffers().len() as u64;
+        let mut stated = W::default();
+        stated.u32(0x40).u32(2).u32(2).u64(0).u8(8).u8(9);
+        let level = if engine == Engine::Five0 { stated.0 } else { vec![1, 0, 0, 0, 8, 9] };
+        let texture = five_texture((engine >= Engine::Five4).then_some(true), engine >= Engine::Five4, &[(64, level)]);
+        let of = Bundle {
+            engine,
+            names: FIVE_NAMES.to_vec(),
+            flags: 0x2000,
+            packages: vec!["/Game/Body/MI_Hair"],
+            imports: vec![Held::Package(0, "MI_Hair")],
+            exports: CLASSES.iter().zip([mesh.bytes(&[2]), morph.bytes(0), texture]).map(|(class, data)| Shown { name: "Root", outer: Held::Nothing, class: Held::Script(class), public: None, flags: 0, data }).collect(),
+            payloads: vec![(0, len, 0x1_0100, 0), (0, 2, 0x40, 0), (0, len, 0x40, 0)],
+            ..Bundle::default()
+        };
+        joined(1, &of.bytes(), &apart)
+    }).collect()
 }
 
 fn usmap() -> Usmap {

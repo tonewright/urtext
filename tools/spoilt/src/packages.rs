@@ -91,7 +91,7 @@ fn mesh(package: &Package, uexp: &[u8], payloads: &Payloads) {
     for lod in &mesh.lods {
         let Ok(Some(buffers)) = lod.buffers(payloads) else { continue };
         _ = (buffers.index(), buffers.indices(), buffers.positions(), buffers.vertices());
-        lod.sections.iter().for_each(|section| _ = buffers.influences(section, section.base_vertex).count());
+        lod.sections.iter().for_each(|section| [section.base_vertex, buffers.vertices().saturating_sub(1), u32::MAX].iter().for_each(|&vertex| _ = buffers.influences(section, vertex).count()));
     }
 }
 

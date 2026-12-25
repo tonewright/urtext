@@ -77,6 +77,12 @@ music an urtext is an edition that gives a score as its composer wrote it.
     the engine writes its own way looks like any other. Those known to be written so are listed by name, with their layout
     or with none. Against reading on: every property after it would be another's bytes.
 
+16. **Releases that share a version are told apart by what they wrote.** Unreal 5.2 and 5.3 share one, as 5.7 and 5.8 do, and
+    a container's package mostly states none, which leaves 5.4 beside 5.5 and 5.6 beside 5.7. A texture's flag is one where no
+    format's name and length come next; a level's buffers are a payload where the next number is one's; a morph target
+    is of the form that ends where its object does, and refused where two forms do and differ. Against asking the host for the release: decision
+    13 says why not.
+
 ## Steps
 
 | Step | Lands | Gate |
@@ -115,8 +121,9 @@ Unity reader is marked early until it meets the same rows.
 
 Not read yet, and asked by the bar:
 
-- **What an object Unreal 5 cooked holds past its properties**, a texture's levels and a mesh's sections first, and a
-  `.uasset` it cooked into a pak.
+- **A `.uasset` Unreal 5 cooked into a pak**, a master material it cooked and its shader libraries.
+- **A morph target's movement packed for the graphics card**, as Unreal 5 cooks it for a computer: how many vertices it moves
+  and in which sections is read, how far is not.
 - **An object of a class its package makes**, as a game's editor does, in a package without property names: the class says
   its own properties, in a form not read yet. And the structs the engine writes its own way that are listed as unread.
 - **IoStore tables after version 9**, which Unreal 6 writes, and an encrypted container that lists no path, as nothing in

@@ -9,6 +9,7 @@
 mod animation;
 mod bundle;
 mod container;
+mod five;
 mod library;
 mod mappings;
 mod nameless;
@@ -24,6 +25,7 @@ pub use animation::Animation;
 pub use bundle::{scripts, Bundle, Engine, Held, Payload, Shown};
 pub use container::{container, listing, Cooked, Shelving};
 pub use library::library;
+pub use five::{five_mappings, five_texture, FiveBuffers, FiveMesh, FiveMorph, FiveSkin, FIVE_NAMES};
 pub use nameless::{complete, nameless};
 pub use mappings::{Slot, Typed, Usmap};
 pub use material::{inline_maps, FrozenMap, Material, Named};

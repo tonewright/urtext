@@ -115,7 +115,7 @@ to run both sides over a game of yours.
 | [`urtext-pak`](crates/unreal/pak) | Unreal's paks, versions 5 to 12, from Unreal 4.20 on: encrypted or not, stored or compressed; a whole file or a range of it |
 | [`urtext-iostore`](crates/unreal/iostore) | IoStore containers (`.utoc`, `.ucas`), table versions 1 to 9, from Unreal 4.25 on: a chunk found by its path or its id, whole or a range of it, encrypted or not, from one `.ucas` or several |
 | [`urtext-mounted`](crates/unreal/mounted) | Paks and containers mounted over each other, patches and deletions included, a file read by its path |
-| [`urtext-packages`](crates/unreal/packages) | A container's packages from Unreal 4.26 to 5.8, and a pak's from 4.20 to 4.27: names, imports, exports, each one's class and bytes; any object's properties, whether its package keeps their names or not; data tables, and material instances. From those Unreal 4 cooked, too: textures with every level, Oodle Texture's BC7Prep undone; skeletal meshes with their skeleton, sections, buffers and morph targets; materials; shader libraries |
+| [`urtext-packages`](crates/unreal/packages) | A container's packages from Unreal 4.26 to 5.8, and a pak's from 4.20 to 4.27: names, imports, exports, each one's class and bytes; any object's properties, whether its package keeps their names or not; data tables, and material instances; textures with every level, Oodle Texture's BC7Prep undone; skeletal meshes with their skeleton, sections, buffers and morph targets. From those Unreal 4 cooked, too: materials and shader libraries |
 | [`urtext-mappings`](crates/unreal/mappings) | A game's `.usmap` file, versions 0 to 5, whole or packed with Kraken or Zstandard: every class's properties and their types, and every enumeration's values |
 | [`urtext-blocks`](crates/unreal/blocks) | The compressed blocks in them: Oodle's Kraken, LZ4, Zlib, Gzip and Zstandard |
 | [`kraken`](crates/base/kraken), [`bc7prep`](crates/base/bc7prep), [`lz4-block`](crates/base/lz4-block) | The codecs, each on its own |
@@ -124,8 +124,9 @@ It has been run on one game's files, cooked by 4.26, on files made for its tests
 Unreal 4.27 to 5.6, on the containers of Unreal 5.8 CUE4Parse keeps for its own tests, and on paks of versions 5 to 11 and
 IoStore containers that [repak](https://github.com/trumank/repak) and [retoc](https://github.com/trumank/retoc) wrote or read alike. No other game's files have been tried.
 
-**What it does not read**, and CUE4Parse mostly does: what an object Unreal 5 cooked holds past its
-properties, a texture's levels or a mesh's sections; a `.uasset` Unreal 5 cooked into a pak; in a package without property
+**What it does not read**, and CUE4Parse mostly does: a master material, its shaders or a shader library Unreal 5 cooked,
+and how far a morph target moves each vertex where its cook packed that for the graphics card; cube, array and volume
+textures; a `.uasset` Unreal 5 cooked into a pak; in a package without property
 names, an object of a class made in the game's editor, which its `.usmap` leaves out, or holding one of the structs the engine
 writes its own way that are not known yet; what most of those hold, as a colour's or a vector's numbers; a `.usmap` packed
 with Brotli; paks before 5 or after 12, and those with a frozen index; blocks in Oodle's

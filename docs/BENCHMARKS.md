@@ -96,6 +96,15 @@ structs is not known, and none read otherwise. Of the packages retoc keeps, ever
 their package makes. Over one package in twenty of the game above, 167,202 objects, every material read as it did
 before Unreal 5's forms were added, and every property but two kinds of struct once taken for empty, now left unread.
 
+## Textures and meshes of Unreal 5
+
+Checked, not timed. Every level of the 2D textures CUE4Parse keeps, cooked by 5.8 with property names and without, 28 of
+each, has the same bytes as CUE4Parse reads, but for two virtual textures, which are refused; so do the skeletal mesh beside
+them, at both its levels, its skeleton, sections, indices, positions and weights, and its morph target. The textures
+retoc keeps, of 5.4, 5.5 and 5.6, read to their last level. No mesh cooked by 5.0 to 5.7 was at hand, nor a texture by 5.0 to
+5.3: those are read from files made here alone. Of the game above, one character mesh in six, 439 in all, reads as it did before,
+every vertex's weights with it.
+
 ## How
 
 - **The machine**: one desktop PC with a solid-state disk, Windows 11, each program pinned to the eight fast cores and

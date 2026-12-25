@@ -61,6 +61,13 @@ impl<'a> Cursor<'a> {
         Ok(self.take(N)?.try_into().expect("taken whole"))
     }
 
+    /// Passes a counted list of elements of `size` bytes over, and says how many it held.
+    pub fn list(&mut self, size: usize) -> Result<usize, Refused> {
+        let count = self.count()?;
+        self.skip(count.checked_mul(size).ok_or(Refused::Short)?)?;
+        Ok(count)
+    }
+
     /// The next number.
     pub fn u8(&mut self) -> Result<u8, Refused> {
         Ok(self.take(1)?[0])

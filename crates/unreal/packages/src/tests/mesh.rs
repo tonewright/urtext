@@ -55,6 +55,18 @@ fn a_slots_and_a_bones_name_keep_the_number_stored_beside_them() {
 }
 
 #[test]
+fn a_level_of_no_buffers_at_the_end_of_its_object_reads() {
+    let mut data = skeletal_mesh(&[FixtureLod { sections: sections(1), inline: true }], true, 9, 5);
+    let buffers = (4..data.len() - 4).rfind(|&n| data[data.len() - n - 4..data.len() - n] == (n as u32).to_le_bytes()).expect("the last level's size");
+    data.truncate(data.len() - buffers);
+    let size = data.len() - 4;
+    data[size..].fill(0);
+    let (uasset, uexp) = package(&[Export { class: -3, outer: 0, name: "SkeletalMesh", flags: 0, data }], 1, 0, None);
+    let package = Package::read(&uasset, &DEPARTING).expect("reads");
+    assert_eq!(SkeletalMesh::read(&package, &uexp).expect("reads").expect("a mesh").lods.len(), 1);
+}
+
+#[test]
 fn a_section_is_longer_only_where_the_package_holds_the_name_that_says_so() {
     let lods = [FixtureLod { sections: sections(1), inline: true }];
     let (mesh, _, _) = read(&lods, false, &[]);
@@ -85,7 +97,7 @@ fn listing(mesh: Vec<u8>, near: Vec<u8>) -> (usize, Morphs) {
 fn a_meshs_morph_targets_come_in_the_order_it_lists_them_each_with_its_name_and_what_it_moves_a_level() {
     let lods = [FixtureLod { sections: sections(1), inline: true }];
     let listed = |morphs: &[i32]| listing(skeletal_mesh_listing(morphs, &lods, true, 9, 5), morph_target_of(&[(3, &[0]), (1, &[1])])).1;
-    let target = |name: &str, entries: &[u32], sections: &[i32]| MorphTarget { name: name.to_string(), entries: entries.to_vec(), sections: sections.to_vec(), moved: Vec::new() };
+    let target = |name: &str, entries: &[u32], sections: &[i32]| MorphTarget { name: name.to_string(), entries: entries.to_vec(), sections: sections.to_vec(), moved: None };
     assert_eq!(listed(&[3, 2]), Ok((vec![1, 0], vec![target("MorphTarget_7", &[], &[]), target("MorphTarget", &[3, 1], &[0])])));
     assert_eq!([listed(&[2, 1]), listed(&[2, -4]), listed(&[2, 2])], [Ok((vec![1, 0], vec![])), Ok((vec![1, 0], vec![])), Ok((vec![1, 0], vec![]))]);
 }
@@ -100,8 +112,8 @@ fn a_walk_asked_to_keep_movement_holds_how_far_each_target_moves_each_vertex() {
     let package = Package::read(&uasset, &DEPARTING).expect("reads");
     let mesh = SkeletalMesh::read(&package, &uexp).expect("reads").expect("a mesh");
     let walked = |moved| mesh.morphs(&package, &uexp, moved).expect("walks").1.into_iter().map(|target| (target.entries, target.moved)).collect::<Vec<_>>();
-    assert_eq!(walked(true), [(vec![2], near.to_vec()), (vec![1], far.to_vec())]);
-    assert_eq!(walked(false), [(vec![2], vec![]), (vec![1], vec![])]);
+    assert_eq!(walked(true), [(vec![2], Some(near.to_vec())), (vec![1], Some(far.to_vec()))]);
+    assert_eq!(walked(false), [(vec![2], None), (vec![1], None)]);
 }
 
 #[test]

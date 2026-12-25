@@ -4,9 +4,14 @@
 use crate::bulk::{bulk, Place};
 use crate::{property, Export, Package, Payloads};
 use bc7prep::Header;
+use crate::package::FIVE;
 use urtext_cursor::{Cursor, Refused};
 
 const OPT_DATA: u32 = 1 << 30;
+const CPU_COPY: u32 = 1 << 29;
+// Unreal 5.2 and 5.3, of which the later alone says whether a texture's levels are its own, and those after.
+const FLAGGED: std::ops::RangeInclusive<i32> = 1009..=1011;
+const DERIVED: usize = 16;
 const MOST_LEVELS: usize = 32;
 
 /// One level of a texture: its size, where its bytes lie and the rearrangement Oodle Texture stored them in.
@@ -42,12 +47,13 @@ pub struct Unprep {
 
 impl Texture {
     /// The texture `package` exports, its levels where its own platform data places them or, where it keeps none,
-    /// where the Oodle storage provider beside it does; none where it exports no `Texture2D`.
+    /// where the Oodle storage provider beside it does; none where it exports no `Texture2D`. Where neither does, Unreal 4's
+    /// has no levels, and Unreal 5's is refused.
     pub fn read(package: &Package, uexp: &[u8]) -> Result<Option<Texture>, Refused> {
         let Some((n, export)) = package.exports().iter().enumerate().find(|(_, e)| !e.is_default() && package.class(e) == Some("Texture2D")) else {
             return Ok(None);
         };
-        package.four()?;
+        let engine = package.released()?;
         let located = package.located(export, uexp)?;
         let (data, at) = (located.data, located.at);
         let mut c = Cursor::new(data);
@@ -62,26 +68,33 @@ impl Texture {
         if !c.bool()? {
             return Err(Refused::Layout("a texture not cooked"));
         }
-        let with_data = match package.departures().levels_flagged {
+        let with_data = match package.departures().levels_flagged || FLAGGED.contains(&engine) {
             // The flag is written only where what follows is not a format's name and offset.
-            true => {
-                let mut peek = Cursor::new(&data[c.at()..]);
-                let (index, number, skip) = (peek.i32()?, peek.i32()?, peek.i32()?);
-                index > 0 && number == 0 && skip > 0 || c.bool()?
-            }
-            false => true,
+            true => formatted(c.clone()) || c.bool()?,
+            false => engine < *FLAGGED.start() || c.bool()?,
         };
         let mut texture = None;
         each_format(&mut c, package, located.cooked, |c| {
+            // Whether the levels lie in the editor's own store, and room for its key.
+            if engine >= FIVE && c.take(DERIVED)?[0] != 0 {
+                return Err(Refused::Layout("a texture whose levels are not cooked"));
+            }
             let (_, _, packed) = (c.i32()?, c.i32()?, c.u32()?);
             let format = c.fstring()?.into_owned();
             if packed & OPT_DATA != 0 {
                 c.skip(8)?;
             }
+            if packed & CPU_COPY != 0 {
+                c.skip(3 * 4 + 1 + 1)?;
+                let copy = usize::try_from(c.u64()?).map_err(|_| Refused::Short)?;
+                c.skip(copy)?;
+            }
             c.skip(4)?;
             let mut levels = Vec::new();
             for _ in 0..counted(c)? {
-                c.bool()?;
+                if engine < FIVE {
+                    c.bool()?;
+                }
                 let place = if with_data { bulk(c, package, at)? } else { Place::Absent };
                 let (width, height) = (c.u32()?, c.u32()?);
                 c.skip(4)?;
@@ -95,7 +108,11 @@ impl Texture {
         })?;
         let Some(mut texture) = texture else { return Ok(None) };
         if !with_data {
-            texture.levels = provided(package, uexp, n)?.unwrap_or_default();
+            texture.levels = match provided(package, uexp, n)? {
+                Some(levels) => levels,
+                None if engine < FIVE => Vec::new(),
+                None => return Err(Refused::Layout("a texture whose levels another object keeps")),
+            };
         }
         Ok(Some(texture))
     }
@@ -130,8 +147,16 @@ pub fn dxgi(format: &str) -> Option<u32> {
         "PF_R8G8B8A8" => 28,
         "PF_G8" => 61,
         "PF_FloatRGBA" => 10,
+        "PF_G16" => 56,
+        "PF_R16F" => 54,
         _ => return None,
     })
+}
+
+// Whether a pixel format's name and how long what it states is come next: a flag before them would make that length one past
+// four bytes.
+fn formatted(mut c: Cursor) -> bool {
+    c.skip(8).is_ok() && matches!(c.i64(), Ok(1..=0xffff_ffff))
 }
 
 fn counted(c: &mut Cursor) -> Result<usize, Refused> {
@@ -151,7 +176,7 @@ fn each_format(c: &mut Cursor, package: &Package, cooked: u64, mut first: impl F
         }
         let here = c.at() as u64;
         let skip = c.i64()?;
-        let next = match package.departures().offsets_from_here {
+        let next = match package.departures().offsets_from_here || package.engine >= FIVE {
             true => here.checked_add_signed(skip),
             false => u64::try_from(skip).ok().and_then(|skip| skip.checked_sub(cooked)),
         };

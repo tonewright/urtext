@@ -2,9 +2,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use std::borrow::Cow;
+use crate::package::FIVE;
 use urtext_cursor::{Cursor, Refused};
 
-const FIVE: i32 = 1000;
 // Texts one in another, deeper than any author nests them.
 const DEEPEST: usize = 16;
 

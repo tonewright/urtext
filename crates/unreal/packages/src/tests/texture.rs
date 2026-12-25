@@ -37,6 +37,13 @@ fn a_texture_finds_each_level_inline_at_its_uexp_end_in_its_ubulk_its_uptnl_or_n
 }
 
 #[test]
+fn a_texture_flagged_as_keeping_no_levels_beside_no_provider_has_none() {
+    let data = texture(true, Some(false), &[(64, Bulk::Unused)], false, header_len(1));
+    let (texture, _) = read(&[Export { class: -1, outer: 0, name: "T_Skin", flags: 0, data }], true);
+    assert_eq!(texture.expect("reads").expect("a texture").levels, []);
+}
+
+#[test]
 fn a_texture_flagged_as_keeping_no_levels_takes_them_from_its_provider_rearranged_ones_put_back() {
     let header = header_len(2);
     let block: Vec<u8> = (100..116).collect();

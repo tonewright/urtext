@@ -118,6 +118,10 @@ pub(crate) struct Located<'b> {
 
 // The objects an import may lie in, one in another; outers that name each other end here.
 const DEEPEST: usize = 64;
+/// Every Unreal 5 is of this version or a later one, and every Unreal 4 of an earlier.
+pub(crate) const FIVE: i32 = 1000;
+// Where the engine's own numbers for places grew to eight bytes: Unreal 5's first release.
+pub(crate) const LARGE_WORLDS: i32 = 1004;
 
 impl<'a> Package<'a> {
     /// Reads its objects' properties by `mappings` where it keeps no property's name, as most games of Unreal 5 ship; without
@@ -285,6 +289,11 @@ impl<'a> Package<'a> {
         }
     }
 
+    // Whether its header lists a payload by the number `n`.
+    pub(crate) fn payload(&self, n: i32) -> bool {
+        usize::try_from(n).is_ok_and(|n| n < self.resources.len())
+    }
+
     // Where in its `.uexp` the cook's place `offset` is; a container's package keeps none by it.
     pub(crate) fn in_uexp(&self, offset: u64) -> Option<u64> {
         offset.checked_sub(self.header).filter(|_| self.links.is_none())
@@ -298,9 +307,20 @@ impl<'a> Package<'a> {
         self.departures
     }
 
-    // What an object writes after its properties is known of Unreal 4 alone.
+    // The engine's file version, where what an object writes after its properties is known: Unreal 4's and Unreal 5's from its
+    // first release on.
+    pub(crate) fn released(&self) -> Result<i32, Refused> {
+        if self.engine < FIVE || self.engine >= LARGE_WORLDS { Ok(self.engine) } else { Err(Refused::Version(self.engine.unsigned_abs())) }
+    }
+
+    /// Reads a number of eight bytes from Unreal 5 on and of four before, to a float.
+    pub(crate) fn real(&self, c: &mut Cursor) -> Result<f32, Refused> {
+        if self.engine >= LARGE_WORLDS { Ok(f64::from_bits(c.u64()?) as f32) } else { c.f32() }
+    }
+
+    // What a material writes after its properties is known of Unreal 4 alone.
     pub(crate) fn four(&self) -> Result<(), Refused> {
-        if self.engine < 1000 { Ok(()) } else { Err(Refused::Version(self.engine.unsigned_abs())) }
+        if self.engine < FIVE { Ok(()) } else { Err(Refused::Version(self.engine.unsigned_abs())) }
     }
 }
 

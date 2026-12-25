@@ -4,7 +4,7 @@
 use crate::Package;
 use urtext_cursor::{Cursor, Refused};
 
-/// A bone's rest transform, relative to its parent's: a rotation as a quaternion `x, y, z, w`, a translation and a
+/// A bone's rest transform, relative to its parent's, of floats whatever its engine keeps: a rotation as a quaternion `x, y, z, w`, a translation and a
 /// scale.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Pose {
@@ -44,7 +44,7 @@ pub(crate) fn read(c: &mut Cursor, package: &Package) -> Result<Vec<Bone>, Refus
     for bone in &mut bones {
         let mut floats = [0f32; 10];
         for f in &mut floats {
-            *f = c.f32()?;
+            *f = package.real(c)?;
         }
         bone.pose = Pose { rotation: [floats[0], floats[1], floats[2], floats[3]], translation: [floats[4], floats[5], floats[6]], scale: [floats[7], floats[8], floats[9]] };
     }

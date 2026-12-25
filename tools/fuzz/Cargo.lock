@@ -238,6 +238,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "urtext-ids"
+version = "0.1.0"
+dependencies = [
+ "cityhasher",
+]
+
+[[package]]
 name = "urtext-index"
 version = "0.1.0"
 dependencies = [
@@ -253,8 +260,8 @@ dependencies = [
  "read-at",
  "urtext-blocks",
  "urtext-cursor",
+ "urtext-ids",
  "urtext-index",
- "urtext-names",
 ]
 
 [[package]]
@@ -280,9 +287,6 @@ dependencies = [
 [[package]]
 name = "urtext-names"
 version = "0.1.0"
-dependencies = [
- "cityhasher",
-]
 
 [[package]]
 name = "urtext-packages"
@@ -291,6 +295,7 @@ dependencies = [
  "bc7prep",
  "lz4-block",
  "urtext-cursor",
+ "urtext-ids",
  "urtext-mappings",
  "urtext-names",
 ]
@@ -320,7 +325,7 @@ name = "urtext-unreal-fixtures"
 version = "0.1.0"
 dependencies = [
  "aes",
- "urtext-names",
+ "urtext-ids",
  "zlib-rs",
  "zstd-safe",
 ]

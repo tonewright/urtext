@@ -12,7 +12,7 @@ aes.workspace = true
 # A fixture packed by the codecs a container may name.
 zlib-rs.workspace = true
 # The hashes a container's package names others by.
-urtext-names.workspace = true
+urtext-ids.workspace = true
 zstd-safe.workspace = true
 
 [dev-dependencies]

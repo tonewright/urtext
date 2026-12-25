@@ -19,7 +19,7 @@ pub use id::{ChunkId, ChunkKind};
 pub use member::Member;
 pub use urtext_cursor::{Guid, Refused};
 pub use urtext_index::{Keep, Key, Keys, KeptNames};
-pub use urtext_names::PackageId;
+pub use urtext_ids::PackageId;
 
 #[cfg(test)]
 mod tests;

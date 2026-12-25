@@ -16,7 +16,7 @@ urtext-cursor.workspace = true
 # The keys, and the paths a table lists.
 urtext-index.workspace = true
 # The number a package is known by.
-urtext-names.workspace = true
+urtext-ids.workspace = true
 
 [dev-dependencies]
 # The containers its tests read, made in memory.

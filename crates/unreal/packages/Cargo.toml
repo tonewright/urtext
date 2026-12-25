@@ -13,6 +13,8 @@ bc7prep.workspace = true
 lz4-block.workspace = true
 # The properties of a game that ships its packages without their names.
 urtext-mappings.workspace = true
+# The number a container's package names another by.
+urtext-ids.workspace = true
 # How the engine compares two names.
 urtext-names.workspace = true
 # How the engine writes a package, a library read by range, and why one is not read.

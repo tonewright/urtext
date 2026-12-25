@@ -7,7 +7,8 @@ use crate::Departures;
 use std::borrow::Cow;
 use urtext_cursor::{Cursor, Refused};
 use urtext_mappings::Mappings;
-use urtext_names::{one_name, PackageId};
+use urtext_ids::PackageId;
+use urtext_names::one_name;
 
 pub(crate) const UNVERSIONED: u32 = 0x2000;
 const CLASS_DEFAULT: u32 = 0x10;

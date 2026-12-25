@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use urtext_names::{hashed, PackageId};
+use urtext_ids::{hashed, PackageId};
 
 use crate::W;
 

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use urtext_cursor::{Cursor, Refused};
-use urtext_names::PackageId;
+use urtext_ids::PackageId;
 
 const MAGIC: u32 = 0x496f_436e;
 const VERSIONS: std::ops::RangeInclusive<u32> = 1..=6;

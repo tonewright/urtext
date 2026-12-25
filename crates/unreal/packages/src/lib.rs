@@ -52,7 +52,7 @@ pub use static_mesh::StaticMesh;
 pub use texture::{dxgi, Level, Texture, Unprep};
 pub use urtext_cursor::{Ranges, Refused};
 pub use urtext_mappings::Mappings;
-pub use urtext_names::PackageId;
+pub use urtext_ids::PackageId;
 pub use value::Value;
 
 #[cfg(test)]

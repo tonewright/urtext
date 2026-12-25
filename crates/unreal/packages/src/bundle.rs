@@ -7,7 +7,7 @@ use crate::package::{spell, Import, Resource, UNVERSIONED};
 use crate::{Departures, Export, Name, Package, Scripts};
 use std::ops::Range;
 use urtext_cursor::{Cursor, Refused};
-use urtext_names::PackageId;
+use urtext_ids::PackageId;
 
 const EXPORT: usize = 72;
 const RESOURCE: usize = 32;

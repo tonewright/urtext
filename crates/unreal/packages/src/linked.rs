@@ -4,7 +4,7 @@
 use crate::{Package, Reference, Scripts};
 use std::borrow::Cow;
 use std::collections::HashMap;
-use urtext_names::{hashed, PackageId};
+use urtext_ids::{hashed, PackageId};
 
 const SCRIPT: u64 = 1;
 const PACKAGE: u64 = 2;

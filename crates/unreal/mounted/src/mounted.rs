@@ -3,7 +3,6 @@
 
 use hashbrown::{DefaultHashBuilder, HashTable};
 use read_at::ReadAt;
-use std::collections::HashSet;
 use std::hash::{BuildHasher, Hasher};
 use urtext_cursor::Refused;
 use urtext_iostore::{ChunkId, ChunkKind, PackageId};
@@ -31,6 +30,11 @@ impl Held {
     fn path<'a, S>(&self, layers: &'a [Layer<S>]) -> &'a str {
         layers[self.layer as usize].path(self.file as usize)
     }
+
+    // Whether it is the file at `path`, which hashes to `hash`.
+    fn is<S>(&self, hash: u32, path: &str, layers: &[Layer<S>]) -> bool {
+        self.hash == hash && self.path(layers).eq_ignore_ascii_case(path)
+    }
 }
 
 impl<S> Default for Mounted<S> {
@@ -43,14 +47,13 @@ impl<S: ReadAt> Mounted<S> {
     /// Mounts `archive` over those mounted before it; one not opened holds nothing, and changes nothing.
     pub fn mount(&mut self, archive: Archive<S>) {
         let Some(layer) = archive.layer() else { return };
-        let gone: HashSet<String> = match &layer {
-            Layer::Pak(_, pak) => pak.deleted().map(str::to_ascii_lowercase).collect(),
-            Layer::Container(_) => HashSet::new(),
-        };
-        if !gone.is_empty() {
-            let (sizes, layers): (HashSet<usize>, _) = (gone.iter().map(String::len).collect(), &self.layers);
-            let deleted = |path: &str| sizes.contains(&path.len()) && gone.contains(&path.to_ascii_lowercase());
-            self.files.retain(|held| !deleted(held.path(layers)));
+        if let Layer::Pak(_, pak) = &layer {
+            for path in pak.deleted() {
+                let hash = hash(&self.hasher, path);
+                if let Ok(held) = self.files.find_entry(spread(hash), |held| held.is(hash, path, &self.layers)) {
+                    held.remove();
+                }
+            }
         }
         self.over(layer);
     }
@@ -59,13 +62,14 @@ impl<S: ReadAt> Mounted<S> {
         let n = self.layers.len() as u32;
         self.layers.push(layer);
         let (layers, layer) = (&self.layers, &self.layers[n as usize]);
-        self.files.reserve(layer.len(), spread);
+        let placed = |held: &Held| spread(held.hash);
+        self.files.reserve(layer.len(), placed);
         for at in 0..layer.len() {
             let path = layer.path(at);
             let held = Held { hash: hash(&self.hasher, path), layer: n, file: at as u32 };
-            match self.files.find_mut(spread(&held), |other| other.hash == held.hash && other.path(layers).eq_ignore_ascii_case(path)) {
+            match self.files.find_mut(placed(&held), |under| under.is(held.hash, path, layers)) {
                 Some(under) => *under = held,
-                None => _ = self.files.insert_unique(spread(&held), held, spread),
+                None => _ = self.files.insert_unique(placed(&held), held, placed),
             }
         }
     }
@@ -191,7 +195,7 @@ impl<S: ReadAt> Mounted<S> {
 
     fn held(&self, path: &str) -> Option<&Held> {
         let hash = hash(&self.hasher, path);
-        self.files.find(spread(&Held { hash, layer: 0, file: 0 }), |held| held.hash == hash && held.path(&self.layers).eq_ignore_ascii_case(path))
+        self.files.find(spread(hash), |held| held.is(hash, path, &self.layers))
     }
 }
 
@@ -208,6 +212,6 @@ fn hash(hasher: &DefaultHashBuilder, path: &str) -> u32 {
 }
 
 // The table tells entries apart by their hash's highest bits and places them by its lowest.
-fn spread(held: &Held) -> u64 {
-    u64::from(held.hash).wrapping_mul(0x9e37_79b9_7f4a_7c15)
+fn spread(hash: u32) -> u64 {
+    u64::from(hash).wrapping_mul(0x9e37_79b9_7f4a_7c15)
 }

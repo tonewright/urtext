@@ -101,7 +101,7 @@ fn an_engines_version_is_the_packages_own_then_its_departures_then_what_its_head
     let given = Departures { unstated: Some(1013), ..Departures::STOCK };
     let version = |engine, stated, departures| {
         let bytes = Bundle { engine, stated, ..Bundle::default() }.bytes();
-        Package::in_container(&bytes, Shared::default(), departures).map(|package| package.engine)
+        Package::in_container(&bytes, Shared::default(), departures).map(|package| package.versions.oldest())
     };
     assert_eq!(Engine::ALL.map(|engine| version(engine, None, &Departures::STOCK)), [522, 1004, 1009, 1009, 1012, 1017].map(Ok));
     assert_eq!([version(Engine::Five4, None, &given), version(Engine::Four, None, &given)], [Ok(1013), Ok(522)]);

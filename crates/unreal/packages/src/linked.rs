@@ -13,7 +13,6 @@ const ANY: u32 = u32::MAX;
 // What a container's package writes by hash, and what became known of it since.
 #[derive(Default)]
 pub(crate) struct Links<'a> {
-    pub(crate) path: String,
     scripts: Option<&'a Scripts>,
     // The hashes an import names one of beside its package; none in Unreal 4, whose import is itself the hash of a path.
     hashes: Option<Vec<u64>>,

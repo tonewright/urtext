@@ -1,11 +1,11 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use crate::package::{FIVE, LARGE_WORLDS};
+use crate::versions::Versions;
 use urtext_cursor::{Cursor, Refused};
 use Native::*;
 
-// Unreal 5.2 and 5.3 both state this one.
+// The version Unreal 5.2 and 5.3 both state, which write one struct each its own way.
 const UNTOLD: i32 = 1009;
 
 /// How the engine writes a struct it does not write by its properties.
@@ -82,10 +82,10 @@ pub(crate) fn native(name: &str) -> Option<Native> {
 }
 
 impl Native {
-    /// Passes over one in `c`, as `engine` writes it.
-    pub(crate) fn pass(self, c: &mut Cursor, engine: i32) -> Result<(), Refused> {
+    /// Passes over one in `c`, as a package of `versions` writes it.
+    pub(crate) fn pass(self, c: &mut Cursor, versions: Versions) -> Result<(), Refused> {
         match self {
-            Reals(reals, bytes) => c.skip(if engine >= LARGE_WORLDS { 8 } else { 4 } * reals + bytes)?,
+            Reals(reals, bytes) => c.skip(if versions.five() { 8 } else { 4 } * reals + bytes)?,
             Bytes(bytes) => c.skip(bytes)?,
             Names => _ = c.list(8)?,
             Platform(bytes) if c.bool()? => c.skip(bytes)?,
@@ -100,9 +100,13 @@ impl Native {
                 (0..after).try_for_each(|_| c.list(4).map(|_| ()))?;
             }
             // Before 5.3 a byte comes first.
-            Instanced if engine == UNTOLD => return Err(Refused::Layout("a struct 5.2 and 5.3 write otherwise")),
             Instanced => {
-                c.skip(if engine < UNTOLD { 1 + 4 } else { 4 })?;
+                let bare = match (versions.since(UNTOLD)?, versions.since(UNTOLD + 1)) {
+                    (false, _) => false,
+                    (true, Ok(true)) => true,
+                    _ => return Err(Refused::Unsure),
+                };
+                c.skip(if bare { 4 } else { 1 + 4 })?;
                 let bytes = c.count()?;
                 c.skip(bytes)?;
             }
@@ -115,7 +119,7 @@ impl Native {
                 c.skip(bytes)?;
                 c.bool()?;
                 c.skip(8)?;
-                if engine >= FIVE {
+                if versions.five() {
                     c.bool()?;
                 }
             }

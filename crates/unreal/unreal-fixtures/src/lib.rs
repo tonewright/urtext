@@ -2,13 +2,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! Unreal files made in memory for tests: a pak or an IoStore container of any version, its files packed by any codec and
-//! encrypted whole or in part, and a package exporting a texture, an Oodle storage provider, a skeletal or static mesh, a morph target, a material instance and the
+//! encrypted whole or in part, a package of Unreal 5 as either keeps it, and a package exporting a texture, an Oodle storage provider, a skeletal or static mesh, a morph target, a material instance and the
 //! shader maps it keeps inline, an animation notify, a data table or imports alone, and a shader library, laid out as
 //! `urtext-pak`, `urtext-iostore` and `urtext-packages` read them, with each departure from the engine they know.
 
 mod animation;
 mod bundle;
 mod container;
+mod filed;
 mod five;
 mod library;
 mod mappings;
@@ -25,6 +26,7 @@ mod tagged;
 pub use animation::Animation;
 pub use bundle::{scripts, Bundle, Engine, Held, Payload, Shown};
 pub use container::{container, listing, Cooked, Shelving};
+pub use filed::Filed;
 pub use library::library;
 pub use five::{five_mappings, five_texture, FiveBuffers, FiveMesh, FiveMorph, FiveSkin, FIVE_NAMES};
 pub use nameless::{complete, nameless};

@@ -3,6 +3,7 @@
 
 use crate::batch::{batch, run};
 use crate::linked::Links;
+use crate::versions::Versions;
 use crate::package::{spell, Import, Resource, UNVERSIONED};
 use crate::{Departures, Export, Name, Package, Scripts};
 use std::ops::Range;
@@ -15,12 +16,8 @@ const SERIALIZE: u32 = 1;
 // Unreal 4's header is of this length, and its names follow it at once. In Unreal 5's the word that says so is where the
 // names, one at least, have already ended: at 71 or past it.
 const FOUR: u32 = 64;
-const FIVE: std::ops::RangeInclusive<i32> = 1000..=1018;
-// The oldest version of each shape a header has.
-const SHAPES: [i32; 4] = [1004, 1009, 1012, 1017];
 // The newest header of 5.8; the next, of Unreal 6, places payloads after the exports.
 const NEWEST: u32 = 3;
-const NEWEST_FOUR: i32 = 522;
 
 /// What a container's packages are read with that they do not hold themselves.
 #[derive(Clone, Default)]
@@ -57,7 +54,7 @@ impl<'a> Package<'a> {
 
     /// Reads the header of a container's package, as Unreal Engine 4.26 to 5.8 cooked it: `bytes` are the whole package, or
     /// its header alone, which is enough to [`Package::link`] others to it.
-    /// An engine version it does not state is `departures`' or, where they give none, the oldest that writes its header so.
+    /// An engine version it does not state is `departures`' or, where they give none, one its header could be of.
     pub fn in_container(bytes: &'a [u8], shared: Shared<'a>, departures: &'a Departures) -> Result<Package<'a>, Refused> {
         let mut c = Cursor::new(bytes);
         c.seek(24)?;
@@ -77,9 +74,9 @@ fn four<'a>(bytes: &'a [u8], shared: Shared<'a>, departures: &'a Departures) -> 
     c.skip(8)?;
     let [imports, exports, bundles, graph, graph_len] = words(&mut c)?;
     let names = run(within(bytes, names..names.checked_add(names_len).ok_or(Refused::Short)?)?)?;
-    let engine = departures.unstated.filter(|engine| *engine < *FIVE.start()).unwrap_or(NEWEST_FOUR);
+    let versions = departures.given(false)?.unwrap_or(Versions::LAST_FOUR);
     let links = Links::new(shared.scripts, None);
-    let mut package = begun(names, flags, engine, links, own, departures)?;
+    let mut package = begun(names, flags, versions, links, own, departures)?;
     package.maps(bytes, Maps { imports: imports..exports, exports: exports..bundles }, cooked)?;
 
     let mut c = Cursor::new(within(bytes, bundles..graph)?);
@@ -135,22 +132,20 @@ fn five<'a>(bytes: &'a [u8], shared: Shared<'a>, departures: &'a Departures) -> 
     let objects = if celled { words::<2>(&mut c)?[0] } else { bundles };
     let names = batch(&mut c)?;
     let resources = resources(&mut c, hashes)?;
-    let shape = match &resources {
-        Some(_) if celled => SHAPES[3],
-        Some((true, _)) => SHAPES[2],
-        Some(_) => SHAPES[1],
+    let shown = match &resources {
+        Some(_) if celled => Versions::from_to(6, 8),
+        Some((true, _)) => Versions::from_to(4, 5),
+        Some(_) => Versions::from_to(2, 3),
         None if single => return Err(Refused::Layout("a package's payloads, listed after its exports")),
-        None => SHAPES[0],
+        None => Versions::from_to(0, 1),
     };
-    let told = stated.or(departures.unstated.filter(|engine| engine >= FIVE.start()));
-    let engine = told.unwrap_or(shape);
-    if !FIVE.contains(&engine) {
-        return Err(Refused::Version(engine.unsigned_abs()));
-    }
+    let versions = match stated {
+        Some(version) => Versions::told(version, true)?,
+        None => departures.given(true)?.unwrap_or(shown),
+    };
     let hashes = within(bytes, hashes..imports)?.as_chunks().0.iter().map(|hash| u64::from_le_bytes(*hash)).collect();
     let links = Links::new(shared.scripts, Some(hashes));
-    let mut package = begun(names, flags, engine, links, own, departures)?;
-    package.guessed = told.is_none();
+    let mut package = begun(names, flags, versions, links, own, departures)?;
     package.resources = resources.map(|(_, held)| held).unwrap_or_default();
     package.maps(bytes, Maps { imports: imports..exports, exports: exports..objects }, cooked)?;
     if single {
@@ -174,19 +169,13 @@ fn five<'a>(bytes: &'a [u8], shared: Shared<'a>, departures: &'a Departures) -> 
     }
 }
 
-/// The oldest version whose header is written as `engine`'s is, where that is one of Unreal 5's.
-pub(crate) fn shaped(engine: i32) -> Option<i32> {
-    SHAPES.into_iter().rev().find(|&shape| shape <= engine).filter(|_| FIVE.contains(&engine))
-}
-
-fn begun<'a>(names: Vec<std::borrow::Cow<'a, str>>, flags: u32, engine: i32, mut links: Links<'a>, own: Name, departures: &'a Departures) -> Result<Package<'a>, Refused> {
+fn begun<'a>(names: Vec<std::borrow::Cow<'a, str>>, flags: u32, versions: Versions, links: Links<'a>, own: Name, departures: &'a Departures) -> Result<Package<'a>, Refused> {
     let unversioned = flags & UNVERSIONED != 0;
-    let mut package = Package { names, imports: Vec::new(), exports: Vec::new(), header: 0, bulk_start: 0, unversioned, engine, guessed: false, links: None, resources: Vec::new(), departures, mappings: None };
+    let mut package = Package { path: None, names, imports: Vec::new(), exports: Vec::new(), header: 0, bulk_start: 0, unversioned, versions, paths_listed: false, links: Some(links), resources: Vec::new(), departures, mappings: None };
     if own.index() >= package.names.len() {
         return Err(Refused::Layout("a name"));
     }
-    links.path = package.spelled(own).into_owned();
-    package.links = Some(links);
+    package.path = Some(package.spelled(own).into_owned().into());
     Ok(package)
 }
 

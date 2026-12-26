@@ -306,7 +306,7 @@ impl<'p, 'a> Walk<'p, 'a> {
         match self.native(kind) {
             Some(Native::Soft) => return self.soft(c),
             Some(native) => {
-                native.pass(c, self.package.engine)?;
+                native.pass(c, self.package.versions)?;
                 return self.unread(kind);
             }
             None => {}
@@ -318,20 +318,22 @@ impl<'p, 'a> Walk<'p, 'a> {
         Ok(self.kept(|| Value::Struct(fields)))
     }
 
-    fn soft(&mut self, c: &mut Cursor) -> Result<Value<'p>, Refused> {
+    pub(crate) fn soft(&mut self, c: &mut Cursor) -> Result<Value<'p>, Refused> {
         let package = self.package;
-        if package.guessed && package.engine < PATHS_IN_TWO {
-            return Err(Refused::Layout("a path 5.0 and 5.1 write otherwise"));
+        if package.paths_listed {
+            return Err(Refused::Layout("a path its package lists in its header"));
         }
+        let in_two = package.versions.since(PATHS_IN_TWO)?;
         let mut path = self.named(c)?;
-        if package.engine >= PATHS_IN_TWO {
+        if in_two {
             let object = package.name(c)?;
             if self.keep && !package.is(object, "None") {
                 path = self.worded([&path, ".", &package.spelled(object)].concat().into())?;
             }
         }
         // The path of an object inside that one.
-        if package.engine >= PATHS_IN_UTF8 {
+        // As long either way, but where it is in UTF-16, which one that may be of both is taken for.
+        if package.versions.since(PATHS_IN_UTF8) == Ok(true) {
             let count = c.count()?;
             c.skip(count)?;
         } else {
@@ -375,7 +377,7 @@ impl<'p, 'a> Walk<'p, 'a> {
                 let text = String::from_utf8_lossy(c.take(count)?);
                 self.text(&text)?
             }
-            "TextProperty" => match text(c, self.package.engine)? {
+            "TextProperty" => match text(c, self.package.versions)? {
                 Some(source) => self.text(&source)?,
                 None => self.passed(c, 0, kind)?,
             },

@@ -7,7 +7,9 @@ use std::borrow::Cow;
 /// nowhere. A studio that changes its engine changes these, and nothing in a package says so.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Departures {
-    /// The engine's file version a package stating none was cooked at (522 is 4.26's and 4.27's); refused where none.
+    /// The engine's file version a package stating none was cooked at (522 is 4.26's and 4.27's). Unreal 4's says nothing of
+    /// a package of Unreal 5, nor the other way. Where it says none, one of Unreal 5 or of a container is read by what its
+    /// header shows, and a pak's of Unreal 4 is refused.
     pub unstated: Option<i32>,
     /// Whether a texture may state, before its formats, whether its levels hold their bytes.
     pub levels_flagged: bool,

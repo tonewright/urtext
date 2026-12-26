@@ -30,7 +30,7 @@ under the same [Apache License 2.0](crates/unreal/pak/LICENSE-APACHE), rewritten
 
 Where an engine's packages depart from the stock ones, which [`urtext-packages`](crates/unreal/packages) reads by its
 caller's word, was worked out beside CUE4Parse's readers and checked against a game's files. How an IoStore table, a
-header of its packages and a package in it are laid out was learnt from CUE4Parse and from
+header of its packages, a package in it and Unreal 5's `.uasset` are laid out was learnt from CUE4Parse and from
 [retoc](https://github.com/trumank/retoc), under the MIT licence; how a `.usmap` file, Unreal 5's properties, textures and meshes and the structs
 an engine writes its own way are, from CUE4Parse. No code of either is in their readers.
 

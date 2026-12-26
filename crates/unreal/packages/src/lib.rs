@@ -32,6 +32,7 @@ mod text;
 mod texture;
 mod typed;
 mod value;
+mod versions;
 mod vertices;
 
 pub use buffers::{Buffers, Influence};

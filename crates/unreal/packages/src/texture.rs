@@ -4,14 +4,13 @@
 use crate::bulk::{bulk, Place};
 use crate::{property, Export, Package, Payloads};
 use bc7prep::Header;
-use crate::package::FIVE;
 use urtext_cursor::{Cursor, Refused};
 
 const NUMBER: Refused = Refused::Layout("a level's number");
 const OPT_DATA: u32 = 1 << 30;
 const CPU_COPY: u32 = 1 << 29;
-// Unreal 5.2 and 5.3, of which the later alone says whether a texture's levels are its own, and those after.
-const FLAGGED: std::ops::RangeInclusive<i32> = 1009..=1011;
+// The version Unreal 5.2 and 5.3 share: the later, and every one after, says whether a texture's levels are its own.
+const FLAGGED: i32 = 1009;
 const DERIVED: usize = 16;
 const MOST_LEVELS: usize = 32;
 
@@ -56,7 +55,7 @@ impl Texture {
         let Some((n, export)) = package.exports().iter().enumerate().find(|(_, e)| !e.is_default() && package.class(e) == Some("Texture2D")) else {
             return Ok(None);
         };
-        let engine = package.released()?;
+        let five = package.versions.five();
         let located = package.located(export, uexp)?;
         let (data, at) = (located.data, located.at);
         let mut c = Cursor::new(data);
@@ -71,15 +70,13 @@ impl Texture {
         if !c.bool()? {
             return Err(Refused::Layout("a texture not cooked"));
         }
-        let with_data = match package.departures().levels_flagged || FLAGGED.contains(&engine) {
-            // The flag is written only where what follows is not a format's name and offset.
-            true => formatted(c.clone()) || c.bool()?,
-            false => engine < *FLAGGED.start() || c.bool()?,
-        };
+        // The flag is written only where what follows is not a format's name and offset.
+        let flagged = (package.departures().levels_flagged || package.versions.since(FLAGGED)?) && !formatted(c.clone());
+        let with_data = !flagged || c.bool()?;
         let mut texture = None;
         each_format(&mut c, package, located.cooked, |c| {
             // Whether the levels lie in the editor's own store, and room for its key.
-            if engine >= FIVE && c.take(DERIVED)?[0] != 0 {
+            if five && c.take(DERIVED)?[0] != 0 {
                 return Err(Refused::Layout("a texture whose levels are not cooked"));
             }
             let (_, _, packed) = (c.i32()?, c.i32()?, c.u32()?);
@@ -95,7 +92,7 @@ impl Texture {
             c.skip(4)?;
             let mut levels = Vec::new();
             for _ in 0..counted(c)? {
-                if engine < FIVE {
+                if !five {
                     c.bool()?;
                 }
                 let place = if with_data { bulk(c, package, at)? } else { Place::Absent };
@@ -113,7 +110,7 @@ impl Texture {
         if !with_data {
             texture.levels = match provided(package, uexp, n)? {
                 Some(levels) => levels,
-                None if engine < FIVE => Vec::new(),
+                None if !five => Vec::new(),
                 None => return Err(Refused::Layout("a texture whose levels another object keeps")),
             };
         }
@@ -183,7 +180,7 @@ fn each_format(c: &mut Cursor, package: &Package, cooked: u64, mut first: impl F
         }
         let here = c.at() as u64;
         let skip = c.i64()?;
-        let next = match package.departures().offsets_from_here || package.engine >= FIVE {
+        let next = match package.departures().offsets_from_here || package.versions.five() {
             true => here.checked_add_signed(skip),
             false => u64::try_from(skip).ok().and_then(|skip| skip.checked_sub(cooked)),
         };

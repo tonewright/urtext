@@ -3,15 +3,14 @@
 
 use std::collections::BTreeMap;
 
-use crate::package::FIVE;
+use crate::versions::Versions;
 use crate::{property, Export, Package, Reference, SkeletalMesh};
 use urtext_cursor::{Cursor, Refused};
 
 const DELTA: usize = 28;
-// Unreal 5.4 and 5.6: one after each names the file it was made from, and one after that may be packed. Neither release
-// after them is told from them by a package that states no version.
-const UNSOURCED: i32 = 1012;
-const UNPACKED: i32 = 1017;
+// Unreal 5.5, the first to name the file each level was made from, and 5.7, the first that may be packed.
+const SOURCED: i32 = 1013;
+const PACKED: i32 = 1018;
 
 /// A shape a mesh's vertices move to: its name, and what it moves at each level.
 #[derive(Clone, Debug, PartialEq)]
@@ -66,16 +65,10 @@ struct Form {
     packed: bool,
 }
 
-fn forms(engine: i32, guessed: bool) -> &'static [Form] {
+// The forms a package may write one in.
+fn forms(versions: Versions) -> &'static [Form] {
     const FORMS: [Form; 4] = [Form { five: false, sourced: false, packed: false }, Form { five: true, sourced: false, packed: false }, Form { five: true, sourced: true, packed: false }, Form { five: true, sourced: true, packed: true }];
-    match () {
-        () if engine < FIVE => &FORMS[..1],
-        () if engine == UNSOURCED && guessed => &FORMS[1..3],
-        () if engine <= UNSOURCED => &FORMS[1..2],
-        () if engine == UNPACKED && guessed => &FORMS[2..],
-        () if engine <= UNPACKED => &FORMS[2..3],
-        () => &FORMS[3..],
-    }
+    &FORMS[versions.passed(&[Versions::FIVE, SOURCED, PACKED])]
 }
 
 fn morph_target(package: &Package, export: &Export, uexp: &[u8], moved: bool) -> Result<(MorphTarget, bool), Refused> {
@@ -83,7 +76,7 @@ fn morph_target(package: &Package, export: &Export, uexp: &[u8], moved: bool) ->
     property::object(&mut c, package, export)?;
     c.skip(2)?;
     let name = package.spelled(export.name).into_owned();
-    match forms(package.released()?, package.guessed) {
+    match forms(package.versions) {
         &[form] => levels(&mut c, name, form, moved),
         // It ends where its object does in its own form alone, but for one of no levels, alike in several. Where it is spoilt
         // past its first level it ends so in none, and that level stands if every form reads it alike.

@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use crate::bundle;
 use crate::linked::Links;
+use crate::versions::Versions;
 use crate::Departures;
 use std::borrow::Cow;
 use urtext_cursor::{Cursor, Refused};
@@ -102,22 +102,23 @@ impl Reference<'_> {
 /// and the objects it exports. What reads an object takes the bytes its objects lie in as `uexp`: the `.uexp`, or the whole
 /// of a container's package.
 pub struct Package<'a> {
+    pub(crate) path: Option<Cow<'a, str>>,
     pub(crate) names: Vec<Cow<'a, str>>,
     pub(crate) imports: Vec<Import>,
     pub(crate) exports: Vec<Export>,
     pub(crate) header: u64,
     pub(crate) bulk_start: i64,
     pub(crate) unversioned: bool,
-    pub(crate) engine: i32,
-    // Whether nothing says that version but the shape of its header, which several share.
-    pub(crate) guessed: bool,
+    pub(crate) versions: Versions,
+    // Whether its header lists paths its objects then name by number.
+    pub(crate) paths_listed: bool,
     pub(crate) links: Option<Links<'a>>,
     pub(crate) resources: Vec<Resource>,
     pub(crate) departures: &'a Departures,
     pub(crate) mappings: Option<&'a Mappings>,
 }
 
-// A payload a container's package places in its header.
+// A payload a package places in its header.
 pub(crate) struct Resource {
     pub(crate) offset: u64,
     pub(crate) len: u64,
@@ -133,18 +134,14 @@ pub(crate) struct Located<'b> {
 
 // The objects an import may lie in, one in another; outers that name each other end here.
 const DEEPEST: usize = 64;
-/// Every Unreal 5 is of this version or a later one, and every Unreal 4 of an earlier.
-pub(crate) const FIVE: i32 = 1000;
-// Where the engine's own numbers for places grew to eight bytes: Unreal 5's first release.
-pub(crate) const LARGE_WORLDS: i32 = 1004;
 
 impl<'a> Package<'a> {
     /// Reads its objects' properties by `mappings` where it keeps no property's name, as most games of Unreal 5 ship; without
     /// them those are refused with [`Refused::Unversioned`]. The engine they state is taken for its own where neither it nor
     /// its departures state one, and it could be.
     pub fn mapped(self, mappings: &'a Mappings) -> Package<'a> {
-        let told = mappings.version().filter(|&version| self.guessed && bundle::shaped(version) == Some(self.engine));
-        Package { mappings: Some(mappings), engine: told.unwrap_or(self.engine), guessed: self.guessed && told.is_none(), ..self }
+        let versions = mappings.version().map_or(self.versions, |told| self.versions.narrowed(told..=told));
+        Package { mappings: Some(mappings), versions, ..self }
     }
 
     /// Whether it keeps no property's name, so that reading what its objects hold takes [`Package::mapped`].
@@ -249,9 +246,9 @@ impl<'a> Package<'a> {
         imports.filter_map(|import| if let Import::Apart(object) = import { Some(*object) } else { None })
     }
 
-    /// The path the engine names it by, which a container's package states.
+    /// The path the engine names it by, which a container's package and one Unreal 5 cooked state.
     pub fn path(&self) -> Option<&str> {
-        self.links.as_ref().map(|links| &links.path[..])
+        self.path.as_deref()
     }
 
     /// The packages holding every object of the class named `class` it imports, where it knows the class of what it imports:
@@ -310,9 +307,10 @@ impl<'a> Package<'a> {
         usize::try_from(n).is_ok_and(|n| n < self.resources.len())
     }
 
-    // Where in its `.uexp` the cook's place `offset` is; a container's package keeps none by it.
+    // Where in its `.uexp` the cook's place `offset` is; a package whose header places its payloads keeps none by it, nor does
+    // a container's.
     pub(crate) fn in_uexp(&self, offset: u64) -> Option<u64> {
-        offset.checked_sub(self.header).filter(|_| self.links.is_none())
+        offset.checked_sub(self.header).filter(|_| self.links.is_none() && self.resources.is_empty())
     }
 
     pub(crate) fn bulk_start(&self) -> i64 {
@@ -323,20 +321,14 @@ impl<'a> Package<'a> {
         self.departures
     }
 
-    // The engine's file version, where what an object writes after its properties is known: Unreal 4's and Unreal 5's from its
-    // first release on.
-    pub(crate) fn released(&self) -> Result<i32, Refused> {
-        if self.engine < FIVE || self.engine >= LARGE_WORLDS { Ok(self.engine) } else { Err(Refused::Version(self.engine.unsigned_abs())) }
-    }
-
     /// Reads a number of eight bytes from Unreal 5 on and of four before, to a float.
     pub(crate) fn real(&self, c: &mut Cursor) -> Result<f32, Refused> {
-        if self.engine >= LARGE_WORLDS { Ok(f64::from_bits(c.u64()?) as f32) } else { c.f32() }
+        if self.versions.five() { Ok(f64::from_bits(c.u64()?) as f32) } else { c.f32() }
     }
 
     // What a material writes after its properties is known of Unreal 4 alone.
     pub(crate) fn four(&self) -> Result<(), Refused> {
-        if self.engine < FIVE { Ok(()) } else { Err(Refused::Version(self.engine.unsigned_abs())) }
+        if self.versions.five() { Err(Refused::Version(self.versions.oldest().unsigned_abs())) } else { Ok(()) }
     }
 }
 

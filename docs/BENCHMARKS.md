@@ -1,6 +1,6 @@
 # What reading costs
 
-**Status:** record, 2026-12-25. Urtext beside the other readers, CUE4Parse over one real game's files first: what was timed, how, how to run it again, and what was not measured.
+**Status:** record, 2026-12-26. Urtext beside the other readers, CUE4Parse over one real game's files first: what was timed, how, how to run it again, and what was not measured. What was read alike is in [CHECKED](CHECKED.md).
 
 ## Urtext beside CUE4Parse
 
@@ -53,11 +53,13 @@ ordinary use.
 | Those of the class that states the most | 410 ms | 188 ms |
 | List every package in the order they lie in | 676 ms | 179 ms |
 | Open the character files of the game, one resolution of textures | 552 ms | 66 ms |
+| The header of a made package of Unreal 4 in a pak: 80 names, 40 imports, 10 exports | 1.87 µs | 1.07 µs |
 
 Names were strings of their own and are borrowed now; a struct's list grew as it was read and is given its room once, and
 each struct was looked up by its name in a table of those the engine writes its own way. The order of the packages took a
 search for each one's second file, which lies beside the first in the index. Each pak mounted searched every path held
-for those it deletes, which are looked up now. The tool's `show` over the character files takes 7.3 s on sixteen threads
+for those it deletes, which are looked up now. A header's lists grew as they were read, and have their
+room at once; that row is the median of 201 rounds. The tool's `show` over the character files takes 7.3 s on sixteen threads
 and 34 s on one.
 
 ## Urtext beside repak
@@ -115,43 +117,6 @@ times faster over twelve rounds, the level ones on a busy machine. All 48 came b
 in both, and in [oozextract](https://crates.io/crates/oozextract) too. No game that ships Mermaid, Selkie or Leviathan
 in its paks was read, and Oodle's own decoder was not timed. The files are not in the repository, nor is the program
 that ran both.
-
-## Container packages beside retoc
-
-What was checked, not timed. Eleven packages Unreal 4.27, 5.4, 5.5 and 5.6 cooked, which retoc keeps for its own tests
-in both forms, read the same as their `.uasset`: every export's name, class, outer and bytes, and every import's package
-and name. Packages of the game above, which retoc rewrote for containers of 4.27, 5.0 and 5.1, did too; from 4.27's,
-every level of their textures came out alike. The layouts of 5.2 and 5.3 were read from files made here alone. An
-installed game's global container gave its script objects.
-
-## Properties with names and without
-
-Checked, not timed. CUE4Parse keeps for its own tests the same packages cooked by Unreal 5.8 twice, with property names
-and without, and the mappings that name them. 622 of 642 objects read the same both ways, enumerations' values compared
-by their last word; the other 20 were refused without names, as their class or one of their structs is not known, and
-none read otherwise. Of the packages retoc keeps, every object of 5.4's and 4.27's read by mappings of that engine, but
-for those of a class their package makes. Over one package in twenty of the game above, every material
-read as it did before Unreal 5's forms were added, and every property but two kinds of struct once taken for empty, now
-left unread.
-
-## Textures and meshes of Unreal 5
-
-Checked, not timed. Every level of the 2D textures CUE4Parse keeps, cooked by 5.8 with property names and without, 28 of
-each, has the same bytes as CUE4Parse reads, but for two virtual textures, which are refused; so do the skeletal mesh
-beside them, at both its levels, its skeleton, sections, indices, positions and weights, and its morph target. The
-textures retoc keeps, of 5.4, 5.5 and 5.6, read to their last level. No mesh cooked by 5.0 to 5.7 was at hand, nor a
-texture by 5.0 to 5.3: those are read from files made here alone. Of the game above, one character mesh in six
-reads as it did before, every vertex's weights with it.
-
-## Static meshes beside CUE4Parse
-
-Checked, not timed. Of the game above, one static mesh in four reads, at each of its levels, as CUE4Parse reads
-it: every section, index, position, tangent, texture coordinate and colour, and every slot's material. In a few, a
-slot's name begins or ends in a space or a new line, which CUE4Parse drops. All were read, each to the last byte of its
-object. Those CUE4Parse and retoc keep for their tests, cooked by 5.5, 5.6 and 5.8, three of them drawn by
-Nanite, came out alike too. No static mesh cooked by 4.27, 5.0 to 5.4 or 5.7 was at hand, nor one of Unreal 5 with a
-level streamed from a file apart, as nearly all of the game's first levels are: those are read from files made here
-alone. A skeletal mesh's vertices are read by the same code now, and those of the game's sampled read as they did.
 
 ## How
 

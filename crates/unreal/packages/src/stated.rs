@@ -121,7 +121,7 @@ impl Run {
 }
 
 fn tagged<'p, 'a>(c: &mut Cursor<'a>, package: &'p Package, object: bool, seen: &mut Seen<'_, 'p, 'a>) -> Result<(), Refused> {
-    if object && package.engine >= EXTENDED && c.u8()? & OVERRIDES != 0 {
+    if object && package.versions.since(EXTENDED)? && c.u8()? & OVERRIDES != 0 {
         c.skip(1)?;
     }
     let mut nodes = Nodes::default();
@@ -145,7 +145,7 @@ pub(crate) struct Head {
 /// The rest of a tag, its name read: its type into `nodes`.
 pub(crate) fn head(c: &mut Cursor, package: &Package, nodes: &mut Nodes) -> Result<Head, Refused> {
     let sized = |c: &mut Cursor| usize::try_from(c.i32()?).map_err(|_| Refused::Layout("a property's size"));
-    if package.engine >= COMPLETE {
+    if package.versions.since(COMPLETE)? {
         complete(c, package, nodes)?;
         let (size, flags) = (sized(c)?, c.u8()?);
         let index = if flags & INDEXED != 0 { c.u32()? } else { 0 };
@@ -176,7 +176,7 @@ pub(crate) fn head(c: &mut Cursor, package: &Package, nodes: &mut Nodes) -> Resu
     if c.u8()? != 0 {
         c.skip(16)?;
     }
-    if package.engine >= EXTENDED {
+    if package.versions.since(EXTENDED)? {
         extended(c)?;
     }
     Ok(Head { size, index, marks: Marks { truth, native: false } })

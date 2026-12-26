@@ -51,6 +51,9 @@ pub enum Refused {
     Layout(&'static str),
     /// A package whose properties need the game's mappings to read.
     Unversioned,
+    /// What the releases that could have cooked its package write differently, where nothing says which did: stating the
+    /// engine's version may settle it.
+    Unsure,
     /// A virtual texture, whose tiles this reader does not read.
     Virtual,
     /// The source failed to read.
@@ -69,6 +72,7 @@ impl fmt::Display for Refused {
             Refused::Corrupt => f.write_str("a block does not decompress"),
             Refused::Layout(what) => write!(f, "{what} holds what it cannot"),
             Refused::Unversioned => f.write_str("its properties need the game's mappings"),
+            Refused::Unsure => f.write_str("releases that could have written it write this differently, and nothing says which did"),
             Refused::Virtual => f.write_str("a virtual texture is not read"),
             Refused::Io(kind) => write!(f, "{kind}"),
         }

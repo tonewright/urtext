@@ -2,10 +2,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use std::borrow::Cow;
+use std::sync::LazyLock;
 
 use urtext_iostore::Header;
 use urtext_packages::{dxgi, find, inline_maps, parameter_of, properties, rows, texture_binds, Departures, Frozen, Lod, Mappings, MaterialInstance, Package, PackageId, Payloads, Scripts, ShaderLibrary, Shared, SkeletalMesh, StaticMesh, Texture, Unprep};
-use urtext_unreal_fixtures::{LONGER_SECTIONS, STILL_DEPARTS};
+use urtext_unreal_fixtures::{five_mappings, LONGER_SECTIONS, STILL_DEPARTS};
 
 use crate::parted;
 
@@ -22,13 +23,20 @@ pub(crate) static DEPARTING: Departures = Departures {
     frozen: Some(Frozen { textures: 0xb0, entry: 32 }),
 };
 
+static MAPPINGS: LazyLock<Mappings> = LazyLock::new(mapped);
+
+pub(crate) fn mapped() -> Mappings {
+    Mappings::read(&five_mappings().bytes()).expect("the fixtures' own")
+}
+
 /// The readers of a package and of every object in it: [`crate::joined`]'s flags, whose first bit says whether the
 /// engine departs, its `.uasset` and its `.uexp`, which stands for its `.ubulk` too.
 pub fn package(input: &[u8]) -> bool {
     let Some((flags, uasset, uexp)) = parted(input) else { return false };
     let departures = if flags & 1 == 0 { &DEPARTING } else { &Departures::STOCK };
     let Ok(package) = Package::read(uasset, departures) else { return false };
-    objects(&package, uexp);
+    _ = package.path();
+    objects(&package.mapped(&MAPPINGS), uexp);
     true
 }
 

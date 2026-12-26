@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use crate::{archives, Departures, Game, Keys, Mappings, Mounted, PackageId, PakDepartures, ReadAt, Reference, Refused, StaticMesh, Texture, Worker};
 use urtext_unreal_fixtures::{
-    container, five_mappings, header_len, listing, package, pak, scripts, texture, Bulk, Bundle, Cooked, Engine, Export, File, Held, Shelving, Shown, StillBuffers, StillMesh, BULK_START, FIVE_NAMES,
+    container, five_mappings, header_len, listing, package, pak, scripts, texture, Bulk, Bundle, Cooked, Engine, Export, File, Filed, Held, Shelving, Shown, StillBuffers, StillMesh, BULK_START, FIVE_NAMES,
 };
 
 #[derive(Clone)]
@@ -95,11 +95,14 @@ fn a_paks_package_with_no_objects_beside_it_is_refused_once_they_are_asked_for_a
 const MESH: &str = "/Script/Engine/StaticMesh";
 const HAIR: &str = "/Game/Body/MI_Hair";
 
-// A container of a mesh whose second level lies apart, `filler` bytes after it, and of the material it draws in.
-fn shelf(engine: Engine, release: Option<u8>, filler: usize) -> [(String, Disk); 2] {
+fn shown(name: &'static str, class: &'static str, data: Vec<u8>) -> Shown {
+    Shown { name, outer: Held::Nothing, class: Held::Script(class), public: Some(name), flags: 0, data }
+}
+
+// A mesh whose second level lies apart, `filler` bytes after it, and that level.
+fn mesh(engine: Engine, release: Option<u8>, filler: usize) -> (Bundle, Vec<u8>) {
     let mesh = StillMesh::plain(release, &[StillBuffers::Inline, StillBuffers::Apart(0)]);
     let level = mesh.level_buffers();
-    let shown = |name, class, data| Shown { name, outer: Held::Nothing, class: Held::Script(class), public: Some(name), flags: 0, data };
     let top = Bundle {
         engine,
         path: "/Game/Body/Top",
@@ -111,6 +114,12 @@ fn shelf(engine: Engine, release: Option<u8>, filler: usize) -> [(String, Disk);
         payloads: if engine < Engine::Five2 { vec![] } else { vec![(0, level.len() as u64, 0x1_0100, 0)] },
         ..Bundle::default()
     };
+    (top, level)
+}
+
+// A container of a mesh and of the material it draws in.
+fn shelf(engine: Engine, release: Option<u8>, filler: usize) -> [(String, Disk); 2] {
+    let (top, level) = mesh(engine, release, filler);
     let hair = Bundle { engine, path: HAIR, exports: vec![shown("Lace", MESH, vec![])], ..Bundle::default() };
     let (five, names, load) = scripts(&["/Script/Engine", MESH]);
     let (kinds, version) = if engine == Engine::Four { ([2, 3, 10], 3) } else { ([1, 2, 6], 5) };
@@ -153,6 +162,25 @@ fn a_containers_package_of_every_engine_reads_as_a_paks_does_its_classes_and_wha
                     assert_eq!(loaded.streams.buffers(lod).map(|read| read.map(|read| read.vertices())), Ok(Some(3)), "{engine:?} {filler}");
                 }
             }
+        }
+    }
+}
+
+#[test]
+fn a_package_unreal_5_cooked_reads_from_a_pak_as_from_a_container_and_names_what_it_imports_at_once() {
+    for (engine, release, version) in RELEASES.into_iter().skip(1) {
+        let (top, level) = mesh(engine, release, 0);
+        let (uasset, uexp) = top.filed(&Filed::of(version));
+        let files = [("Client/Content/Body/Top.uasset", uasset), ("Client/Content/Body/Top.uexp", uexp), ("Client/Content/Body/Top.ubulk", level)];
+        let disk = Disk::holding(pak(&files.map(|(path, data)| stored(path, data)), false, None).bytes);
+        let game = game([("a.pak".into(), disk)], Departures::STOCK).mapped(Mappings::read(&five_mappings().bytes()).expect("reads"));
+        let mut worker = Worker::default();
+        let opened = game.package("Client/Content/Body/Top.uasset", &mut worker).expect("reads").expect("held");
+        assert!(matches!(opened.package.reference(-1), Some(Reference::Imported { package, name, .. }) if (&package[..], &name[..]) == (HAIR, "Lace")), "{engine:?}");
+        let mut loaded = opened.objects().expect("reads");
+        let mesh = StaticMesh::read(&loaded.package, loaded.objects).unwrap_or_else(|why| panic!("{engine:?}: {why}")).expect("a mesh");
+        for lod in &mesh.lods {
+            assert_eq!(loaded.streams.buffers(lod).map(|read| read.map(|read| read.vertices())), Ok(Some(3)), "{engine:?}");
         }
     }
 }

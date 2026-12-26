@@ -1,6 +1,6 @@
 # Urtext
 
-**Status:** partly built, 2026-12-25. Steps 1 and 2 of [the steps](#steps) are built. What Urtext is, what it decided and against what, how it gets to a second engine, and [the bar](#the-bar-for-going-public) it meets before it goes public.
+**Status:** partly built, 2026-12-26. Steps 1 and 2 of [the steps](#steps) are built. What Urtext is, what it decided and against what, how it gets to a second engine, and [the bar](#the-bar-for-going-public) it meets before it goes public.
 
 ## What Urtext is
 
@@ -65,10 +65,12 @@ music an urtext is an edition that gives a score as its composer wrote it.
     no file. An object named as the package it lies in, as most are, needs neither from 5.3 on, whose packages state the
     paths they import from: the name's hash says it.
 
-13. **A header's layout is told by the header.** Six layouts from 4.26 to 5.8 differ in places no field states, and each
-    gives itself away: by an offset where a count could never reach one, or by how much lies between its names and its
-    hashes. Against asking the host for the engine's version, which
-    it mostly cannot know, and which a wrong answer would read as another package.
+13. **A header's layout is told by the header.** Six layouts from 4.26 to 5.8 differ in places no field states, and
+    each gives itself away: by an offset where a count could never reach one, or by how much lies between its names
+    and its hashes. A pak's package of Unreal 5 does by its lengths: each release is tried, and those whose names
+    begin where the summary ends, and whose exports fill their map, are kept. A version the host gives is held to the
+    same, and refused where it does not fit. Against asking the host for the engine's version, which it mostly cannot
+    know, and which a wrong answer would read as another package.
 
 14. **A property is read one way, however it is stated.** Four forms say what an object holds: Unreal 4's tags, two of
     Unreal 5's, and numbers that only the game's mappings can name. One reader frames them all, one type stands for a tag's
@@ -81,10 +83,12 @@ music an urtext is an edition that gives a score as its composer wrote it.
     or with none. Against reading on: every property after it would be another's bytes.
 
 16. **Releases that share a version are told apart by what they wrote.** Unreal 5.2 and 5.3 share one, as 5.7 and 5.8
-    do, and a container's package mostly states none, which leaves 5.4 beside 5.5 and 5.6 beside 5.7. A texture's flag
-    is one where no format's name and length come next; a level's buffers are a payload where the next number is one's;
-    a morph target is of the form that ends where its object does, and refused where two forms do and differ. Against
-    asking the host for the release: decision 13 says why not.
+    do, and a container's package mostly states none, which leaves 5.4 beside 5.5 and 5.6 beside 5.7; a pak's without
+    property names leaves 5.2 to 5.5 together, but for a table of payloads, which 5.5 writes in a form of its own. A
+    texture's flag is one where no format's name and length come next; a level's buffers are a payload where the next
+    number is one's; a morph target is of the form that ends where its object does, and refused where two forms do and
+    differ. What differs with no such sign is refused as unsure, which a version its host or its mappings give
+    settles. Against asking the host for the release: decision 13 says why not.
 
 17. **A host depends on one crate, `urtext-unreal`**, and the others are its parts: `archives` sorts a folder's files,
     a `Game` is what is mounted with how it departs, a `Worker` is what one thread keeps, and a package is opened by its
@@ -146,7 +150,7 @@ Unity reader is marked early until it meets the same rows.
 
 Not read yet, and asked by the bar:
 
-- **A `.uasset` Unreal 5 cooked into a pak**, a master material it cooked and its shader libraries.
+- **A master material Unreal 5 cooked**, and its shader libraries.
 - **A morph target's movement packed for the graphics card**, as Unreal 5 cooks it for a computer: how many vertices it moves
   and in which sections is read, how far is not.
 - **An object of a class its package makes**, as a game's editor does, in a package without property names: the class says

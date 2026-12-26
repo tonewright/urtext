@@ -164,7 +164,7 @@ impl Bundle {
         if self.engine == Engine::Four { self.four() } else { self.five() }
     }
 
-    fn named(&self) -> Vec<&'static str> {
+    pub(crate) fn named(&self) -> Vec<&'static str> {
         let mut names = vec![self.path];
         names.extend(&self.names);
         self.exports.iter().map(|export| export.name).for_each(|name| if !names.contains(&name) { names.push(name) });

@@ -6,15 +6,13 @@ mod rendering;
 
 use crate::mesh::{self, Lod, Slot};
 use crate::package::Located;
+use crate::versions::Release;
 use crate::{property, Export, Package};
 use urtext_cursor::{Cursor, Refused};
 
 // The engine keeps no more levels of a static mesh, and as many screen sizes whatever it keeps.
 const MOST_LEVELS: usize = 8;
 const WINDED: Refused = Refused::Layout("a mesh the wind moves");
-
-// Which of Unreal 5's releases wrote it, and none for Unreal 4.26 and 4.27, which write alike.
-type Release = Option<u8>;
 
 /// A cooked `UStaticMesh`: its material slots and its levels of detail.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -34,9 +32,10 @@ impl StaticMesh {
     /// where the wind moves it as SpeedTree's trees, and where its object holds more than is known.
     pub fn read(package: &Package, uexp: &[u8]) -> Result<Option<StaticMesh>, Refused> {
         let Some(export) = package.exported("StaticMesh") else { return Ok(None) };
-        let releases = releases(package.engine, package.guessed).ok_or(Refused::Version(package.engine.unsigned_abs()))?;
+        let mut releases = package.versions.releases().peekable();
+        releases.peek().ok_or(Refused::Version(package.versions.oldest().unsigned_abs()))?;
         let Located { data, at, .. } = package.located(export, uexp)?;
-        settled(releases.iter().map(|&release| Reader { package, at, release }.mesh(data, export))).map(Some)
+        settled(releases.map(|release| Reader { package, at, release }.mesh(data, export))).map(Some)
     }
 }
 
@@ -61,25 +60,6 @@ pub(crate) fn settled(readings: impl Iterator<Item = Result<StaticMesh, Refused>
         None if alike(&refused) => Err(refused.pop().unwrap_or(unclear)),
         None => Err(unclear),
     }
-}
-
-// The releases that may have written a package of the engine's file version `engine`: several where they share it, or where it
-// is `guessed`; none where no release is of it, as those the engine passed through between two are not.
-fn releases(engine: i32, guessed: bool) -> Option<&'static [Release]> {
-    Some(match engine {
-        522 => &[None],
-        1004 if guessed => &[Some(0), Some(1)],
-        1004 => &[Some(0)],
-        1008 => &[Some(1)],
-        1009 => &[Some(2), Some(3)],
-        1012 if guessed => &[Some(4), Some(5)],
-        1012 => &[Some(4)],
-        1013 => &[Some(5)],
-        1017 if guessed => &[Some(6), Some(7), Some(8)],
-        1017 => &[Some(6)],
-        1018 => &[Some(7), Some(8)],
-        _ => return None,
-    })
 }
 
 struct Reader<'p> {

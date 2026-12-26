@@ -157,7 +157,7 @@ fn every_kind_of_value_reads_to_its_end_by_its_mappings() {
     ] {
         assert_eq!(value(engine, Typed::Struct(name), &vec![0; len]), Ok(Value::Unread(name.into())), "{engine:?}");
     }
-    assert!(value(Engine::Five3, Typed::Struct("InstancedStruct"), &[0; 9]).is_err(), "nothing tells 5.2 from 5.3");
+    assert_eq!(value(Engine::Five3, Typed::Struct("InstancedStruct"), &[0; 9]), Err(Refused::Unsure), "nothing tells 5.2 from 5.3");
 }
 
 #[test]
@@ -169,7 +169,7 @@ fn an_engine_a_package_does_not_state_is_its_mappings_where_it_could_be_and_a_pa
     };
     assert_eq!(read(1008), Ok(Value::Soft("/Game/Hats/T_Felt.T_Felt".into())));
     for unlike in [0, 1009, 1012, 1019] {
-        assert_eq!(read(unlike), Err(Refused::Layout("a path 5.0 and 5.1 write otherwise")), "{unlike}");
+        assert_eq!(read(unlike), Err(Refused::Unsure), "{unlike}");
     }
 }
 

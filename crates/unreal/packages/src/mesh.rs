@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use crate::bulk::Place;
-use crate::package::FIVE;
+use crate::versions::Versions;
 use crate::{bulk, property, skeleton, Bone, Package, Reference};
 use urtext_cursor::{Cursor, Refused};
 
@@ -88,7 +88,6 @@ impl SkeletalMesh {
     /// The skeletal mesh `package` exports; none where it exports none.
     pub fn read(package: &Package, uexp: &[u8]) -> Result<Option<SkeletalMesh>, Refused> {
         let Some(export) = package.exported("SkeletalMesh") else { return Ok(None) };
-        let engine = package.released()?;
         let crate::package::Located { data, at, .. } = package.located(export, uexp)?;
         let mut c = Cursor::new(data);
         let mut morphs = Vec::new();
@@ -102,7 +101,7 @@ impl SkeletalMesh {
         for _ in 0..7 {
             package.real(&mut c)?;
         }
-        let slots = slots(&mut c, package, true, engine >= OVERLAID)?;
+        let slots = slots(&mut c, package, true, package.versions.since(OVERLAID)?)?;
         let skeleton = skeleton::read(&mut c, package)?;
         if !c.bool()? {
             return Err(Refused::Layout("a mesh not cooked"));
@@ -149,7 +148,7 @@ fn lod(c: &mut Cursor, package: &Package, at: u64, longer: bool, slots: usize, b
         return Err(Refused::Layout("a level cooked out"));
     }
     let inlined = c.bool()?;
-    let five = package.engine >= FIVE;
+    let five = package.versions.five();
     c.list(2)?;
     let (mut sections, mut cloth) = (Vec::new(), false);
     for _ in 0..c.count()? {
@@ -175,13 +174,13 @@ fn lod(c: &mut Cursor, package: &Package, at: u64, longer: bool, slots: usize, b
     } else if five {
         let place = bulk::bulk(c, package, at)?;
         if place != Place::Absent {
-            told(c, package.engine, cloth)?;
+            told(c, package.versions, cloth)?;
         }
         place
     } else {
         return Err(Refused::Layout("a level streamed apart"));
     };
-    Ok(Lod { sections, place: buffers, layout: Layout::Skeletal { finer: package.engine >= FINER_WEIGHTS } })
+    Ok(Lod { sections, place: buffers, layout: Layout::Skeletal { finer: package.versions.since(FINER_WEIGHTS)? } })
 }
 
 // The section, and whether it is cloth.
@@ -220,14 +219,14 @@ fn section(c: &mut Cursor, longer: bool, five: bool) -> Result<(Section, bool), 
 
 // Passes over what a level streamed apart says of its buffers beside them, each one's element size, count and flags;
 // `cloth` is whether a section of it is.
-fn told(c: &mut Cursor, engine: i32, cloth: bool) -> Result<(), Refused> {
+fn told(c: &mut Cursor, versions: Versions, cloth: bool) -> Result<(), Refused> {
     let (indices, texels, positions, colours) = (1 + 4, 4 * 4, 2 * 4, 2 * 4);
-    let skin = 4 * if engine >= FINER_WEIGHTS { 7 } else { 6 };
+    let skin = 4 * if versions.since(FINER_WEIGHTS)? { 7 } else { 6 };
     c.skip(indices + texels + positions + colours + skin)?;
     if cloth {
         c.list(8 + 4)?;
         c.skip(2 * 4)?;
     }
     c.list(8)?;
-    c.skip(if engine >= RAYS_APART { 6 * 4 } else { 0 })
+    c.skip(if versions.since(RAYS_APART)? { 6 * 4 } else { 0 })
 }

@@ -57,4 +57,4 @@ jobs:
         run: |
           set -euo pipefail
           sha256sum urtext-*.tar.gz > SHA256SUMS
-          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --draft --title "Urtext $TAG" --notes "See CHANGELOG.md." urtext-*.tar.gz SHA256SUMS
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --draft --title "Urtext $TAG" --notes "[What changed](https://github.com/$GITHUB_REPOSITORY/blob/$TAG/CHANGELOG.md)" urtext-*.tar.gz SHA256SUMS

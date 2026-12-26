@@ -1,0 +1,22 @@
+[package]
+name = "urtext-unity"
+version.workspace = true
+edition.workspace = true
+description = "Reads the files of games made with Unity"
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+# A file read at any offset by several threads at once.
+read-at.workspace = true
+# How a file is read by range, and why one is not.
+urtext-cursor.workspace = true
+# The objects of a file.
+urtext-serialized.workspace = true
+# The values of an object.
+urtext-trees.workspace = true
+
+[lints]
+workspace = true

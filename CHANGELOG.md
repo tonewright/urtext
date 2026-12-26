@@ -4,6 +4,8 @@ Changes that matter to a program that links Urtext, newest first.
 
 ## Not yet released
 
+`urtext-unity` is new. It reads Unity's serialized files, and any object in them that has a type tree.
+
 `Refused` is worded for any engine:
 
 | In 0.1.0 | Now |

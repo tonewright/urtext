@@ -1,0 +1,172 @@
+// SPDX-FileCopyrightText: 2026 stringwright
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+use std::fmt;
+use std::sync::Arc;
+
+use urtext_cursor::{Cursor, Ranges, Refused};
+use urtext_trees::{Hash128, Kind, Tree, Trees};
+
+use crate::head::{Head, LARGE};
+
+const SCRIPTED: i32 = 114;
+// The first format whose types list the types they hold references to.
+const WITH_REFERRED: u32 = 21;
+
+/// An opened serialized file: its objects by number, without their bytes.
+pub struct SerializedFile {
+    format: u32,
+    engine: String,
+    kinds: Vec<Kind>,
+    // The tree of each kind, unless it is stripped.
+    own: Vec<Option<Arc<Tree>>>,
+    // In order of their numbers.
+    objects: Vec<Object>,
+    externals: Vec<String>,
+}
+
+/// An object of a serialized file.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct Object {
+    /// The object's number, by which references name it.
+    pub id: i64,
+    /// The offset of its first byte in the file.
+    pub at: u64,
+    /// The number of its bytes.
+    pub size: u32,
+    /// The index of its kind in [`SerializedFile::kinds`].
+    pub kind: u32,
+}
+
+impl fmt::Debug for SerializedFile {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("SerializedFile").field("format", &self.format).field("engine", &self.engine).field("objects", &self.objects.len()).finish_non_exhaustive()
+    }
+}
+
+impl SerializedFile {
+    /// Reads what the file holds, but none of its objects. It reads formats 17 to 22, which Unity 5.5 to 6.4 write. The
+    /// file's type trees are kept in `trees`, which the files of one game share.
+    ///
+    /// Fails with [`Refused::Version`] for another format, and with [`Refused::Magic`] for a file of another kind. A file
+    /// that is refused leaves nothing in `trees`.
+    pub fn read(source: &mut dyn Ranges, trees: &Trees) -> Result<SerializedFile, Refused> {
+        let Head { format, data, len, metadata } = Head::read(source)?;
+        let mut c = Cursor::new(&metadata);
+        let engine = text(&mut c)?.trim().to_string();
+        c.skip(4)?;
+        let with_trees = c.u8()? != 0;
+        let held = (0..c.count()?).map(|_| kind(&mut c, format, with_trees, trees)).collect::<Result<Vec<_>, _>>()?;
+        let (kinds, own): (Vec<_>, Vec<_>) = held.into_iter().unzip();
+        let mut objects = (0..c.count()?).map(|_| Object::read(&mut c, format, data)).collect::<Result<Vec<_>, _>>()?;
+        let mut room = len - data;
+        for object in &objects {
+            if object.at < data || object.at.checked_add(object.size.into()).is_none_or(|end| end > len) {
+                return Err(Refused::Short);
+            }
+            if object.kind as usize >= kinds.len() {
+                return Err(Refused::Malformed("the type of an object"));
+            }
+            // Objects that overlap could cost their size many times over to read.
+            room = room.checked_sub(object.size.into()).ok_or(Refused::Malformed("the size of the objects"))?;
+        }
+        objects.sort_unstable_by_key(|object| object.id);
+        if objects.windows(2).any(|two| two[0].id == two[1].id) {
+            return Err(Refused::Malformed("the number of an object"));
+        }
+        for _ in 0..c.count()? {
+            c.skip(4)?;
+            c.align(4)?;
+            c.skip(8)?;
+        }
+        let mut externals = Vec::new();
+        for _ in 0..c.count()? {
+            c.until_null()?;
+            c.skip(16 + 4)?;
+            externals.push(text(&mut c)?.to_string());
+        }
+        for (kind, tree) in kinds.iter().zip(&own) {
+            tree.iter().for_each(|tree| trees.keep(*kind, tree));
+        }
+        Ok(SerializedFile { format, engine, kinds, own, objects, externals })
+    }
+
+    /// The version of the file's format.
+    pub fn format(&self) -> u32 {
+        self.format
+    }
+
+    /// The version of the engine that wrote the file (`2019.4.41f1`), as the file states it. A game can strip it.
+    pub fn engine(&self) -> &str {
+        &self.engine
+    }
+
+    /// The objects, in order of their numbers.
+    pub fn objects(&self) -> &[Object] {
+        &self.objects
+    }
+
+    /// Returns the object numbered `id`.
+    pub fn find(&self, id: i64) -> Option<&Object> {
+        self.objects.binary_search_by_key(&id, |object| object.id).ok().map(|n| &self.objects[n])
+    }
+
+    /// The kinds of its objects. Many objects share one, so look a type tree up once for each kind.
+    pub fn kinds(&self) -> &[Kind] {
+        &self.kinds
+    }
+
+    /// Returns the type tree of the kind at `index` in [`SerializedFile::kinds`]: the file's own, or the one in `trees` of
+    /// that kind. Fails with [`Refused::NoLayoutOf`] if neither has it.
+    pub fn tree(&self, index: u32, trees: &Trees) -> Result<Arc<Tree>, Refused> {
+        let index = index as usize;
+        let own = self.own.get(index).ok_or(Refused::Malformed("the kind of an object"))?;
+        own.clone().or_else(|| trees.get(&self.kinds[index])).ok_or_else(|| Refused::NoLayoutOf(format!("class {}", self.kinds[index].class)))
+    }
+
+    /// The files that this file's objects refer to, as it names them (`archive:/CAB-…/CAB-…`, `library/unity default
+    /// resources`).
+    pub fn externals(&self) -> &[String] {
+        &self.externals
+    }
+
+    /// Returns the name of the file that a [reference](urtext_trees::Reference::file) numbers `file`, or `None` for 0,
+    /// which is this file, and for a number that this file does not list.
+    pub fn external(&self, file: i32) -> Option<&str> {
+        self.externals.get(usize::try_from(file).ok()?.checked_sub(1)?).map(String::as_str)
+    }
+}
+
+impl Object {
+    fn read(c: &mut Cursor, format: u32, data: u64) -> Result<Object, Refused> {
+        c.align(4)?;
+        let id = c.i64()?;
+        let at = if format >= LARGE { c.u64()? } else { c.u32()?.into() };
+        Ok(Object { id, at: data.checked_add(at).ok_or(Refused::Short)?, size: c.u32()?, kind: c.u32()? })
+    }
+}
+
+fn kind(c: &mut Cursor, format: u32, with_tree: bool, trees: &Trees) -> Result<(Kind, Option<Arc<Tree>>), Refused> {
+    let class = c.i32()?;
+    c.skip(1 + 2)?;
+    let script = if class == SCRIPTED { Some(hash(c)?) } else { None };
+    let kind = Kind::new(class, hash(c)?);
+    let kind = script.map_or(kind, |script| kind.of_script(script));
+    if !with_tree {
+        return Ok((kind, None));
+    }
+    let tree = trees.read(&kind, c, format)?;
+    if format >= WITH_REFERRED {
+        c.list(4)?;
+    }
+    Ok((kind, Some(tree)))
+}
+
+fn hash(c: &mut Cursor) -> Result<Hash128, Refused> {
+    Ok(Hash128(c.take(16)?.try_into().expect("taken whole")))
+}
+
+fn text<'a>(c: &mut Cursor<'a>) -> Result<&'a str, Refused> {
+    std::str::from_utf8(c.until_null()?).map_err(|_| Refused::Malformed("a string"))
+}

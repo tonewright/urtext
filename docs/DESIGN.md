@@ -26,10 +26,10 @@ Urtext knows how the engine stores a thing. The program that uses it, the *host*
 
 ## Interface
 
-**A host depends on one crate, `urtext-unreal`.** Without it, each host would repeat the same steps: which files make up
-a package, which `.ucas` belongs to which `.utoc`, how imports get their names. The parts are separate crates, so that
-each can be replaced or used alone. No call opens a whole folder, because only the host knows which threads to use and
-whether files may be opened now.
+**A host depends on one crate for each engine**, `urtext-unreal` or `urtext-unity`. Without `urtext-unreal`, each host
+would repeat the same steps: which files make up a package, which `.ucas` belongs to which `.utoc`, how imports get
+their names. The parts are separate crates, so that each can be replaced or used alone. No call opens a whole folder,
+because only the host knows which threads to use and whether files may be opened now.
 
 **A package is opened, then loaded.** `Game::package` reads the header, which says whether the rest is worth reading.
 `Opened::load` reads the objects. `Streams` reads pixels and vertices only when they are asked for, because most
@@ -78,6 +78,15 @@ and a wrong answer would read as a different package.
 A reader for each would repeat every value's layout four times. Where a tag states a value's length, an unknown value is
 left unread and the next one still reads. Without a length the object is refused, because reading on would turn the
 wrong bytes into values.
+
+**A Unity object is read by its type tree, never by a layout written here.** Games change the engine's classes, and
+their own files say how. Many files lack their trees, so `Trees` keeps those of a whole game: an object is read by the
+tree of the same class and hash, and is refused if there is none. For an object of a script the script must be the same
+too, as the engine does not make that hash from the tree alone.
+
+**A Unity object is checked whole, then read as it is asked for.** `Tree::object` passes over every byte once, so a
+wrong tree or a damaged object is refused there, and no value read later can fail. Building every value first took
+several times as long, and most programs want a few fields and the bytes of one long array.
 
 **Zlib and Zstandard are other people's libraries**, [`zlib-rs`](https://crates.io/crates/zlib-rs) and Zstandard's own.
 Both are fast and long tested on hostile files. Oodle's codecs and LZ4 are decoded here. Only `urtext-blocks` calls the

@@ -1,11 +1,12 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+use std::ffi::CStr;
 use std::fmt;
 use crate::Refused;
 
-/// Reads bytes in order, and checks each read. Numbers are little-endian. Reading past the end fails with
-/// [`Refused::Short`].
+/// Reads bytes in order, and checks each read. Numbers are little-endian unless the name of the read says `be`. Reading
+/// past the end fails with [`Refused::Short`].
 #[derive(Clone)]
 pub struct Cursor<'a> {
     bytes: &'a [u8],
@@ -76,6 +77,18 @@ impl<'a> Cursor<'a> {
         Ok((count, self.take(count.checked_mul(size).ok_or(Refused::Short)?)?))
     }
 
+    /// Moves to the next offset that is a multiple of `to`. Fails with [`Refused::Short`] past the end.
+    pub fn align(&mut self, to: usize) -> Result<(), Refused> {
+        self.seek(self.at.next_multiple_of(to))
+    }
+
+    /// Reads the bytes before the next null, and skips the null. Fails with [`Refused::Short`] if there is none.
+    pub fn until_null(&mut self) -> Result<&'a [u8], Refused> {
+        let held = CStr::from_bytes_until_nul(&self.bytes[self.at..]).map_err(|_| Refused::Short)?.to_bytes();
+        self.at += held.len() + 1;
+        Ok(held)
+    }
+
     /// Reads a `u8`.
     pub fn u8(&mut self) -> Result<u8, Refused> {
         Ok(self.take(1)?[0])
@@ -114,6 +127,16 @@ impl<'a> Cursor<'a> {
     /// Reads an `i64`.
     pub fn i64(&mut self) -> Result<i64, Refused> {
         self.array().map(i64::from_le_bytes)
+    }
+
+    /// Reads a big-endian `u32`.
+    pub fn be_u32(&mut self) -> Result<u32, Refused> {
+        self.array().map(u32::from_be_bytes)
+    }
+
+    /// Reads a big-endian `u64`.
+    pub fn be_u64(&mut self) -> Result<u64, Refused> {
+        self.array().map(u64::from_be_bytes)
     }
 
     /// Reads a count of elements of at least one byte each. Fails with [`Refused::Malformed`] if fewer bytes are left.

@@ -10,7 +10,7 @@ mod reading;
 mod ranges;
 
 pub use reading::Cursor;
-pub use ranges::Ranges;
+pub use ranges::{Direct, Ranges};
 
 use std::borrow::Cow;
 use std::fmt;

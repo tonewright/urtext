@@ -2,11 +2,11 @@
 
 **Status:** record, 2026-12-26. What each reader was compared with on real files, and what only files made by the tests have tested.
 
-*The game* is Wuthering Waves, an Unreal 4.26 game. The other files are the test files that
-[retoc](https://github.com/trumank/retoc) and [CUE4Parse](https://github.com/FabianFG/CUE4Parse) keep in their
-repositories: retoc's are of Unreal 4.27, 5.4, 5.5 and 5.6, and CUE4Parse's of 5.8. The
-[benchmark](BENCHMARKS.md#run-it-again) repeats the comparisons of the game's files, textures and meshes. The other
-programs are not in the repository.
+*The game* is Wuthering Waves, an Unreal 4.26 game. *The Unity game* is Zenless Zone Zero, of Unity 2019.4. The other
+files are the test files that [retoc](https://github.com/trumank/retoc) and
+[CUE4Parse](https://github.com/FabianFG/CUE4Parse) keep in their repositories: retoc's are of Unreal 4.27, 5.4, 5.5 and
+5.6, and CUE4Parse's of 5.8. The [benchmark](BENCHMARKS.md#run-it-again) repeats the comparisons of the game's files,
+textures and meshes. The other programs are not in the repository.
 
 | What | Compared with | Files | Result |
 | :--- | :--- | :--- | :--- |
@@ -20,6 +20,8 @@ programs are not in the repository.
 | Static meshes | CUE4Parse | one in four of the game's, 5.5, 5.6, 5.8 | the same, but CUE4Parse removes spaces around a slot's name |
 | Materials | the same material in its other form | one of 5.6, in a pak and in a container; two of 5.8, with property names and without | the same |
 | Shader libraries | the same library in a pak and in a container | 5.4, the lists only | the same |
+| Unity's serialized files: every value of every object | [rabex](https://crates.io/crates/rabex) 0.3.4 | five files of the Unity game that hold their type trees | the same |
+| Serialized files of formats 17 to 22 | the same objects in format 21 | those five, rewritten by rabex | the same |
 
 The game's morph targets, materials and shader libraries were read, but not compared with another tool.
 
@@ -33,3 +35,4 @@ The game's morph targets, materials and shader libraries were read, but not comp
 - Shader libraries of 5.5 to 5.8, and the shaders inside any Unreal 5 library.
 - Morph targets packed for the GPU: one of two vertices, of 5.8, was the only one available. A target that packs its own
   movement, as 5.7 can, was not.
+- Unity's serialized files that a game wrote in another format than 21, and objects read by another file's type tree.

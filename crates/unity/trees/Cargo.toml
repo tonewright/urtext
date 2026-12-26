@@ -1,0 +1,20 @@
+[package]
+name = "urtext-trees"
+version.workspace = true
+edition.workspace = true
+description = "Unity's type trees, which say how an object is stored, and the values of an object read by one"
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+# Reads each number, checked, and says why a tree is refused.
+urtext-cursor.workspace = true
+
+[dev-dependencies]
+# Makes the trees and objects its tests read.
+urtext-unity-fixtures.workspace = true
+
+[lints]
+workspace = true

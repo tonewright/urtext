@@ -41,7 +41,7 @@ jobs:
         with:
           persist-credentials: false
       - run: rustup toolchain install 1.89.0 --profile minimal
-      - run: cargo check --locked -p urtext-unreal -p urtext --examples --bins --lib
+      - run: cargo check --locked -p urtext-unity -p urtext-unreal -p urtext --examples --bins --lib
 
   dependencies:
     runs-on: ubuntu-24.04

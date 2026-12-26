@@ -6,8 +6,7 @@ the commit format.
 Before you change something:
 
 1. Look at the working tree, and leave other people's changes alone.
-2. Search [DECISIONS](DECISIONS.md) for the subject and read the docs it names. [BOUNDARIES](docs/BOUNDARIES.md) says
-   whether a change belongs in Urtext at all.
+2. Read [DESIGN](docs/DESIGN.md). It says whether a change belongs in Urtext at all, and why the interface is as it is.
 3. Find the code that already does what you need, and its tests.
 
 ## Layers
@@ -65,8 +64,7 @@ program, built on `urtext-unreal` alone; `bench`; `given`, which opens a game fr
 
 - **Each fact is in one place**, and other docs link to it. A reader who has not seen the code must understand it. Use
   plain, short sentences in the present tense. A character is never "her" or "him".
-- A **subject doc** says how a part works now, a **decision** says what was chosen and which alternatives were rejected,
-  and a **record** is only added to. History belongs in commit messages.
+- A doc says what is true now. History belongs in commit messages.
 - A doc in `docs/` opens with `**Status:**` (built, partly built, design, superseded or record), a date and what it
   covers, in under 300 characters, and has a row in DECISIONS. A choice that changes the interface or a layer goes into
   DESIGN in the same commit.

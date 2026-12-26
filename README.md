@@ -180,13 +180,13 @@ opt-level = 3
 ## Stability
 
 Urtext is new. Until 1.0 its interface may change in any minor version, and the [changelog](CHANGELOG.md) says how to
-move. It is installed from Git; there is no release on crates.io. [What is missing before 1.0](docs/BAR.md) is listed.
+move. It is installed from Git; there is no release on crates.io.
 
 ## Contributing
 
 Bug reports and fixes are welcome. Read [CONTRIBUTING](CONTRIBUTING.md) first, and [what belongs
-here](docs/BOUNDARIES.md) before a larger change. Report a security issue [in private](SECURITY.md).
-[DECISIONS](DECISIONS.md) is the index of the docs, and [CLAUDE](CLAUDE.md) has the layout and rules of the code.
+here](docs/DESIGN.md#what-belongs-in-urtext) before a larger change. Report a security issue [in private](SECURITY.md).
+[DESIGN](docs/DESIGN.md) explains the choices behind the code, and [CLAUDE](CLAUDE.md) has its layout and rules.
 
 ## Licence
 

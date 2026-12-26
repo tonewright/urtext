@@ -1,7 +1,7 @@
 # Contributing to Urtext
 
 You need Rust, installed with rustup, and a C compiler. You do not need a game: the tests make every file they read in
-memory. Read [the rules](CLAUDE.md) first, and [what belongs in Urtext](docs/BOUNDARIES.md).
+memory. Read [the rules](CLAUDE.md) first, and [what belongs in Urtext](docs/DESIGN.md#what-belongs-in-urtext).
 
 ## Checks
 

@@ -116,9 +116,9 @@ impl<'a> Cursor<'a> {
         self.array().map(i64::from_le_bytes)
     }
 
-    /// Reads a count of elements of at least one byte each. Fails with [`Refused::Layout`] if fewer bytes are left.
+    /// Reads a count of elements of at least one byte each. Fails with [`Refused::Malformed`] if fewer bytes are left.
     pub fn count(&mut self) -> Result<usize, Refused> {
         let n = self.i32()?;
-        usize::try_from(n).ok().filter(|&n| n <= self.bytes.len() - self.at).ok_or(Refused::Layout("a count"))
+        usize::try_from(n).ok().filter(|&n| n <= self.bytes.len() - self.at).ok_or(Refused::Malformed("a count"))
     }
 }

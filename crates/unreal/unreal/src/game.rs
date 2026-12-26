@@ -92,7 +92,7 @@ impl<S: ReadAt> Game<S> {
             head(member, out)?;
             read += out.len();
             if read > LINKED {
-                return Err(Refused::Layout("the size of the imported packages' headers"));
+                return Err(Refused::Malformed("the size of the imported packages' headers"));
             }
             package.link(id, &Header::in_container(out, Shared { scripts: self.scripts(reader)?, imported: None }, &self.departures)?);
         }

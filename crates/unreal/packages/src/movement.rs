@@ -3,7 +3,7 @@
 
 use urtext_cursor::{Cursor, Refused};
 
-pub(crate) const REFUSED: Refused = Refused::Layout("a morph target's packed movement");
+pub(crate) const REFUSED: Refused = Refused::Malformed("a morph target's packed movement");
 // The thread group size of the engine's shader. Vertices of no bits take no room, so without this bound a few bytes
 // could ask for gigabytes.
 const MOST: usize = 64;

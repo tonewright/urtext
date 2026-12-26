@@ -131,7 +131,7 @@ fn a_package_whose_objects_lie_over_each_other_is_refused() {
         uasset[row + 28..row + 36].copy_from_slice(&((uexp.len() - from) as u64).to_le_bytes());
         uasset[row + 36..row + 44].copy_from_slice(&((header + from) as u64).to_le_bytes());
     }
-    assert_eq!(Header::read(&uasset, &DEPARTING).err(), Some(Refused::Layout("the place of an object that overlaps another")));
+    assert_eq!(Header::read(&uasset, &DEPARTING).err(), Some(Refused::Malformed("the place of an object that overlaps another")));
 }
 
 #[test]
@@ -150,17 +150,17 @@ fn a_mesh_whose_morph_list_or_a_listed_targets_further_level_does_not_read_keeps
 #[test]
 fn a_section_past_the_slots_the_skeleton_or_its_buffers_or_a_level_streamed_apart_is_refused() {
     let (mesh, _, _) = read(&[FixtureLod { sections: sections(2), inline: true }], true, &[]);
-    assert_eq!(mesh, Err(Refused::Layout("a section's slot")));
+    assert_eq!(mesh, Err(Refused::Malformed("a section's slot")));
     let mut past = sections(1);
     past[1].bones = vec![3];
     let (mesh, _, _) = read(&[FixtureLod { sections: past, inline: true }], true, &[]);
-    assert_eq!(mesh, Err(Refused::Layout("a section's bone")));
+    assert_eq!(mesh, Err(Refused::Malformed("a section's bone")));
     let (mesh, _, _) = read(&[FixtureLod { sections: sections(1), inline: false }], true, &[]);
     assert_eq!(mesh, Err(Refused::unsupported("a mesh level in a separate file")));
     let exports = [Export { class: -3, outer: 0, name: "SkeletalMesh", flags: 0, data: skeletal_mesh(&[FixtureLod { sections: sections(1), inline: true }], true, 9, 4) }];
     let (uasset, uexp) = package(&exports, 1, 0, None);
     let short = Package::new(Header::read(&uasset, &DEPARTING).expect("reads"), &uexp).find(SkeletalMesh::read).expect("reads").expect("a mesh");
-    assert_eq!(held(&short.lods[0], &Payloads { uexp: &uexp, ubulk: None, uptnl: None }).err(), Some(Refused::Layout("a level's buffers")));
+    assert_eq!(held(&short.lods[0], &Payloads { uexp: &uexp, ubulk: None, uptnl: None }).err(), Some(Refused::Malformed("a level's buffers")));
 }
 
 #[test]

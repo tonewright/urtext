@@ -88,7 +88,7 @@ impl<'p, 'a> Walk<'p, 'a> {
     }
 
     fn took(&mut self, bytes: usize) -> Result<(), Refused> {
-        self.left = self.left.checked_sub(bytes).ok_or(Refused::Layout("the size of an object once read"))?;
+        self.left = self.left.checked_sub(bytes).ok_or(Refused::Malformed("the size of an object once read"))?;
         Ok(())
     }
 
@@ -216,7 +216,7 @@ impl<'p, 'a> Walk<'p, 'a> {
 
     pub(crate) fn read(&mut self, c: &mut Cursor, kind: Kind<'_, 'p>, depth: usize) -> Result<Value<'p>, Refused> {
         if depth > DEEPEST {
-            return Err(Refused::Layout("the nesting of a value"));
+            return Err(Refused::Malformed("the nesting of a value"));
         }
         match kind.shape() {
             Shape::Plain(name) => self.plain(c, name),

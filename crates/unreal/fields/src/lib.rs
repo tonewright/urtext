@@ -42,10 +42,10 @@ pub trait Fields<'a> {
     /// Reads a GUID.
     fn guid(&mut self) -> Result<Guid, Refused>;
 
-    /// Reads a boolean of four bytes. Fails with [`Refused::Layout`] if it is neither 0 nor 1.
+    /// Reads a boolean of four bytes. Fails with [`Refused::Malformed`] if it is neither 0 nor 1.
     fn bool(&mut self) -> Result<bool, Refused>;
 
-    /// Reads a string that is a name or a path. Fails with [`Refused::Layout`] past the engine's limit of 1,024
+    /// Reads a string that is a name or a path. Fails with [`Refused::Malformed`] past the engine's limit of 1,024
     /// characters: a name is stored once and used many times, so a longer one could take far more memory than its file.
     fn named(&mut self) -> Result<Cow<'a, str>, Refused>;
 
@@ -58,7 +58,7 @@ pub trait Fields<'a> {
     fn fstring(&mut self) -> Result<Cow<'a, str>, Refused>;
 
     /// Reads a name whose `length` in characters is already known: UTF-16 if `wide_` is set, otherwise one byte each.
-    /// Fails with [`Refused::Layout`] past the engine's limit of 1,024 characters.
+    /// Fails with [`Refused::Malformed`] past the engine's limit of 1,024 characters.
     fn text(&mut self, length: u16, wide_: bool) -> Result<Cow<'a, str>, Refused>;
 }
 
@@ -71,7 +71,7 @@ impl<'a> Fields<'a> for Cursor<'a> {
         match self.u32()? {
             0 => Ok(false),
             1 => Ok(true),
-            _ => Err(Refused::Layout("a boolean")),
+            _ => Err(Refused::Malformed("a boolean")),
         }
     }
 
@@ -103,14 +103,14 @@ impl<'a> Fields<'a> for Cursor<'a> {
     fn text(&mut self, length: u16, wide_: bool) -> Result<Cow<'a, str>, Refused> {
         let length = usize::from(length);
         if length > LONGEST_NAME {
-            return Err(Refused::Layout("a name's length"));
+            return Err(Refused::Malformed("a name's length"));
         }
         Ok(if wide_ { wide(self.take(2 * length)?) } else { narrow(self.take(length)?) })
     }
 }
 
 fn short(name: Cow<'_, str>) -> Result<Cow<'_, str>, Refused> {
-    if name.len() <= LONGEST_NAME || name.chars().count() <= LONGEST_NAME { Ok(name) } else { Err(Refused::Layout("a name's length")) }
+    if name.len() <= LONGEST_NAME || name.chars().count() <= LONGEST_NAME { Ok(name) } else { Err(Refused::Malformed("a name's length")) }
 }
 
 fn narrow(text: &[u8]) -> Cow<'_, str> {

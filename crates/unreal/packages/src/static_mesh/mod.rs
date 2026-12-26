@@ -34,7 +34,7 @@ impl StaticMesh {
 
     /// Reads `object` as a static mesh. Returns `None` if it is of another class. Fails with [`Refused::Version`] if
     /// its engine version is not that of a release from 4.26 to 5.8. Fails with [`Refused::Unsupported`] if the wind
-    /// moves it (SpeedTree), and with [`Refused::Layout`] if the object holds more than this reader knows.
+    /// moves it (SpeedTree), and with [`Refused::Malformed`] if the object holds more than this reader knows.
     pub fn read(object: Object) -> Result<Option<StaticMesh>, Refused> {
         if !object.is_a(StaticMesh::CLASSES) {
             return Ok(None);
@@ -51,7 +51,7 @@ impl StaticMesh {
 // differently shifts all that follows, so the right reading ends where the object does. Another ends there only if the
 // mesh has nothing that differs, and both then read alike.
 pub(crate) fn settled(readings: impl Iterator<Item = Result<StaticMesh, Refused>>) -> Result<StaticMesh, Refused> {
-    let unclear = Refused::Layout("a static mesh");
+    let unclear = Refused::Malformed("a static mesh");
     let (mut read, mut refused) = (Vec::new(), Vec::new());
     for reading in readings {
         match reading {
@@ -102,7 +102,7 @@ impl Reader<'_> {
         c.list(4)?;
         let count = c.count()?;
         if count > MOST_LEVELS {
-            return Err(Refused::Layout("a mesh's level count"));
+            return Err(Refused::Malformed("a mesh's level count"));
         }
         let lods = (0..count).map(|_| self.level(&mut c)).collect::<Result<Vec<Lod>, Refused>>()?;
         c.skip(1)?;
@@ -119,7 +119,7 @@ impl Reader<'_> {
         }
         let slots = mesh::slots(&mut c, package, false, self.since(6))?;
         if c.left() != 0 {
-            return Err(Refused::Layout("a static mesh's end"));
+            return Err(Refused::Malformed("a static mesh's end"));
         }
         Ok(StaticMesh { slots, lods, nanite })
     }

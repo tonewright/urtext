@@ -67,7 +67,7 @@ impl Table {
         c.skip(3)?;
         let (stated, chunks, blocks, block) = (c.u32()?, c.u32()?, c.u32()?, c.u32()?);
         if stated as usize != HEADER || block as usize != BLOCK {
-            return Err(Refused::Layout("a table's header"));
+            return Err(Refused::Malformed("a table's header"));
         }
         let (named, width, block_size, directory, partitions) = (c.u32()?, c.u32()?, c.u32()?, c.u32()?, c.u32()?);
         let (id, guid, flags) = (c.u64()?, c.guid()?, c.u8()?);
@@ -77,7 +77,7 @@ impl Table {
         let loose = if version >= OVERFLOW { loose } else { 0 };
         let (partitions, partition_size) = if version >= PARTITION_SIZE { (partitions.max(1), partition_size) } else { (1, u64::MAX) };
         if partition_size == 0 || block_size == 0 && blocks > 0 || named > CODECS {
-            return Err(Refused::Layout("a table's header"));
+            return Err(Refused::Malformed("a table's header"));
         }
 
         let sizes = [(chunks, ID + EXTENT), (seeds, 4), (loose, 4), (blocks, BLOCK), (named, width as usize)].map(|(n, each)| u64::from(n).saturating_mul(each as u64));

@@ -81,7 +81,7 @@ fn a_virtual_texture_and_a_format_pointing_back_are_refused() {
     object(&mut before);
     let skip = before.at() as usize + 8 + 4 + 8;
     data[skip..skip + 8].copy_from_slice(&(-8i64).to_le_bytes());
-    assert_eq!(read(&[Export { class: -1, outer: 0, name: "T_Skin", flags: 0, data }], true).0, Err(Refused::Layout("a format's end")));
+    assert_eq!(read(&[Export { class: -1, outer: 0, name: "T_Skin", flags: 0, data }], true).0, Err(Refused::Malformed("a format's end")));
 }
 
 #[test]

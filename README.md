@@ -46,8 +46,8 @@ that begins with `/`: write `Characters/`, or set `MSYS_NO_PATHCONV=1`.
 Some games ship packages without property names. These need the game's `.usmap` file, which its players make and share.
 Use the one made for your build of the game: another can give wrong values.
 
-If an Unreal 4 game's packages fail with "version 0 is not supported", state the engine's version: `--unstated 522` for
-4.26 and 4.27, or `Departures::unstated` in the library.
+If packages fail with "the engine version is needed", state it: `--unstated 522` for 4.26 and 4.27, or
+`Departures::unstated` in the library.
 
 ## Library
 

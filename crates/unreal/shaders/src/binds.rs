@@ -22,7 +22,7 @@ pub struct TextureBind {
 /// Returns the textures that a shader of Unreal 4 binds from its uniform buffers. `head` is the resource table before
 /// the shader's bytecode, and `tail` the optional data after it, which names the buffers.
 ///
-/// Fails with [`Refused::Layout`] if `head` holds more than the table, or if `tail` does not name a buffer that is
+/// Fails with [`Refused::Malformed`] if `head` holds more than the table, or if `tail` does not name a buffer that is
 /// used.
 pub fn texture_binds(head: &[u8], tail: &[u8]) -> Result<Vec<TextureBind>, Refused> {
     let names = buffers(tail)?;
@@ -34,12 +34,12 @@ pub fn texture_binds(head: &[u8], tail: &[u8]) -> Result<Vec<TextureBind>, Refus
     let layouts = table(&mut at)?.len();
     let textures = table(&mut at)?;
     if at.at() != head.len() {
-        return Err(Refused::Layout("the length of a shader's resource table"));
+        return Err(Refused::Malformed("the length of a shader's resource table"));
     }
-    let entries = textures.get(layouts..).ok_or(Refused::Layout("the length of a shader's texture map"))?;
+    let entries = textures.get(layouts..).ok_or(Refused::Malformed("the length of a shader's texture map"))?;
     let bind = |entry: &u32| {
         let [register, low, high, buffer] = entry.to_le_bytes();
-        let buffer = names.get(usize::from(buffer)).ok_or(Refused::Layout("the buffer a texture is bound from"))?;
+        let buffer = names.get(usize::from(buffer)).ok_or(Refused::Malformed("the buffer a texture is bound from"))?;
         Ok(TextureBind { register: register.into(), buffer: buffer.clone(), resource: u16::from_le_bytes([low, high]).into() })
     };
     entries.iter().filter(|entry| **entry != END).map(bind).collect()

@@ -34,18 +34,17 @@ pub enum Refused {
     /// A compressed block does not decode.
     Corrupt,
     /// The field that the text names is malformed: the file is damaged, or its engine writes the field another way.
-    Layout(&'static str),
+        Malformed(&'static str),
     /// Something this library recognises but does not read, named by the text.
     Unsupported(Cow<'static, str>),
-    /// The file does not say how its objects are laid out, and the caller gave nothing that does: the
-    /// game's mappings, for Unreal.
+    /// The file does not say how its objects are laid out, and the caller gave nothing that does.
     NoLayouts,
     /// What says how the objects are laid out lacks the type of this name.
-    Unmapped(String),
+    NoLayoutOf(String),
     /// Another file of the game, which the text names, must be opened too.
     Missing(Cow<'static, str>),
-    /// The engine releases that could have written the file write this data differently, and nothing in it tells them
-    /// apart. Stating the engine's version may help.
+    /// The file does not tell which engine release wrote it, and those that could have write this data differently.
+    /// Stating the engine's version may help.
     Unsure,
     /// The source failed to read.
     Io(std::io::ErrorKind),
@@ -62,12 +61,12 @@ impl fmt::Display for Refused {
             Refused::WrongKey => f.write_str("the key opens only part of the index"),
             Refused::Compression(name) => write!(f, "{name} compression is not supported"),
             Refused::Corrupt => f.write_str("a compressed block is damaged"),
-            Refused::Layout(what) => write!(f, "{what} is malformed"),
+            Refused::Malformed(what) => write!(f, "{what} is malformed"),
             Refused::Unsupported(what) => write!(f, "{what} is not supported"),
-            Refused::NoLayouts => f.write_str("the file does not say how its objects are laid out, and nothing was given that does (the game's mappings)"),
-            Refused::Unmapped(name) => write!(f, "the layout of {name} is not known"),
+            Refused::NoLayouts => f.write_str("the file does not say how its objects are laid out, and nothing was given that does"),
+            Refused::NoLayoutOf(name) => write!(f, "the layout of {name} is not known"),
             Refused::Missing(what) => write!(f, "{what} must be opened too"),
-            Refused::Unsure => f.write_str("the engine version is needed: several versions fit this file, and they store this data differently"),
+            Refused::Unsure => f.write_str("the engine version is needed: the file does not tell it, and versions that fit store this data differently"),
             Refused::Io(kind) => write!(f, "{kind}"),
         }
     }

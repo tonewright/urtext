@@ -58,7 +58,7 @@ which run every reader on damaged files; and `checks`.
 
 - **One test for each claim**, named as the claim. Extend the test that covers the subject before you add another.
 - **A fixed bug leaves a test** that failed before the fix.
-- **No test measures time, reads a game's files or leaves a file on the disk.** The two `-fixtures` crates make files in
+- **No test measures time, reads a game's files or leaves a file on the disk.** The `-fixtures` crates make files in
   memory. No part of a game's file is in the repository.
 
 **Docs**

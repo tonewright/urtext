@@ -100,15 +100,15 @@ impl<S: ReadAt> Archive<S> {
     /// - `departures`: how the game's paks differ from the stock engine's. IoStore containers ignore it.
     /// - `keep`: selects the files to keep. The others cannot be found by path afterwards.
     ///
-    /// Fails with [`Refused::Io`] of [`NotFound`](std::io::ErrorKind::NotFound) if one of a container's `.ucas` files
-    /// is missing. After any failure this can be called again.
+    /// Fails with [`Refused::Missing`], which names the file, if one of a container's `.ucas` files is missing. After any failure this can be called again.
     pub fn open(&self, keys: &Keys, departures: PakDepartures, keep: &dyn Keep) -> Result<(), Refused> {
         let index = match &self.parts {
             None => Index::Pak(Pak::open(&self.source, keys, departures, keep)?),
             Some(parts) => {
                 let container = Container::open(&self.source, keys, keep)?;
                 if parts.len() < container.parts() {
-                    return Err(Refused::Io(std::io::ErrorKind::NotFound));
+                    let stem = self.name.rsplit_once('.').map_or(&*self.name, |(stem, _)| stem);
+                    return Err(Refused::Missing(part_name(stem, parts.len()).into()));
                 }
                 Index::Container(container)
             }

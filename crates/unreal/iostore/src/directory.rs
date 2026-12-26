@@ -20,19 +20,19 @@ pub(crate) fn walk(bytes: &[u8], chunks: usize, keep: &dyn Keep) -> Result<(Path
     if folders.is_empty() || files.is_empty() {
         return Ok(Default::default());
     }
-    let mut folder = mount_point(&mount).ok_or(Refused::Layout("a mount point"))?;
+    let mut folder = mount_point(&mount).ok_or(Refused::Malformed("a mount point"))?;
     let mut names: Vec<Cow<str>> = Vec::new();
     for _ in 0..c.count()? {
         names.push(c.named()?);
     }
-    let name = |n: u32| names.get(n as usize).map(|name| &name[..]).ok_or(Refused::Layout("a name's number"));
+    let name = |n: u32| names.get(n as usize).map(|name| &name[..]).ok_or(Refused::Malformed("a name's number"));
 
     let (mut paths, mut places) = (Paths::of(bytes.len()), Vec::new());
     let (mut walked, mut listed) = (0, 0);
     let mut waiting = vec![(0, folder.len())];
     while let Some((at, within)) = waiting.pop() {
         walked += 1;
-        let [called, child, beside, mut file] = words(folders.get(at as usize).filter(|_| walked <= folders.len()).ok_or(Refused::Layout("a folder's number"))?);
+        let [called, child, beside, mut file] = words(folders.get(at as usize).filter(|_| walked <= folders.len()).ok_or(Refused::Malformed("a folder's number"))?);
         folder.truncate(within);
         if called != NONE {
             folder.push_str(name(called)?);
@@ -40,19 +40,19 @@ pub(crate) fn walk(bytes: &[u8], chunks: usize, keep: &dyn Keep) -> Result<(Path
         }
         let long = |more: usize| folder.len() + more > LONGEST;
         if long(0) {
-            return Err(Refused::Layout("a path's length"));
+            return Err(Refused::Malformed("a path's length"));
         }
         let kept = if file == NONE { None } else { keep.folder(&folder) };
         while let (Some(kept), true) = (&kept, file != NONE) {
             listed += 1;
-            let [called, next, chunk] = words(files.get(file as usize).filter(|_| listed <= files.len()).ok_or(Refused::Layout("a file's number"))?);
+            let [called, next, chunk] = words(files.get(file as usize).filter(|_| listed <= files.len()).ok_or(Refused::Malformed("a file's number"))?);
             let name = name(called)?;
             if kept(name) {
                 if chunk as usize >= chunks {
-                    return Err(Refused::Layout("a file's chunk"));
+                    return Err(Refused::Malformed("a file's chunk"));
                 }
                 if long(name.len()) {
-                    return Err(Refused::Layout("a path's length"));
+                    return Err(Refused::Malformed("a path's length"));
                 }
                 paths.push(&folder, name)?;
                 places.push(chunk);

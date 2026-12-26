@@ -73,7 +73,7 @@ pub(crate) fn each<'p, 'a>(c: &mut Cursor<'a>, package: &'p Header, of: Of<'p>, 
         true => match (of.schema, package.mappings) {
             (Some(schema), _) => numbered(c, schema, seen),
             (None, Some(_)) if of.named.is_empty() => Err(Refused::unsupported("a class or struct made in the game's editor")),
-            (None, Some(_)) => Err(Refused::Unmapped(of.named.to_string())),
+            (None, Some(_)) => Err(Refused::NoLayoutOf(of.named.to_string())),
             (None, None) => Err(Refused::NoLayouts),
         },
         false => tagged(c, package, of.object, seen),
@@ -105,7 +105,7 @@ fn numbered<'p, 'a>(c: &mut Cursor<'a>, schema: Schema<'p>, seen: &mut Seen<'_, 
             match schema.field(slot) {
                 Some(field) => seen(c, Stated { name: Word::Told(field.name), index: field.index.into(), kind: Kind::Mapped(field.kind), held: if zero { Held::Zero } else { Held::Next } })?,
                 None if zero => {}
-                None => return Err(Refused::Layout("the number of a property")),
+                None => return Err(Refused::Malformed("the number of a property")),
             }
             slot = slot.saturating_add(1);
         }
@@ -153,11 +153,11 @@ struct Head {
 // An array of structs has one tag before its first element, which names the struct.
 pub(crate) fn element_tag(c: &mut Cursor, package: &Header, nodes: &mut Nodes) -> Result<(), Refused> {
     package.name(c)?;
-    if head(c, package, nodes)?.size == c.left() { Ok(()) } else { Err(Refused::Layout("an array's size")) }
+    if head(c, package, nodes)?.size == c.left() { Ok(()) } else { Err(Refused::Malformed("an array's size")) }
 }
 
 fn head(c: &mut Cursor, package: &Header, nodes: &mut Nodes) -> Result<Head, Refused> {
-    let sized = |c: &mut Cursor| usize::try_from(c.i32()?).map_err(|_| Refused::Layout("a property's size"));
+    let sized = |c: &mut Cursor| usize::try_from(c.i32()?).map_err(|_| Refused::Malformed("a property's size"));
     if package.versions.since(COMPLETE)? {
         complete(c, package, nodes)?;
         let (size, flags) = (sized(c)?, c.u8()?);

@@ -299,7 +299,6 @@ dependencies = [
  "hashbrown",
  "read-at",
  "urtext-cursor",
- "urtext-fields",
  "urtext-iostore",
  "urtext-names",
  "urtext-pak",

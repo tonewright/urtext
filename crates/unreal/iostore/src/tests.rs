@@ -137,7 +137,7 @@ fn a_table_that_is_none_or_that_no_key_opens_is_refused_for_what_it_lacks() {
     assert_eq!(open(&later, &[]), Some(Refused::Version(10)));
     later[16] = 5;
     later[36..40].copy_from_slice(&256u32.to_le_bytes());
-    assert_eq!(open(&later, &[]), Some(Refused::Layout("a table's header")), "more codecs than a block can name");
+    assert_eq!(open(&later, &[]), Some(Refused::Malformed("a table's header")), "more codecs than a block can name");
     later[36..40].copy_from_slice(&1u32.to_le_bytes());
     later[24..28].copy_from_slice(&u32::MAX.to_le_bytes());
     assert_eq!(open(&later, &[]), Some(Refused::Short));
@@ -155,20 +155,20 @@ fn a_chunk_whose_blocks_do_not_hold_it_is_refused_before_room_is_made_for_it() {
     };
     let (extent, blocks) = (144 + 12, 144 + 12 + 10 + 4);
     assert_eq!(read(extent, &[0]), Ok(()));
-    assert_eq!(read(extent + 5, &[0xff]), Err(Refused::Layout("a chunk's place")));
+    assert_eq!(read(extent + 5, &[0xff]), Err(Refused::Malformed("a chunk's place")));
     assert_eq!(read(extent + 8, &[0x2f]), Err(Refused::Corrupt), "more than the last block holds");
-    assert_eq!(read(blocks + 12, &[0; 5]), Err(Refused::Layout("a block's place")), "two blocks of the same bytes");
+    assert_eq!(read(blocks + 12, &[0; 5]), Err(Refused::Malformed("a block's place")), "two blocks of the same bytes");
     assert_eq!(read(blocks + 8, &[0, 0, 0xff]), Err(Refused::Corrupt), "more than LZ4 could pack");
     assert_eq!(read(blocks + 24, &[0, 0, 0, 1]), Err(Refused::Short), "past its file");
     let (whole, mut out) = (opened(&toc), Vec::new());
     assert_eq!(Extractor::default().read(&[Vec::new()], whole.file(0).expect("a chunk"), &mut out), Err(Refused::Short), "a file cut short");
-    assert_eq!(Extractor::default().read::<Vec<u8>>(&[], whole.file(0).expect("a chunk"), &mut out), Err(Refused::Layout("a container's part")));
+    assert_eq!(Extractor::default().read::<Vec<u8>>(&[], whole.file(0).expect("a chunk"), &mut out), Err(Refused::Malformed("a container's part")));
     assert_eq!(out.capacity(), 0);
     let (mut hollow, _) = container(&[cooked(1, 1, Some("Game/a.uasset"), 0, false)], &Shelving::default());
     hollow[44..48].fill(0);
     hollow[extent + 9] = 1;
     let hollow = opened(&hollow);
-    assert_eq!(Extractor::default().read(&parts, hollow.file(0).expect("a chunk"), &mut Vec::new()), Err(Refused::Layout("a chunk's place")), "in no block, of no size");
+    assert_eq!(Extractor::default().read(&parts, hollow.file(0).expect("a chunk"), &mut Vec::new()), Err(Refused::Malformed("a chunk's place")), "in no block, of no size");
     assert_eq!(read(blocks + 11, &[9]), Err(Refused::Compression("unnamed".to_string())));
 }
 
@@ -178,7 +178,7 @@ fn a_table_cut_anywhere_is_malformed_and_never_a_disk_that_failed() {
         let (toc, _) = container(&[cooked(1, 1, Some("Game/a.uasset"), 90, true)], &Shelving { key, signed: true, ..Shelving::default() });
         for len in 0..toc.len() - 33 {
             let refused = Container::open(&&toc[..len], &[KEY].into_iter().collect(), &All).err();
-            assert!(matches!(refused, Some(Refused::Short | Refused::Layout(_))), "{len}: {refused:?}");
+            assert!(matches!(refused, Some(Refused::Short | Refused::Malformed(_))), "{len}: {refused:?}");
         }
     }
 }
@@ -202,7 +202,7 @@ fn a_directory_that_leads_back_to_itself_is_refused() {
         let mut toc = toc.clone();
         let at = folders + word * 4;
         toc[at..at + 4].copy_from_slice(&0u32.to_le_bytes());
-        assert_eq!(Container::open(&toc, &Keys::default(), &All).err(), Some(Refused::Layout(refused)), "{word}");
+        assert_eq!(Container::open(&toc, &Keys::default(), &All).err(), Some(Refused::Malformed(refused)), "{word}");
     }
 }
 

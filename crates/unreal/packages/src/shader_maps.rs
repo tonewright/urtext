@@ -55,7 +55,7 @@ fn inline_maps(package: &Header, export: &Export, data: &[u8]) -> Result<Vec<Inl
     });
     let names: Vec<String> = names.collect::<Result<_, Refused>>()?;
     if c.count()? != resources {
-        return Err(Refused::Layout("the count of a material's shader maps"));
+        return Err(Refused::Malformed("the count of a material's shader maps"));
     }
     let located: Vec<usize> = (0..resources).map(|_| Ok((c.u32()? as usize, c.skip(2)?).0)).collect::<Result<_, Refused>>()?;
     c.skip(8)?;
@@ -63,7 +63,7 @@ fn inline_maps(package: &Header, export: &Export, data: &[u8]) -> Result<Vec<Inl
     let mut starts: Vec<usize> = located.iter().map(|offset| base + offset).collect();
     starts.sort_unstable();
     if starts.windows(2).any(|pair| pair[0] == pair[1]) {
-        return Err(Refused::Layout("the place of a shader map that overlaps another"));
+        return Err(Refused::Malformed("the place of a shader map that overlaps another"));
     }
     let end = |start: usize| starts.get(starts.partition_point(|&next| next <= start)).copied().unwrap_or(data.len());
     located.into_iter().map(|offset| map(data, base + offset..end(base + offset), &names, &frozen)).collect()
@@ -73,7 +73,7 @@ fn map(data: &[u8], at: Range<usize>, names: &[String], frozen: &Frozen) -> Resu
     let mut c = Cursor::new(data.get(..at.end).ok_or(Refused::Short)?);
     c.seek(at.start)?;
     if c.u32()? != 1 {
-        return Err(Refused::Layout("a material resource's header"));
+        return Err(Refused::Malformed("a material resource's header"));
     }
     c.seek(at.start + HEADER)?;
     let size = c.u32()? as usize;
@@ -88,7 +88,7 @@ fn map(data: &[u8], at: Range<usize>, names: &[String], frozen: &Frozen) -> Resu
     let (mut spelled, mut patched) = (Vec::new(), Vec::new());
     for at in 0..scripts {
         let (index, number, patches) = (c.u32()? as usize, c.u32()?, c.u32()?);
-        let name = names.get(index).ok_or(Refused::Layout("a frozen name outside its map"))?;
+        let name = names.get(index).ok_or(Refused::Malformed("a frozen name outside its map"))?;
         spelled.push(crate::header::spell(name, number));
         for _ in 0..patches {
             patched.push((c.u32()? as usize, at as usize));
@@ -106,14 +106,14 @@ fn textures(content: &[u8], spelled: &[Cow<str>], patched: &[(usize, usize)], fr
         return Ok(Vec::new());
     }
     let first = (pointer & 1 == 1).then(|| frozen.textures as i64 + (pointer >> 1)).and_then(|first| usize::try_from(first).ok());
-    let first = first.ok_or(Refused::Layout("a frozen array's pointer"))?;
-    let count = usize::try_from(count).map_err(|_| Refused::Layout("a frozen array's count"))?;
+    let first = first.ok_or(Refused::Malformed("a frozen array's pointer"))?;
+    let count = usize::try_from(count).map_err(|_| Refused::Malformed("a frozen array's count"))?;
     (0..count)
         .map(|k| {
             let at = first + k * frozen.entry;
             c.seek(at + 12)?;
             if c.i32()? != NO_INDEX {
-                return Err(Refused::Layout("a texture parameter's index"));
+                return Err(Refused::Malformed("a texture parameter's index"));
             }
             let patch = patched.get(patched.partition_point(|(place, _)| *place < at)).filter(|(place, _)| *place == at);
             Ok(patch.map(|(_, name)| spelled[*name].to_string()))

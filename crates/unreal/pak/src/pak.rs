@@ -80,7 +80,7 @@ impl Pak {
                 if Entry::passed(c, written)? {
                     self.deleted.push(&folder, name)?;
                 } else if kept.as_ref().is_some_and(|kept| kept(name)) {
-                    self.places.push(i32::try_from(self.encoded.len()).map_err(|_| Refused::Layout("an index's records"))?);
+                    self.places.push(i32::try_from(self.encoded.len()).map_err(|_| Refused::Malformed("an index's records"))?);
                     self.paths.push(&folder, name)?;
                     self.encoded.extend_from_slice(c.since(from));
                 }
@@ -162,11 +162,11 @@ impl Pak {
         self.deleted.iter()
     }
 
-    /// Returns the entry of file `n`. Fails with [`Refused::Layout`] if there is no such file.
+    /// Returns the entry of file `n`. Fails with [`Refused::Malformed`] if there is no such file.
     pub fn entry(&self, n: usize) -> Result<Entry, Refused> {
-        let &at = self.places.get(n).ok_or(Refused::Layout("a file number"))?;
+        let &at = self.places.get(n).ok_or(Refused::Malformed("a file number"))?;
         if at < 0 {
-            return self.loose.get((-(at as i64) - 1) as usize).cloned().ok_or(Refused::Layout("an entry's place"));
+            return self.loose.get((-(at as i64) - 1) as usize).cloned().ok_or(Refused::Malformed("an entry's place"));
         }
         let mut c = Cursor::new(&self.encoded);
         c.seek(at as usize)?;

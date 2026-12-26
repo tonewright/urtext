@@ -294,7 +294,7 @@ impl<'a> Header<'a> {
         let mut places: Vec<(u64, u64)> = self.exports.iter().filter(|export| export.len != 0 && export.start != u64::MAX).map(|export| (export.start, export.len)).collect();
         places.sort_unstable();
         match places.windows(2).any(|pair| pair[0].0.saturating_add(pair[0].1) > pair[1].0) {
-            true => Err(Refused::Layout("the place of an object that overlaps another")),
+            true => Err(Refused::Malformed("the place of an object that overlaps another")),
             false => Ok(self),
         }
     }
@@ -308,7 +308,7 @@ impl<'a> Header<'a> {
     }
 
     fn range(&self, export: &Export) -> Result<std::ops::Range<usize>, Refused> {
-        let end = export.start.checked_add(export.len).ok_or(Refused::Layout("an export's place"))?;
+        let end = export.start.checked_add(export.len).ok_or(Refused::Malformed("an export's place"))?;
         Ok(usize::try_from(export.start).map_err(|_| Refused::Short)?..usize::try_from(end).map_err(|_| Refused::Short)?)
     }
 
@@ -316,7 +316,7 @@ impl<'a> Header<'a> {
         let name = Name { index: c.u32()?, number: c.u32()? };
         match (name.index as usize) < self.names.len() {
             true => Ok(name),
-            false => Err(Refused::Layout("a name")),
+            false => Err(Refused::Malformed("a name")),
         }
     }
 

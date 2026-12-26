@@ -19,7 +19,7 @@ impl Unpacked {
             return Ok(packed);
         }
         if u64::from(size) > Codec::Lz4.most(packed.len() as u64) {
-            return Err(Refused::Layout("a shader's size"));
+            return Err(Refused::Malformed("a shader's size"));
         }
         // A library does not state its codec. LZ4, which has no mark, is what Unreal 4 chooses by default.
         let filled = match Codec::marked(packed) {

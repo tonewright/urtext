@@ -31,7 +31,7 @@ fn a_material_keeping_no_maps_has_none_and_one_whose_maps_are_frozen_otherwise_i
     // The counts of the maps, of the names and of the places come in this order.
     let located = (0..twice.len() - 4).filter(|&at| twice[at..at + 4] == [2, 0, 0, 0]).nth(2).expect("the places are counted") + 4;
     twice.copy_within(located..located + 4, located + 6);
-    assert_eq!(read(twice, &DEPARTING).1, Err(Refused::Layout("the place of a shader map that overlaps another")));
+    assert_eq!(read(twice, &DEPARTING).1, Err(Refused::Malformed("the place of a shader map that overlaps another")));
     let mut miscounted = maps;
     miscounted[0] = 2;
     assert!(read(miscounted, &DEPARTING).1.is_err());

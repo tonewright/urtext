@@ -50,8 +50,8 @@ target, or packed in the mesh's buffers for the GPU. They are decoded as they ar
 and most hosts want a few.
 
 **An error says whose fault it is, in the same words for every engine.** `Refused::Unsupported` names a format that
-Urtext does not read. `Refused::NoKey`, `NoLayouts`, `Unmapped`, `Missing` and `Unsure` say what the host can still
-give: a key, the layout of a type, another file, the engine's version. `Refused::Layout` names a value that cannot be
+Urtext does not read. `Refused::NoKey`, `NoLayouts`, `NoLayoutOf`, `Missing` and `Unsure` say what the host can still
+give: a key, the layout of a type, another file, the engine's version. `Refused::Malformed` names a value that cannot be
 right: the file is damaged, or the game changed the format.
 
 ## Reading

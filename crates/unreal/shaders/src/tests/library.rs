@@ -58,15 +58,15 @@ fn a_library_that_states_what_it_does_not_hold_is_refused() {
     let mut version = good.clone();
     version[0] = 3;
     assert_eq!(read(&version), Some(Refused::Magic));
-    assert_eq!(read(&good[..good.len() / 3]), Some(Refused::Layout("a library's arrays")));
+    assert_eq!(read(&good[..good.len() / 3]), Some(Refused::Malformed("a library's arrays")));
     let mut far = good.clone();
     let span = good.windows(4).position(|w| w == [3, 0, 0, 0]).expect("a span");
     far[span] = 200;
-    assert_eq!(read(&far), Some(Refused::Layout("a shader map's shaders")));
+    assert_eq!(read(&far), Some(Refused::Malformed("a shader map's shaders")));
     let mut spanless = good[..4 + 4 + 2 * 20 + 4 + 2 * 20].to_vec();
     spanless.extend([0; 16]);
-    assert_eq!(read(&spanless), Some(Refused::Layout("a library's arrays")));
-    assert_eq!(read(&good[..good.len() - 5]), Some(Refused::Layout("a shader's place")));
+    assert_eq!(read(&spanless), Some(Refused::Malformed("a library's arrays")));
+    assert_eq!(read(&good[..good.len() - 5]), Some(Refused::Malformed("a shader's place")));
 }
 
 #[derive(Clone)]
@@ -164,7 +164,7 @@ fn a_shader_said_to_hold_more_than_code_could_pack_into_it_is_refused_before_roo
     let of = Shelved { maps: vec![], shaders: vec![(vec![0; 60_000], 0)], packing: Some(Packing::Zstd) };
     let bytes = of.filed();
     let library = ShaderLibrary::read(&mut &bytes[..]).expect("reads");
-    assert_eq!(library.fetch(&mut &bytes[..], &[0], &mut |_, _| ()), Err(Refused::Layout("a shader's size")));
+    assert_eq!(library.fetch(&mut &bytes[..], &[0], &mut |_, _| ()), Err(Refused::Malformed("a shader's size")));
 }
 
 #[test]
@@ -182,7 +182,7 @@ fn a_library_of_a_container_that_is_cut_or_groups_its_shaders_otherwise_than_it_
     for len in 0..good.list.len() {
         assert!(ShaderLibrary::read(&mut Chunks { list: good.list[..len].to_vec(), ..good.clone() }).is_err(), "at {len}");
     }
-    let misplaced = Refused::Layout("a group's shaders");
+    let misplaced = Refused::Malformed("a group's shaders");
     let of = shelved(20, None);
     let spoilt = |groups: &[Vec<u32>], spoil: &dyn Fn(&mut Vec<u8>)| {
         let (mut list, groups) = of.grouped(groups);
@@ -191,7 +191,7 @@ fn a_library_of_a_container_that_is_cut_or_groups_its_shaders_otherwise_than_it_
     };
     let whole = [vec![2, 0, 1], vec![5, 3, 4]];
     assert_eq!(spoilt(&whole, &|_| ()), None);
-    assert_eq!(spoilt(&whole, &|list| list.push(0)), Some(Refused::Layout("a library's arrays")), "more after its arrays");
+    assert_eq!(spoilt(&whole, &|list| list.push(0)), Some(Refused::Malformed("a library's arrays")), "more after its arrays");
     assert_eq!(spoilt(&[vec![2, 0, 1], vec![5, 3]], &|_| ()), Some(misplaced.clone()), "a shader in no group");
     assert_eq!(spoilt(&[vec![2, 0, 1], vec![5, 3, 4, 2], vec![2]], &|_| ()), Some(misplaced.clone()), "one in a group that is not its own");
     assert_eq!(spoilt(&[vec![2, 0, 1], vec![5, 3, 4, 4]], &|_| ()), Some(misplaced.clone()), "one listed twice");
@@ -204,7 +204,7 @@ fn a_library_of_a_container_that_is_cut_or_groups_its_shaders_otherwise_than_it_
     assert_eq!(spoilt(&whole, &|list| { let at = groups(list); list[at + 4] = 200 }), Some(misplaced.clone()), "more shaders than are listed");
     assert_eq!(spoilt(&whole, &|list| { let at = groups(list); list[at + 8..at + 12].fill(0) }), Some(misplaced), "a group shorter than its shaders");
     let kind = |list: &mut Vec<u8>| { let at = list.windows(12).position(|name| name == [[1; 11].as_slice(), &[9]].concat()).expect("a chunk's name"); list[at + 11] = 2 };
-    assert_eq!(spoilt(&whole, &kind), Some(Refused::Layout("the chunk of a group of shaders")));
+    assert_eq!(spoilt(&whole, &kind), Some(Refused::Malformed("the chunk of a group of shaders")));
     let (library, mut short) = (ShaderLibrary::read(&mut good.clone()).expect("reads"), good.clone());
     short.groups[0].1.pop();
     assert_eq!(library.fetch(&mut short, &[0], &mut |_, _| ()), Err(Refused::Short));

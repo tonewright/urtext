@@ -17,6 +17,7 @@ const GZIP: i32 = 16;
 
 /// A codec that engines pack blocks with.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Codec {
     /// Oodle: Kraken, Mermaid, Selkie or Leviathan. The block says which.
     Oodle,
@@ -118,10 +119,10 @@ impl Blocks {
     }
 }
 
-/// Grows `out` to at least `len` bytes. Fails with [`Refused::Layout`] if there is no memory for them.
+/// Grows `out` to at least `len` bytes. Fails with [`Refused::Malformed`] if there is no memory for them.
 pub fn room(out: &mut Vec<u8>, len: usize) -> Result<(), Refused> {
     if let Some(more) = len.checked_sub(out.len()) {
-        out.try_reserve(more).map_err(|_| Refused::Layout("a block's size"))?;
+        out.try_reserve(more).map_err(|_| Refused::Malformed("a block's size"))?;
         out.resize(len, 0);
     }
     Ok(())

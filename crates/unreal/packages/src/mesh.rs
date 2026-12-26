@@ -128,7 +128,7 @@ impl SkeletalMesh {
         }
         let count = c.count()?;
         if !(1..=MOST_LEVELS).contains(&count) {
-            return Err(Refused::Layout("a mesh's level count"));
+            return Err(Refused::Malformed("a mesh's level count"));
         }
         let longer = package.longer_sections();
         let mut lods = Vec::new();
@@ -144,7 +144,7 @@ impl SkeletalMesh {
 pub(crate) fn slots(c: &mut Cursor, package: &Header, sourced: bool, overlaid: bool) -> Result<Vec<Slot>, Refused> {
     let count = c.count()?;
     if count > MOST_SLOTS {
-        return Err(Refused::Layout("a mesh's slot count"));
+        return Err(Refused::Malformed("a mesh's slot count"));
     }
     (0..count).map(|_| slot(c, package, sourced, overlaid)).collect()
 }
@@ -177,10 +177,10 @@ fn lod(c: &mut Cursor, package: &Header, at: u64, level: usize, [longer, coloure
         sections.push(section);
     }
     if sections.iter().any(|s| usize::from(s.slot) >= slots) {
-        return Err(Refused::Layout("a section's slot"));
+        return Err(Refused::Malformed("a section's slot"));
     }
     if sections.iter().flat_map(|s| &s.bones).any(|&b| usize::from(b) >= bones) {
-        return Err(Refused::Layout("a section's bone"));
+        return Err(Refused::Malformed("a section's bone"));
     }
     c.list(2)?;
     let size = c.u32()?;
@@ -207,9 +207,9 @@ fn lod(c: &mut Cursor, package: &Header, at: u64, level: usize, [longer, coloure
 
 fn section(c: &mut Cursor, longer: bool, five: bool) -> Result<(Section, bool), Refused> {
     let classes = crate::stripped::read(c)?.class;
-    let slot = u16::try_from(c.i16()?).map_err(|_| Refused::Layout("a section's slot"))?;
+    let slot = u16::try_from(c.i16()?).map_err(|_| Refused::Malformed("a section's slot"))?;
     let first = c.u32()?;
-    let count = c.u32()?.checked_mul(3).ok_or(Refused::Layout("a section's triangles"))?;
+    let count = c.u32()?.checked_mul(3).ok_or(Refused::Malformed("a section's triangles"))?;
     c.skip(4 + 1)?;
     if longer {
         c.skip(4)?;

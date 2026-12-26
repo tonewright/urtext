@@ -54,10 +54,10 @@ fn a_file_cut_anywhere_of_another_kind_or_with_types_too_deep_is_refused() {
         assert!(Mappings::read(&bytes[..len]).is_err(), "at {len}");
     }
     let vast = [&[0xc4, 0x30, 5][..], &[0; 5], &[0, 0, 0, 0], &((8u32 << 20) + 1).to_le_bytes()].concat();
-    assert_eq!(Mappings::read(&vast).err(), Some(Refused::Layout("a mappings file's size")));
+    assert_eq!(Mappings::read(&vast).err(), Some(Refused::Malformed("a mappings file's size")));
     assert_eq!(Mappings::read(&[0; 40]).err(), Some(Refused::Magic));
     assert_eq!(Mappings::read(&[0xc4, 0x30, 6, 0]).err(), Some(Refused::Version(6)));
     let deep = (0..40).fold(INT, |typed, _| Typed::Array(Box::leak(Box::new(typed))));
     let deep = Usmap { structs: vec![("Hat", None, 1, vec![(0, 1, "Layers", deep)])], ..Usmap::default() };
-    assert_eq!(Mappings::read(&deep.bytes()).err(), Some(Refused::Layout("a type")));
+    assert_eq!(Mappings::read(&deep.bytes()).err(), Some(Refused::Malformed("a type")));
 }

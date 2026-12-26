@@ -93,9 +93,9 @@ fn a_payload_is_found_by_its_place_in_the_header_or_where_its_object_states_it()
         let mut c = urtext_cursor::Cursor::new(&of);
         let mut place = || crate::bulk::bulk(&mut c, &package, 0);
         assert_eq!([place(), place()], [Ok(Place::Ubulk(64, 4)), Ok(Place::Ubulk(64, 4))], "{engine:?}");
-        assert_eq!(place(), Err(if tabled { Refused::unsupported("a payload in a numbered bulk data file") } else { Refused::Layout("a payload's place") }), "{engine:?}");
+        assert_eq!(place(), Err(if tabled { Refused::unsupported("a payload in a numbered bulk data file") } else { Refused::Malformed("a payload's place") }), "{engine:?}");
         if tabled {
-            assert_eq!([place(), place()], [Err(Refused::Layout("a payload's number")), Ok(Place::Absent)], "{engine:?}");
+            assert_eq!([place(), place()], [Err(Refused::Malformed("a payload's number")), Ok(Place::Absent)], "{engine:?}");
         }
     }
 }
@@ -125,13 +125,13 @@ fn a_containers_package_cut_anywhere_or_naming_what_it_does_not_hold_is_refused(
         }
         let mut named = bytes.clone();
         named[if engine == Engine::Four { 0 } else { 8 }] = 9;
-        assert_eq!(Header::in_container(&named, Shared::default(), &Departures::STOCK).err(), Some(Refused::Layout("a name")), "{engine:?}");
+        assert_eq!(Header::in_container(&named, Shared::default(), &Departures::STOCK).err(), Some(Refused::Malformed("a name")), "{engine:?}");
     }
 }
 
 #[test]
 fn a_list_of_the_engines_objects_that_counts_more_than_it_holds_is_refused() {
-    assert_eq!(Scripts::read(&[0, 0, 0, 0, 9, 0, 0, 0]).err(), Some(Refused::Layout("a count")));
+    assert_eq!(Scripts::read(&[0, 0, 0, 0, 9, 0, 0, 0]).err(), Some(Refused::Malformed("a count")));
 }
 
 #[test]
@@ -157,7 +157,7 @@ fn an_import_of_a_package_or_a_hash_not_listed_is_refused_where_the_list_is_ther
         let open = |imported: Option<&[PackageId]>| Header::in_container(&bytes, Shared { scripts: Some(&scripts), imported: imported.map(<[_]>::to_vec) }, &Departures::STOCK).map(|package| package.unlinked().len());
         let stated = *engine >= Engine::Five3;
         assert_eq!(open(None), Ok(if stated { 2 } else { 0 }), "{engine:?}");
-        assert_eq!(open(Some(&[PackageId(4)])), if stated { Ok(2) } else { Err(Refused::Layout("an imported object")) }, "{engine:?}");
+        assert_eq!(open(Some(&[PackageId(4)])), if stated { Ok(2) } else { Err(Refused::Malformed("an imported object")) }, "{engine:?}");
     }
 }
 
@@ -182,5 +182,5 @@ fn names_spelled_over_and_over_by_a_files_objects_are_refused_before_they_multip
     }
     let (_, names, _) = scripts(&[&paths[0]]);
     let load = [&400i32.to_le_bytes()[..], &objects].concat();
-    assert_eq!(Scripts::read_apart(&names, &load).err(), Some(Refused::Layout("the total size of an object's names")));
+    assert_eq!(Scripts::read_apart(&names, &load).err(), Some(Refused::Malformed("the total size of an object's names")));
 }

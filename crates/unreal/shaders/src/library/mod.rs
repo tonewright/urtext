@@ -68,7 +68,7 @@ impl ShaderLibrary {
         };
         let Listed { spans, indices, .. } = &listed;
         if indices.iter().any(|&shader| shader as usize >= codes.len()) || spans.iter().any(|&(first, count)| held(indices, first, count).is_none()) {
-            return Err(Refused::Layout("a shader map's shaders"));
+            return Err(Refused::Malformed("a shader map's shaders"));
         }
         Ok(ShaderLibrary { listed, codes })
     }
@@ -127,7 +127,7 @@ impl ShaderLibrary {
     /// container's group is decoded whole in every call that needs any of its shaders.
     pub fn fetch(&self, code: &mut dyn ShaderCode, shaders: &[u32], each: &mut dyn FnMut(u32, &[u8])) -> Result<(), Refused> {
         if shaders.iter().any(|&shader| shader as usize >= self.codes.len()) {
-            return Err(Refused::Layout("a shader's number"));
+            return Err(Refused::Malformed("a shader's number"));
         }
         let mut order: Vec<u32> = shaders.to_vec();
         self.order(&mut order);

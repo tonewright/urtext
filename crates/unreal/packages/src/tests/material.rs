@@ -50,7 +50,7 @@ fn a_reference_names_an_export_by_its_number_and_nothing_outside_the_maps() {
 fn texture_parameters_stated_as_anything_but_structs_are_refused() {
     let (uasset, uexp) = Material { textures: vec![("BaseColor", -4)], misstated: true, ..instance() }.package();
     let package = Package::new(Header::read(&uasset, &DEPARTING).expect("reads"), &uexp);
-    assert_eq!(package.find(Read::read), Err(Refused::Layout("an array of structs")));
+    assert_eq!(package.find(Read::read), Err(Refused::Malformed("an array of structs")));
 }
 
 #[test]
@@ -73,9 +73,9 @@ fn a_material_overrides_nothing_binds_each_texture_parameters_default_by_its_thi
     assert_eq!(master(None), Read { master: true, ..Read::default() });
     let unnamed = Material { class: "Material", cached: Some((vec!["Roughness"], vec![("NormalMap", -6)])), unnamed: 1, ..Material::default() };
     let (uasset, uexp) = unnamed.package();
-    assert_eq!(Package::new(Header::read(&uasset, &DEPARTING).expect("reads"), &uexp).find(Read::read), Err(Refused::Layout("the count of a material's texture defaults")));
+    assert_eq!(Package::new(Header::read(&uasset, &DEPARTING).expect("reads"), &uexp).find(Read::read), Err(Refused::Malformed("the count of a material's texture defaults")));
     let (uasset, uexp) = Material { class: "Material", cached: Some((Vec::new(), vec![("NormalMap", -6)])), misstated: true, ..Material::default() }.package();
-    assert_eq!(Package::new(Header::read(&uasset, &DEPARTING).expect("reads"), &uexp).find(Read::read), Err(Refused::Layout("a material's texture defaults")));
+    assert_eq!(Package::new(Header::read(&uasset, &DEPARTING).expect("reads"), &uexp).find(Read::read), Err(Refused::Malformed("a material's texture defaults")));
 }
 
 #[test]
@@ -101,7 +101,7 @@ fn a_material_of_unreal_5_binds_each_texture_parameters_default_by_the_path_it_l
         let mut none = whole.bundle();
         none.exports[0].data = [&none.exports[0].data[..whole.properties()], &[0; 8]].concat();
         assert_eq!(Package::new(Header::in_container(&none.bytes(), Shared { scripts: Some(&scripts), imported: None }, &Departures::STOCK).expect("reads").with_mappings(&mappings), &none.bytes()).find(Read::read), Ok(Some(Read { master: true, ..Read::default() })), "one that keeps nothing of them");
-        assert_eq!(read(&master(vec![("BaseColor", true)], 1)), Err(Refused::Layout("the count of a material's texture defaults")), "{engine:?} {named}");
+        assert_eq!(read(&master(vec![("BaseColor", true)], 1)), Err(Refused::Malformed("the count of a material's texture defaults")), "{engine:?} {named}");
     }
 }
 
@@ -127,5 +127,5 @@ fn a_materials_parameters_of_nothing_but_zeros_are_none_and_a_list_of_them_that_
     let data = &mut bundle.exports[0].data;
     let at = data.windows(8).rposition(|held| held == [set.to_le_bytes(), [0; 4]].concat()).expect("a set") + 8;
     data[at..at + 4].fill(0xff);
-    assert_eq!(read(bundle), Err(Refused::Layout("a material's texture defaults")));
+    assert_eq!(read(bundle), Err(Refused::Malformed("a material's texture defaults")));
 }

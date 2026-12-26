@@ -29,14 +29,14 @@ impl Paths {
         Paths { most: size.saturating_mul(MOST), ..Paths::default() }
     }
 
-    /// Adds the path `folder` and `name` make. Fails with [`Refused::Layout`] past 32 times the index's size, or 4 GB.
+    /// Adds the path `folder` and `name` make. Fails with [`Refused::Malformed`] past 32 times the index's size, or 4 GB.
     pub fn push(&mut self, folder: &str, name: &str) -> Result<(), Refused> {
         if self.text.len() + folder.len() + name.len() > self.most {
-            return Err(Refused::Layout("an index's paths"));
+            return Err(Refused::Malformed("an index's paths"));
         }
         self.text.push_str(folder);
         self.text.push_str(name);
-        self.ends.push(u32::try_from(self.text.len()).map_err(|_| Refused::Layout("an index's paths"))?);
+        self.ends.push(u32::try_from(self.text.len()).map_err(|_| Refused::Malformed("an index's paths"))?);
         Ok(())
     }
 

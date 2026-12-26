@@ -20,11 +20,11 @@ use read_at::ReadAt;
 use urtext_cursor::Refused;
 
 /// Reads the `size` bytes of `source` from `offset`, and decrypts them if a `key` is given. Fails with
-/// [`Refused::Layout`] if they end past the source, or if `key` is given and `size` is not a multiple of 16.
+/// [`Refused::Malformed`] if they end past the source, or if `key` is given and `size` is not a multiple of 16.
 pub fn region(source: &dyn ReadAt, (offset, size): (u64, u64), key: Option<&Key>) -> Result<Vec<u8>, Refused> {
     let fits = offset.checked_add(size).is_some_and(|end| end <= source.len());
     if !fits || key.is_some() && size % 16 != 0 {
-        return Err(Refused::Layout("an index's place"));
+        return Err(Refused::Malformed("an index's place"));
     }
     let mut bytes = vec![0u8; size as usize];
     source.read_at(offset, &mut bytes)?;

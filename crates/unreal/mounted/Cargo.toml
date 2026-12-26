@@ -15,8 +15,6 @@ hashbrown.workspace = true
 read-at.workspace = true
 # How a file is read by range, and why one is not.
 urtext-cursor.workspace = true
-# The engine's strings, booleans and GUIDs.
-urtext-fields.workspace = true
 # The path the game names a package by.
 urtext-names.workspace = true
 # The two kinds of container mounted.

@@ -45,7 +45,7 @@ impl Header {
         let header = Header { packages, entries: entries.to_vec(), version };
         match count * header.entry() <= size {
             true => Ok(header),
-            false => Err(Refused::Layout("a package's entry")),
+            false => Err(Refused::Malformed("a package's entry")),
         }
     }
 

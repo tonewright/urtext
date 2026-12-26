@@ -26,7 +26,7 @@ impl<const N: usize> Arrays<N> {
                 return Ok(arrays);
             }
         }
-        Err(Refused::Layout("a library's arrays"))
+        Err(Refused::Malformed("a library's arrays"))
     }
 
     fn with(file: &mut dyn Ranges, width: usize, sizes: [usize; N]) -> Result<Option<Arrays<N>>, Refused> {

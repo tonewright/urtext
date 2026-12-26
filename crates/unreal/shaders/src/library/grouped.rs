@@ -34,7 +34,7 @@ struct Group {
     size: u32,
 }
 
-const MISPLACED: Refused = Refused::Layout("a group's shaders");
+const MISPLACED: Refused = Refused::Malformed("a group's shaders");
 
 pub(super) fn read(file: &mut dyn Ranges) -> Result<(Listed, Grouped), Refused> {
     let size = file.len();
@@ -47,7 +47,7 @@ pub(super) fn read(file: &mut dyn Ranges) -> Result<(Listed, Grouped), Refused> 
     let (mut c, hashes) = arrays.bytes(file, &mut head)?;
     let ids = array(&mut c, chunks, |c| match c.take(12)?.split_first_chunk() {
         Some((name, &[kind])) if ChunkKind::told(kind, true) == ChunkKind::Shaders => Ok(ChunkId { name: *name, kind: ChunkKind::Shaders }),
-        _ => Err(Refused::Layout("the chunk of a group of shaders")),
+        _ => Err(Refused::Malformed("the chunk of a group of shaders")),
     })?;
     let spans = array(&mut c, maps, |c| Ok((c.u32()?, c.u32()?)))?;
     let places = array(&mut c, shaders, Cursor::u64)?;

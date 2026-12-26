@@ -228,7 +228,7 @@ impl<'a> Buffers<'a> {
 }
 
 impl Lod {
-    /// Reads the level's buffers from the bytes at [`Lod::place`]. Fails with [`Refused::Layout`] if a section's
+    /// Reads the level's buffers from the bytes at [`Lod::place`]. Fails with [`Refused::Malformed`] if a section's
     /// vertices or indices lie outside the buffers.
     pub fn buffers<'p>(&self, bytes: &'p [u8]) -> Result<Buffers<'p>, Refused> {
         let mut c = Cursor::new(bytes);
@@ -241,7 +241,7 @@ impl Lod {
                 c.skip(2)?;
                 let (skin, skinned) = skin(&mut c, finer)?;
                 if skinned as usize != vertices.count() || !skin.fits(vertices.count()) {
-                    return Err(Refused::Layout("a level's skin"));
+                    return Err(Refused::Malformed("a level's skin"));
                 }
                 Buffers { index, indices, vertices, colours: &[], skin, level: Some(level), rest: tail.zip(c.take(c.left()).ok()).map(|(tail, rest)| (rest, tail)) }
             }
@@ -255,7 +255,7 @@ impl Lod {
         let indexed = |s: &Section| s.count == 0 || s.first.checked_add(s.count).is_some_and(|end| end as usize <= read.indices.len() / usize::from(read.index).max(1));
         let within = |s: &Section| indexed(s) && (s.vertices == 0 || s.base_vertex.checked_add(s.vertices).is_some_and(|end| end <= read.vertex_count()));
         if !matches!(read.index, 2 | 4) || !self.sections.iter().all(within) {
-            return Err(Refused::Layout("a level's buffers"));
+            return Err(Refused::Malformed("a level's buffers"));
         }
         Ok(read)
     }

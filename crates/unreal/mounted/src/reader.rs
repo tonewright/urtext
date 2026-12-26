@@ -5,7 +5,7 @@ use std::fmt;
 use read_at::ReadAt;
 use urtext_cursor::{Ranges, Refused};
 
-/// What reads mounted files, keeping its buffers and its decoders from one to the next: one a worker.
+/// The buffers and decoders that mounted files are read with. Keep one per thread, as it reuses them.
 #[derive(Default)]
 pub struct Reader {
     pub(crate) paks: urtext_pak::Extractor,
@@ -18,7 +18,7 @@ impl fmt::Debug for Reader {
     }
 }
 
-/// One mounted file, read by range.
+/// A mounted file or chunk, read by range through [`Ranges`].
 pub struct Member<'a, S>(pub(crate) Ranged<'a, S>);
 
 impl<S> fmt::Debug for Member<'_, S> {

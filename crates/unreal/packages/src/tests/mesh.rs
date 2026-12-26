@@ -131,7 +131,7 @@ fn a_package_whose_objects_lie_over_each_other_is_refused() {
         uasset[row + 28..row + 36].copy_from_slice(&((uexp.len() - from) as u64).to_le_bytes());
         uasset[row + 36..row + 44].copy_from_slice(&((header + from) as u64).to_le_bytes());
     }
-    assert_eq!(Header::read(&uasset, &DEPARTING).err(), Some(Refused::Layout("objects lying over each other")));
+    assert_eq!(Header::read(&uasset, &DEPARTING).err(), Some(Refused::Layout("the place of an object that overlaps another")));
 }
 
 #[test]
@@ -156,7 +156,7 @@ fn a_section_past_the_slots_the_skeleton_or_its_buffers_or_a_level_streamed_apar
     let (mesh, _, _) = read(&[FixtureLod { sections: past, inline: true }], true, &[]);
     assert_eq!(mesh, Err(Refused::Layout("a section's bone")));
     let (mesh, _, _) = read(&[FixtureLod { sections: sections(1), inline: false }], true, &[]);
-    assert_eq!(mesh, Err(Refused::unsupported("a level streamed apart")));
+    assert_eq!(mesh, Err(Refused::unsupported("a mesh level in a separate file")));
     let exports = [Export { class: -3, outer: 0, name: "SkeletalMesh", flags: 0, data: skeletal_mesh(&[FixtureLod { sections: sections(1), inline: true }], true, 9, 4) }];
     let (uasset, uexp) = package(&exports, 1, 0, None);
     let short = Package::new(Header::read(&uasset, &DEPARTING).expect("reads"), &uexp).find(SkeletalMesh::read).expect("reads").expect("a mesh");

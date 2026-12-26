@@ -31,8 +31,8 @@ hashbrown = { version = "0.17", default-features = false, features = ["default-h
 zlib-rs = "0.6"
 zstd-safe = { version = "8.3", default-features = false }
 
-metronome = { git = "https://github.com/tonewright/metronome", rev = "1ccb1468608e3b721d56a9774759d2e5586076bf" }
-spoiling = { git = "https://github.com/tonewright/metronome", rev = "1ccb1468608e3b721d56a9774759d2e5586076bf" }
+metronome = { git = "https://github.com/tonewright/metronome", rev = "544d5f156f892892e1793e477cb15e30b1b2362f" }
+spoiling = { git = "https://github.com/tonewright/metronome", rev = "544d5f156f892892e1793e477cb15e30b1b2362f" }
 
 bc7prep = { path = "crates/base/bc7prep" }
 kraken = { path = "crates/base/kraken" }
@@ -58,6 +58,9 @@ urtext-unreal-fixtures = { path = "crates/unreal/unreal-fixtures" }
 opt-level = 1
 
 [profile.dev.package.kraken]
+opt-level = 1
+
+[profile.dev.package.kraken-fixtures]
 opt-level = 1
 
 [profile.release]

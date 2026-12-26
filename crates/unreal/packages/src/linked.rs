@@ -10,17 +10,16 @@ const SCRIPT: u64 = 1;
 const PACKAGE: u64 = 2;
 const ANY: u32 = u32::MAX;
 
-// What a container's package writes by hash, and what became known of it since.
 #[derive(Default)]
 pub(crate) struct Links<'a> {
     scripts: Option<&'a Scripts>,
-    // The hashes an import names one of beside its package; none in Unreal 4, whose import is itself the hash of a path.
+    // The hashes that imports name an object by. `None` in Unreal 4, whose import is itself the hash of a path.
     hashes: Option<Vec<u64>>,
-    // The packages it imports from, each once, and the one each place of its list names, as a file may repeat one.
+    // The imported packages, each once. The file's list may repeat one, so `listed` maps each of its entries to them.
     packages: Vec<Link>,
     listed: Vec<u32>,
     numbered: HashMap<PackageId, u32>,
-    // What it imports from each package, by the hash that package shows it by; from any of them in Unreal 4.
+    // By package, the hash it exports each object by, and the import. Unreal 4's imports all go under `ANY`.
     wanted: Option<HashMap<u32, Vec<(u64, u64)>>>,
     found: HashMap<u64, u32>,
     told: Vec<Told>,
@@ -52,7 +51,6 @@ impl<'a> Links<'a> {
         self.listed.push(at);
     }
 
-    // Whether every package and every hash `object` could name is there.
     pub(crate) fn holds(&self, object: u64) -> bool {
         object >> 62 != PACKAGE || self.hashes.is_none() || self.parted(object).is_some_and(|(package, _)| package < self.listed.len())
     }
@@ -98,7 +96,7 @@ impl<'a> Links<'a> {
         if let Some(told) = self.told(object) {
             return Some((told.class.as_deref(), self.packages[told.package as usize].path.as_deref()?, &told.name));
         }
-        // Most packages hold one object, named as the package is: its name's hash says whether this is it.
+        // Most packages hold one object, named as the package is, so the hash of that name tells whether this is it.
         let (package, hash) = self.parted(object)?;
         let path = self.packages[*self.listed.get(package)? as usize].path.as_deref()?;
         let leaf = path.rsplit('/').next().filter(|leaf| hashed(leaf) == hash)?;
@@ -140,7 +138,7 @@ impl<'a> Links<'a> {
         for export in held.exports.iter().filter(|export| export.public != 0) {
             let from = wanted.partition_point(|&(public, _)| public < export.public);
             let mut objects = wanted[from..].iter().take_while(|&&(public, _)| public == export.public).peekable();
-            // Where two exports show one hash, the first is taken, for all that ask for it.
+            // If two exports have the same hash, the first one is taken.
             if objects.peek().is_none_or(|(_, object)| self.found.contains_key(object)) {
                 continue;
             }

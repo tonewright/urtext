@@ -11,7 +11,7 @@ pub(super) fn short(delta: bool) -> Mermaid {
 
 fn long(delta: bool, far: usize) -> Mermaid {
     let steps = [Step::Literals(700), Step::Short(5, Some(300), 11), Step::Near(501, 1_400), Step::Short(2, None, 15), Step::Literals(316), Step::Far(0, 9), Step::Near(12, 343)];
-    // Its first literals are added to the byte the first half's last match stood back.
+    // Its first literals are added to the bytes at the distance of the first half's last match.
     let second = [Step::Short(3, None, 5), Step::Far(65_536, 28), Step::Far(40, 29), Step::Short(1, Some(65_535), 3), Step::Far(1_234, 5_000), Step::Literals(64)];
     let halves = [steps.repeat(8), second.into_iter().chain(vec![Step::Far(9, 8); far]).collect::<Vec<_>>()];
     let literals = (1 << 17) - 8 - halves.iter().flatten().map(|step| step.matched()).sum::<usize>();
@@ -66,10 +66,10 @@ fn a_mermaid_distance_past_twelve_million_bytes_takes_a_fourth_byte() {
     let begin = 48 * QUANTUM;
     let mut src: Vec<u8> = (1..=48).flat_map(|fill| [0x0c, MERMAID, 0x07, 0xff, 0xff, fill]).collect();
     let last = src.len();
-    // One command, a match of 280 bytes from the block's beginning, and no literal.
+    // One command: a match of 280 bytes from the start of the block. No literals.
     let payload = [&stream(0, &[], 0)[..], &stream(0, &[2], 0), &[0, 0, 0, 0x10, 0], &[0, 0, 0xc0, 0], &[251]].concat();
     src.extend(quantum_of(MERMAID, &chunk(1, &payload)));
-    // The one quantum's header says its window begins with it.
+    // The header of a block's only quantum says that a new window begins there.
     src[last] &= 0x7f;
     let mut out = vec![9; begin + 280];
     assert_eq!(Decoder::default().decode(&src, &mut out), Ok(begin + 280));

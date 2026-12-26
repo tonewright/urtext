@@ -3,21 +3,21 @@
 
 use crate::{stream, MERMAID};
 
-/// One command of Mermaid's.
+/// A command of a Mermaid chunk.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Step {
-    /// Up to 7 literals, then a match of up to 15 bytes, as far back as the last where that is none and of 3 or more where not.
+    /// Up to 7 literals, then a match of up to 15 bytes, at the last distance if none is given and else of at least 3.
     Short(usize, Option<u16>, usize),
-    /// 64 literals or more.
+    /// At least 64 literals.
     Literals(usize),
-    /// A match this far back of 91 bytes or more.
+    /// A match at this distance, of at least 91 bytes.
     Near(u16, usize),
-    /// A match of 8 bytes or more from this far before the half it lies in.
+    /// A match of at least 8 bytes, copied from this far before the start of the half it is in.
     Far(u32, usize),
 }
 
 impl Step {
-    /// How many bytes its match makes.
+    /// The length of the command's match, 0 if it has none.
     pub fn matched(self) -> usize {
         match self {
             Step::Literals(_) => 0,
@@ -26,23 +26,24 @@ impl Step {
     }
 }
 
-/// The LZ runs of one chunk of a Mermaid block.
+/// One LZ chunk of a Mermaid block.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Mermaid {
-    /// What comes before: the eight bytes a block opens with, or a whole chunk.
+    /// The data before it: the eight bytes a block begins with, or a whole chunk.
     pub before: Vec<u8>,
-    /// Every command's literals, then those after the last of each half.
+    /// The stored literals of every command, and after each half's commands the rest of its literals.
     pub literals: Vec<u8>,
-    /// The commands of its two halves, the first of 65,536 bytes where there is a second.
+    /// The commands of the two halves. The first half decodes to 65,536 bytes if there is a second.
     pub halves: [Vec<Step>; 2],
-    /// How many bytes it makes, the eight a block opens with among them.
+    /// The number of bytes the chunk decodes to, including the eight that a block begins with.
     pub size: usize,
-    /// Whether each literal is added to the byte its last match stood back.
+    /// Whether each literal is added to the byte at the last match's distance.
     pub delta: bool,
 }
 
 impl Mermaid {
-    /// What it decodes to, byte by byte; none where a match lies before the block, or a half makes too much or too little.
+    /// Returns the decoded bytes. Returns `None` if a match reaches back before the block, there are too few literals,
+    /// or a half does not decode to its size.
     pub fn decoded(&self) -> Option<Vec<u8>> {
         let (mut out, mut literals, mut last) = (self.before.clone(), self.literals.iter(), 8);
         let mut put = |out: &mut Vec<u8>, n: usize, last: usize| {
@@ -89,7 +90,8 @@ impl Mermaid {
         self.before.len() / crate::CHUNK * crate::CHUNK
     }
 
-    /// The whole block, its streams written by `pack`, and the near distances among them where `split`.
+    /// Returns the whole block, whose streams `pack` writes. `split` stores the near distances as two such streams, of
+    /// their high and their low bytes.
     pub fn packed(&self, pack: &dyn Fn(&[u8]) -> Vec<u8>, split: bool) -> Vec<u8> {
         let (mut near, mut far, mut lengths) = (Vec::new(), [Vec::new(), Vec::new()], Vec::new());
         let mut length = |n: usize| match n {
@@ -149,7 +151,7 @@ impl Mermaid {
         crate::block_of(MERMAID, &self.before, u8::from(!self.delta), &out)
     }
 
-    /// The whole block, its streams stored.
+    /// Returns the whole block, with its streams stored.
     pub fn block(&self) -> Vec<u8> {
         self.packed(&|bytes| stream(0, bytes, 0), false)
     }

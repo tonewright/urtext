@@ -7,15 +7,15 @@ use super::{held, Listed, ShaderCode};
 use urtext_cursor::{Cursor, Ranges, Refused};
 use urtext_ids::{ChunkId, ChunkKind};
 
-/// The version a library of a container states.
+// The version stated by a library in a container.
 pub(super) const VERSION: u32 = 1;
-// Its groups' chunks, its maps, its shaders' places, its groups, and the shaders of the maps and of the groups.
+// The size of an element of each array: ids of chunks, maps, places of shaders, groups, and shaders of maps and groups.
 const SIZES: [usize; 5] = [12, 8, 8, 16, 4];
-// A shader's place: its stage, then its group, then where in that it begins.
+// A shader's place is one number: 4 bits of stage, 30 of group, and 30 of offset in the decoded group.
 const STAGE: u32 = 4;
 const PART: u32 = 30;
 
-/// Shaders that lie in groups, each group a chunk of the container, packed as one.
+// Shaders lie in groups. Each group is a chunk of the container, compressed as one block.
 pub(super) struct Grouped {
     codes: Vec<Code>,
     groups: Vec<Group>,
@@ -67,7 +67,7 @@ pub(super) fn read(file: &mut dyn Ranges) -> Result<(Listed, Grouped), Refused> 
             let code = codes.get(shader as usize).filter(|code| code.group as usize == group).ok_or(MISPLACED)?;
             order.push((code.offset, shader));
         }
-        // Nothing says how long a shader is: the first begins its group, and each ends where the next begins.
+        // Nothing states the length of a shader. The first begins its group, and each ends where the next begins.
         order.sort_unstable();
         let mut end = size;
         for &(offset, shader) in order.iter().rev() {
@@ -99,7 +99,6 @@ impl Grouped {
         u64::from(code.group) << 32 | u64::from(code.offset)
     }
 
-    /// Each of `order`, in the order of their places, each group read and decoded once.
     pub(super) fn fetch(&self, code: &mut dyn ShaderCode, order: &[u32], each: &mut dyn FnMut(u32, &[u8])) -> Result<(), Refused> {
         let (mut stored, mut unpacked) = (Vec::new(), Unpacked::default());
         let group = |shader: u32| self.codes[shader as usize].group as usize;

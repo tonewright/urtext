@@ -3,14 +3,14 @@
 
 use std::borrow::Cow;
 
-use urtext_unreal_fixtures::{five_mappings, scripts, Bundle, Engine, Held, Shown, StillBuffers, StillMesh, FIVE_NAMES, STILL_DEPARTS};
+use urtext_unreal_fixtures::{five_mappings, scripts, Bundle, Engine, StillBuffers, StillMesh, STILL_DEPARTS};
 
 use crate::static_mesh::settled;
 use crate::vertices::half;
 use super::held;
 use crate::{Departures, Lod, Mappings, Header, Package, Payloads, Place, Refused, Scripts, Section, Shared, SkeletalMesh, Slot, StaticMesh};
 
-// Every release: the shape of its header, the version it states, and the first other that shape could be of.
+// Each release, the fixture engine whose header layout it has, and the version it states.
 const RELEASES: [(Option<u8>, Engine, i32); 10] = [
     (None, Engine::Four, 522),
     (Some(0), Engine::Five0, 1004),
@@ -33,16 +33,8 @@ fn holding<T>(engine: Engine, departures: &Departures, mesh: Vec<u8>, len: u64, 
     const CLASS: &str = "/Script/Engine/StaticMesh";
     let (five, names, load) = scripts(&["/Script/Engine", CLASS]);
     let scripts = if engine == Engine::Four { Scripts::read_apart(&names, &load) } else { Scripts::read(&five) }.expect("reads");
-    let bundle = Bundle {
-        engine,
-        names: FIVE_NAMES.to_vec(),
-        flags: 0x2000,
-        packages: vec!["/Game/Body/MI_Hair"],
-        imports: vec![Held::Package(0, "MI_Hair")],
-        exports: vec![Shown { name: "Root", outer: Held::Nothing, class: Held::Script(CLASS), public: None, flags: 0, data: mesh }],
-        payloads: if engine < Engine::Five2 { vec![] } else { vec![(0, len, 0x1_0100, 0)] },
-        ..Bundle::default()
-    };
+    let payloads = if engine < Engine::Five2 { vec![] } else { vec![(0, len, 0x1_0100, 0)] };
+    let bundle = Bundle::nameless(engine, vec![(CLASS, mesh)], payloads);
     let bytes = bundle.bytes();
     let package = Header::in_container(&bytes, Shared { scripts: Some(&scripts), imported: None }, departures).expect("reads");
     let mappings = Mappings::read(&five_mappings().bytes()).expect("reads");
@@ -125,7 +117,7 @@ fn a_static_mesh_that_does_not_end_where_its_object_does_is_refused_whether_its_
 #[test]
 fn a_static_mesh_two_releases_read_stands_where_both_read_it_alike_and_one_none_reads_is_refused_for_what_is_wrong() {
     let mesh = |nanite| Ok(StaticMesh { slots: vec![], lods: vec![], nanite });
-    let [wind, end, short] = [Refused::unsupported("a mesh the wind moves"), Refused::Layout("a static mesh's end"), Refused::Short].map(Err);
+    let [wind, end, short] = [Refused::unsupported("a SpeedTree mesh"), Refused::Layout("a static mesh's end"), Refused::Short].map(Err);
     let settle = |readings: &[&Result<StaticMesh, Refused>]| settled(readings.iter().map(|&reading| reading.clone()));
     assert_eq!([settle(&[&mesh(true), &mesh(true)]), settle(&[&short, &mesh(true), &end])], [mesh(true), mesh(true)]);
     let unclear = Err(Refused::Layout("a static mesh"));
@@ -140,11 +132,11 @@ fn a_static_mesh_of_a_release_not_known_or_past_what_one_keeps_is_refused() {
     assert_eq!(read(Engine::Four, &stated(522), &of(8)).map(|read| read.expect("a mesh").lods.len()), Ok(8));
     assert_eq!(read(Engine::Four, &stated(522), &of(9)), Err(Refused::Layout("a mesh's level count")));
     assert_eq!(read(Engine::Four, &stated(518), &of(1)), Err(Refused::Version(518)));
-    // The engine was of this version between two releases.
+    // A version the engine had between two releases.
     assert_eq!(read(Engine::Five4, &stated(1014), &StillMesh::plain(Some(5), &[StillBuffers::Inline])), Err(Refused::Version(1014)));
 }
 
-// `bytes` with `word` written `past` bytes into the first of what `held` spells.
+// Writes `word` over the one `past` bytes into the first match of `held`.
 fn spoilt(mut bytes: Vec<u8>, held: &[u32], past: usize, word: u32) -> Vec<u8> {
     let held: Vec<u8> = held.iter().flat_map(|word| word.to_le_bytes()).collect();
     let at = bytes.windows(held.len()).position(|window| window == held).expect("the fixture writes it") + past;
@@ -154,21 +146,21 @@ fn spoilt(mut bytes: Vec<u8>, held: &[u32], past: usize, word: u32) -> Vec<u8> {
 
 #[test]
 fn a_static_mesh_not_cooked_or_moved_by_the_wind_or_of_more_slots_than_any_is_refused_as_such_by_every_release() {
-    // Its last screen size, whether it moves in the wind and its slots' count, then its first material.
+    // The last screen size and its flag, whether the wind moves the mesh, the slot count and the first material.
     let size = 0.25f32.to_bits();
     for (release, engine, version) in RELEASES.into_iter().filter(|(release, ..)| *release < Some(4) && release.is_some()) {
         let made = StillMesh::plain(release, &[StillBuffers::Inline]).bytes();
         let refused = |bytes| holding(engine, &Departures { unstated: Some(version), ..Departures::STOCK }, bytes, 0, |package| package.find(StaticMesh::read));
         let last = [1, size, 0, 2, u32::MAX];
-        assert_eq!(refused(spoilt(made.clone(), &last, 8, 1)), Err(Refused::unsupported("a mesh the wind moves")), "{release:?}");
-        assert_eq!(refused(spoilt(made.clone(), &last, 0, 0)), Err(Refused::unsupported("a screen size not cooked")), "{release:?}");
+        assert_eq!(refused(spoilt(made.clone(), &last, 8, 1)), Err(Refused::unsupported("a SpeedTree mesh")), "{release:?}");
+        assert_eq!(refused(spoilt(made.clone(), &last, 0, 0)), Err(Refused::unsupported("an uncooked screen size")), "{release:?}");
         let many = [spoilt(made, &last, 12, 4_097), vec![0; 4_097]].concat();
         assert_eq!(refused(many), Err(Refused::Layout("a mesh's slot count")), "{release:?}");
     }
     let mut raw = StillMesh::plain(None, &[StillBuffers::Inline]).bytes();
     let at = raw.windows(6).position(|held| held == [1, 0, 1, 0, 0, 0]).expect("whether it is cooked");
     raw[at + 2] = 0;
-    assert_eq!(holding(Engine::Four, &Departures { unstated: Some(522), ..Departures::STOCK }, raw, 0, |package| package.find(StaticMesh::read)), Err(Refused::unsupported("a mesh not cooked")));
+    assert_eq!(holding(Engine::Four, &Departures { unstated: Some(522), ..Departures::STOCK }, raw, 0, |package| package.find(StaticMesh::read)), Err(Refused::unsupported("an uncooked mesh")));
 }
 
 #[test]
@@ -178,7 +170,7 @@ fn a_static_mesh_whose_sections_or_buffers_do_not_agree_is_refused() {
         let mesh = package.find(StaticMesh::read)?.expect("a mesh");
         held(&mesh.lods[0], &Payloads { uexp: package.bytes(), ubulk: Some(&level), uptnl: None }).map(|read| read.is_some())
     });
-    // A section: its slot, its first index, its triangles, its first vertex and its last. The first draws one, the second none.
+    // A section: slot, first index, triangle count, first vertex, last vertex.
     let mesh = |section: &[u32], past, word| read(spoilt(made(false).bytes(), section, past, word), made(false).level_buffers());
     let (one, none) = ([1, 0, 1, 0, 2, 1, 1], [0, 0, 0, 0, 0, 1, 1]);
     let buffers = Err(Refused::Layout("a level's buffers"));
@@ -186,17 +178,17 @@ fn a_static_mesh_whose_sections_or_buffers_do_not_agree_is_refused() {
     assert_eq!([mesh(&one, 12, 3), mesh(&one, 0, 65_536), mesh(&one, 8, u32::MAX)], ["a section's vertices", "a section's slot", "a section's triangles"].map(|what| Err(Refused::Layout(what))));
     assert_eq!([mesh(&none, 12, u32::MAX), mesh(&none, 4, u32::MAX)], [Ok(true), Ok(true)], "one that draws nothing is held to nothing");
     let level = |whole, held: &[u32], past, word| read(made(whole).bytes(), spoilt(made(whole).level_buffers(), held, past, word));
-    // Its channels, its vertices and whether its coordinates and its vectors are the longer ones, then the vectors' size and count.
+    // Channels, vertex count, whether coordinates and vectors take the longer form, then the vectors' size and count.
     let (counts, plain) = ([2, 3, 1, 1, 16, 3], [1, 3, 0, 0, 8, 3]);
     let vertices = Err(Refused::Layout("a level's vertices"));
     assert_eq!([level(true, &counts, 4, 2), level(true, &counts, 0, 1), level(true, &counts, 0, 3), level(false, &plain, 0, 2)], [vertices.clone(), vertices.clone(), vertices.clone(), vertices.clone()]);
     assert_eq!(level(true, &counts, 12, 0), Err(Refused::Layout("an element's size")));
-    // The flags of what a server left out lie before the channels.
+    // The strip flags come before the channels.
     let mut stripped = made(false).level_buffers();
     let at = stripped.windows(6).position(|held| held == [1, 0, 1, 0, 0, 0]).expect("its flags");
     stripped[at] = 3;
     assert_eq!(read(made(false).bytes(), stripped), vertices);
-    // Its indices: whether they are of four bytes, an element's size and how many there are.
+    // Whether an index takes four bytes, then the array's element size and count.
     assert_eq!(level(true, &[1, 1, 12], 8, 11), Err(Refused::Layout("a level's indices")));
 }
 
@@ -209,7 +201,7 @@ fn a_level_of_another_count_of_positions_vectors_coordinates_or_colours_than_of_
         })
     };
     let level = StillMesh { whole: true, ..StillMesh::plain(Some(6), &[]) }.level_buffers();
-    // Holding `held` of an array of three or six where `last` ends it.
+    // Rewrites the array of `count` elements that ends in `last` to hold `held` elements.
     let holding = |size: usize, count: u32, last: &[u8], held: u32| {
         let end = level.windows(last.len()).position(|window| window == last).expect("its last") + last.len();
         let counted = end - size * count as usize - 4;
@@ -219,7 +211,7 @@ fn a_level_of_another_count_of_positions_vectors_coordinates_or_colours_than_of_
     };
     let (position, vector, coordinate, colour) = ([&2f32.to_le_bytes()[..], &[0; 8]].concat(), [47, 48], [147, 148], [211, 212]);
     assert_eq!(read(holding(12, 3, &position, 3)), Ok(true));
-    // Two coordinates a vertex: one vertex more is written only where they are odd in number.
+    // One more vertex is allowed only for an odd number of channels, and this level has two.
     for (size, count, last, held) in [(12, 3, &position[..], 2), (16, 3, &vector, 2), (8, 6, &coordinate, 5), (8, 6, &coordinate, 8)] {
         assert_eq!(read(holding(size, count, last, held)), Err(Refused::Layout("a level's vertices")), "{held} of {size} bytes");
     }

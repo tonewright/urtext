@@ -2,24 +2,24 @@
 name = "bench"
 version.workspace = true
 edition.workspace = true
-description = "What Urtext's readers cost: over files it makes in memory, or over a folder of paks and the keys that open them"
+description = "Measures what Urtext's readers cost, over files made in memory or over a game's folders"
 license.workspace = true
 repository.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]
-# What a level is put back by, measured alone.
+# The BC7Prep decoder, measured alone.
 bc7prep.workspace = true
-# The digest a run is compared with another reader's by.
+# The digest that compares what two readers read.
 crc32fast.workspace = true
-# The folders of a game, read from the disk.
+# Opens a game's folders from the command line.
 given.workspace = true
 urtext-unreal.workspace = true
-# What is measured over files made in memory, each reader alone.
+# The readers measured alone, over files made in memory.
 urtext-packages.workspace = true
 urtext-pak.workspace = true
-# The paks measured where no folder is named.
+# Makes those files.
 urtext-unreal-fixtures.workspace = true
 
 [lints]

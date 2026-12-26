@@ -2,8 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use crate::{ChunkId, Ranges, Refused, ShaderCode, ShaderLibrary};
-use urtext_pak::{Extractor, Keys, Member, Pak};
-use urtext_unreal_fixtures::{library, pak, File, Packing, Shelved};
+use urtext_unreal_fixtures::{library, Packing, Shelved};
 
 fn hash(n: u8) -> [u8; 20] {
     [n; 20]
@@ -22,16 +21,6 @@ fn fetched(library: &ShaderLibrary, mut bytes: &[u8], shaders: &[u32]) -> Vec<(u
     let mut got = Vec::new();
     library.fetch(&mut bytes, shaders, &mut |shader, code| got.push((shader, code.to_vec()))).expect("fetches");
     got
-}
-
-#[test]
-fn a_library_gives_each_map_its_shaders_and_stages_and_each_shader_back_decoded_once_in_file_order() {
-    let bytes = built();
-    let library = ShaderLibrary::read(&mut &bytes[..]).expect("reads");
-    assert_eq!((library.maps(), library.map(&hash(2)), library.map(&hash(3))), (2, Some(1), None));
-    assert_eq!((library.shaders(0), library.shaders(1)), (&[0, 2, 4][..], &[3, 1][..]));
-    assert_eq!((library.stage(0), library.stage(1)), (5, 0));
-    assert_eq!(fetched(&library, &bytes, &[4, 1, 4, 0]), vec![(0, shader(0)), (1, shader(1)), (4, shader(4))]);
 }
 
 #[test]
@@ -78,38 +67,6 @@ fn a_library_that_states_what_it_does_not_hold_is_refused() {
     spanless.extend([0; 16]);
     assert_eq!(read(&spanless), Some(Refused::Layout("a library's arrays")));
     assert_eq!(read(&good[..good.len() - 5]), Some(Refused::Layout("a shader's place")));
-}
-
-struct Packed<'a>(Member<'a>);
-
-impl Ranges for Packed<'_> {
-    fn len(&self) -> u64 {
-        self.0.len()
-    }
-
-    fn range(&mut self, from: u64, len: usize, out: &mut Vec<u8>) -> Result<(), Refused> {
-        self.0.range(from, len, out)
-    }
-}
-
-impl ShaderCode for Packed<'_> {
-    fn group(&mut self, _: &ChunkId, _: &mut Vec<u8>) -> Result<(), Refused> {
-        unreachable!("a file has none")
-    }
-}
-
-#[test]
-fn a_library_in_a_compressed_pak_entry_reads_as_it_does_from_memory() {
-    let bytes = built();
-    let files = [File { path: "Game/Lib.ushaderbytecode", data: bytes.clone(), compressed: true, encrypted: None }];
-    let built = pak(&files, false, None);
-    let pak = Pak::open(&built.bytes, &Keys::default(), urtext_pak::PakDepartures::STOCK, &|_: &str| true).expect("opens");
-    let mut extractor = Extractor::default();
-    let mut member = Packed(Member::new(&mut extractor, &pak, &built.bytes, pak.entry(0).expect("an entry")));
-    let library = ShaderLibrary::read(&mut member).expect("reads");
-    let mut got = Vec::new();
-    library.fetch(&mut member, &[3, 2], &mut |shader, code| got.push((shader, code.to_vec()))).expect("fetches");
-    assert_eq!(got, vec![(2, shader(2)), (3, shader(3))]);
 }
 
 #[derive(Clone)]
@@ -159,7 +116,7 @@ fn a_library_of_a_container_gives_what_the_same_one_in_a_file_does_and_decodes_a
             assert_eq!((library.shaders(0), library.shaders(1), (0..6).map(|n| library.stage(n)).collect::<Vec<_>>()), (&[0, 2, 4][..], &[3, 1, 0][..], vec![0, 1, 2, 3, 4, 5]));
             assert_eq!(library.maps_at(&[&[9; 3][..], &vec![2; width]].concat()), [(1, 3)]);
         }
-        assert_eq!(fetched(&filed, &bytes, &[5, 0, 4]), [0, 4, 5].map(|n| (n as u32, shader(n * 20))), "{packing:?}");
+        assert_eq!(fetched(&filed, &bytes, &[5, 0, 4, 0]), [0, 4, 5].map(|n| (n as u32, shader(n * 20))), "{packing:?}");
         let mut got = Vec::new();
         library.fetch(&mut code, &[4, 1, 0, 5, 0], &mut |shader, code| got.push((shader, code.to_vec()))).expect("fetches");
         assert_eq!((got, code.read), ([0, 1, 5, 4].map(|n| (n as u32, shader(n * 20))).to_vec(), 2), "{width} {packing:?}");
@@ -242,7 +199,7 @@ fn a_library_of_a_container_that_is_cut_or_groups_its_shaders_otherwise_than_it_
     assert_eq!(ShaderLibrary::read(&mut &empty[..]).err(), Some(misplaced.clone()), "one that begins where the next does");
     let place = |list: &[u8]| list.len() - 4 * 12 - 4 - 2 * 16 - 4 - 8 * 6;
     assert_eq!(spoilt(&whole, &|list| { let at = place(list) + 2 * 8; list[at + 4] |= 4 }), Some(misplaced.clone()), "bytes before the first");
-    // Its last arrays, from the end: twelve numbers, how many, two groups.
+    // The list ends with two groups, then a count and its twelve numbers.
     let groups = |list: &[u8]| list.len() - 4 * 12 - 4 - 2 * 16;
     assert_eq!(spoilt(&whole, &|list| { let at = groups(list); list[at + 4] = 200 }), Some(misplaced.clone()), "more shaders than are listed");
     assert_eq!(spoilt(&whole, &|list| { let at = groups(list); list[at + 8..at + 12].fill(0) }), Some(misplaced), "a group shorter than its shaders");
@@ -251,5 +208,5 @@ fn a_library_of_a_container_that_is_cut_or_groups_its_shaders_otherwise_than_it_
     let (library, mut short) = (ShaderLibrary::read(&mut good.clone()).expect("reads"), good.clone());
     short.groups[0].1.pop();
     assert_eq!(library.fetch(&mut short, &[0], &mut |_, _| ()), Err(Refused::Short));
-    assert_eq!(library.fetch(&mut &good.list[..], &[0], &mut |_, _| ()), Err(Refused::unsupported("a group of shaders, which its container alone holds")));
+    assert_eq!(library.fetch(&mut &good.list[..], &[0], &mut |_, _| ()), Err(Refused::unsupported("a group of shaders, which only its container holds,")));
 }

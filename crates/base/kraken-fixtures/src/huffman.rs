@@ -4,17 +4,24 @@
 use crate::bits::{facing, High};
 use crate::stream;
 
-/// The most different bytes [`huffman`] codes: its table states each and its length, eight bits counting them.
-pub const MOST_SYMBOLS: usize = 255;
+// The table states the number of its symbols in eight bits.
+const MOST_SYMBOLS: usize = 255;
 
 struct Code {
     len: u32,
     bits: u32,
 }
 
-/// `bytes` as a Huffman stream, its table stated symbol by symbol, in three streams or, where `halves`, in two halves of
-/// three. Its codes are as near one length as its symbols allow. None for no bytes, for more than
-/// [`MOST_SYMBOLS`] different, or where it would be no shorter than they are, which the format has no way to say.
+/// Returns `bytes` as [`huffman`] writes them, or as a stored stream if it returns `None`.
+pub fn coded(bytes: &[u8], halves: bool) -> Vec<u8> {
+    huffman(bytes, halves).unwrap_or_else(|| stream(0, bytes, 0))
+}
+
+/// Returns `bytes` as a Huffman stream whose table states each symbol, with codes as nearly of one length as possible.
+/// It is written as three streams, or as two halves of three if `halves` is set.
+///
+/// Returns `None` for no bytes, for more than 255 different ones, or if the stream would not be shorter than `bytes`,
+/// which the format cannot express.
 pub fn huffman(bytes: &[u8], halves: bool) -> Option<Vec<u8>> {
     let mut symbols = bytes.to_vec();
     symbols.sort_unstable();

@@ -5,10 +5,11 @@ use std::fmt;
 use crate::Refused;
 use std::borrow::Cow;
 
-// The engine's own ceiling on a name and on a path.
+// The engine's own limit on the characters of a name and of a path.
 const LONGEST_NAME: usize = 1024;
 
-/// Bytes read in order as Unreal writes them: little-endian numbers, a boolean in four bytes, a string after its length.
+/// Reads bytes in order, as the engine's `FArchive` writes them: numbers are little-endian, a boolean takes four bytes,
+/// and a string follows its length. Reading past the end fails with [`Refused::Short`].
 #[derive(Clone)]
 pub struct Cursor<'a> {
     bytes: &'a [u8],
@@ -22,27 +23,27 @@ impl fmt::Debug for Cursor<'_> {
 }
 
 impl<'a> Cursor<'a> {
-    /// Reads `bytes` from their start.
+    /// Creates a cursor at the start of `bytes`.
     pub fn new(bytes: &'a [u8]) -> Self {
         Cursor { bytes, at: 0 }
     }
 
-    /// Where the next read begins.
+    /// The offset of the next read.
     pub fn at(&self) -> usize {
         self.at
     }
 
-    /// How many bytes are left.
+    /// The number of bytes left.
     pub fn left(&self) -> usize {
         self.bytes.len() - self.at
     }
 
-    /// The bytes from `from` to where the next read begins; none where `from` is past it.
+    /// Returns the bytes from offset `from` to the next read, or an empty slice if `from` is past it.
     pub fn since(&self, from: usize) -> &'a [u8] {
         self.bytes.get(from..self.at).unwrap_or_default()
     }
 
-    /// Goes to `at`, refused past the end.
+    /// Moves to offset `at`. Fails with [`Refused::Short`] past the end.
     pub fn seek(&mut self, at: usize) -> Result<(), Refused> {
         if at > self.bytes.len() {
             return Err(Refused::Short);
@@ -51,7 +52,7 @@ impl<'a> Cursor<'a> {
         Ok(())
     }
 
-    /// The next `n` bytes.
+    /// Reads the next `n` bytes.
     pub fn take(&mut self, n: usize) -> Result<&'a [u8], Refused> {
         let end = self.at.checked_add(n).filter(|&end| end <= self.bytes.len()).ok_or(Refused::Short)?;
         let taken = &self.bytes[self.at..end];
@@ -59,7 +60,7 @@ impl<'a> Cursor<'a> {
         Ok(taken)
     }
 
-    /// Passes `n` bytes over.
+    /// Skips `n` bytes.
     pub fn skip(&mut self, n: usize) -> Result<(), Refused> {
         self.take(n).map(|_| ())
     }
@@ -68,59 +69,63 @@ impl<'a> Cursor<'a> {
         Ok(self.take(N)?.try_into().expect("taken whole"))
     }
 
-    /// Passes a counted list of elements of `size` bytes over, and says how many it held.
+    /// Skips a list: a count, then that many elements of `size` bytes. Returns the count.
     pub fn list(&mut self, size: usize) -> Result<usize, Refused> {
-        let count = self.count()?;
-        self.skip(count.checked_mul(size).ok_or(Refused::Short)?)?;
-        Ok(count)
+        Ok(self.elements(size)?.0)
     }
 
-    /// The next number.
+    /// Reads a list: a count, then that many elements of `size` bytes. Returns the count and the elements' bytes.
+    pub fn elements(&mut self, size: usize) -> Result<(usize, &'a [u8]), Refused> {
+        let count = self.count()?;
+        Ok((count, self.take(count.checked_mul(size).ok_or(Refused::Short)?)?))
+    }
+
+    /// Reads a `u8`.
     pub fn u8(&mut self) -> Result<u8, Refused> {
         Ok(self.take(1)?[0])
     }
 
-    /// The next number.
+    /// Reads a `u16`.
     pub fn u16(&mut self) -> Result<u16, Refused> {
         self.array().map(u16::from_le_bytes)
     }
 
-    /// The next number.
+    /// Reads an `i16`.
     pub fn i16(&mut self) -> Result<i16, Refused> {
         self.array().map(i16::from_le_bytes)
     }
 
-    /// The next number.
+    /// Reads an `f32`.
     pub fn f32(&mut self) -> Result<f32, Refused> {
         self.array().map(f32::from_le_bytes)
     }
 
-    /// The next number.
+    /// Reads a `u32`.
     pub fn u32(&mut self) -> Result<u32, Refused> {
         self.array().map(u32::from_le_bytes)
     }
 
-    /// The next number.
+    /// Reads an `i32`.
     pub fn i32(&mut self) -> Result<i32, Refused> {
         self.array().map(i32::from_le_bytes)
     }
 
-    /// The next number.
+    /// Reads a `u64`.
     pub fn u64(&mut self) -> Result<u64, Refused> {
         self.array().map(u64::from_le_bytes)
     }
 
-    /// The next number.
+    /// Reads an `i64`.
     pub fn i64(&mut self) -> Result<i64, Refused> {
         self.array().map(i64::from_le_bytes)
     }
 
-    /// The next 16 bytes.
+    /// Reads the 16 bytes of a GUID.
     pub fn guid(&mut self) -> Result<[u8; 16], Refused> {
         self.array()
     }
 
-    /// The next boolean, refused where it is neither 0 nor 1.
+    /// Reads a boolean of four bytes. Fails with [`Refused::Layout`] if it is neither 0 nor 1.
     pub fn bool(&mut self) -> Result<bool, Refused> {
         match self.u32()? {
             0 => Ok(false),
@@ -129,20 +134,20 @@ impl<'a> Cursor<'a> {
         }
     }
 
-    /// The next count of things of a byte or more each, refused where fewer bytes are left.
+    /// Reads a count of elements of at least one byte each. Fails with [`Refused::Layout`] if fewer bytes are left.
     pub fn count(&mut self) -> Result<usize, Refused> {
         let n = self.i32()?;
         usize::try_from(n).ok().filter(|&n| n <= self.bytes.len() - self.at).ok_or(Refused::Layout("a count"))
     }
 
-    /// The next string where it is a name or a path, refused past the engine's longest: one is told once and named by
-    /// many, so its length would multiply.
+    /// Reads a string that is a name or a path. Fails with [`Refused::Layout`] past the engine's limit of 1,024
+    /// characters: a name is stored once and used many times, so a longer one could take far more memory than its file.
     pub fn named(&mut self) -> Result<Cow<'a, str>, Refused> {
         self.fstring().and_then(short)
     }
 
-    /// [`Cursor::named`], but of a name that may have been written without the null a string ends in, as Unreal 5 writes a
-    /// UTF-8 one.
+    /// Reads a name as [`Cursor::named`] does, but accepts one without the null that ends other strings. Unreal 5
+    /// writes some UTF-8 names so.
     pub fn named_bare(&mut self) -> Result<Cow<'a, str>, Refused> {
         let from = self.at;
         let Ok(n) = usize::try_from(self.i32()?) else {
@@ -153,7 +158,8 @@ impl<'a> Cursor<'a> {
         short(narrow(bytes.strip_suffix(&[0]).unwrap_or(bytes)))
     }
 
-    /// The next string: Latin-1 or UTF-8 where its length is positive, UTF-16 where it is negative.
+    /// Reads an `FString`. A positive length counts bytes of UTF-8 or Latin-1; a negative one counts units of UTF-16.
+    /// The null at the end is dropped.
     pub fn fstring(&mut self) -> Result<Cow<'a, str>, Refused> {
         let n = self.i32()?;
         if n >= 0 {
@@ -165,8 +171,8 @@ impl<'a> Cursor<'a> {
         Ok(wide(bytes.split_last_chunk::<2>().map_or(&[][..], |(text, _)| text)))
     }
 
-    /// The next `length` characters of a name whose length was written before it, of one byte each or, where `wide`, two;
-    /// refused past the engine's longest.
+    /// Reads a name whose `length` in characters is already known: UTF-16 if `wide_` is set, otherwise one byte each.
+    /// Fails with [`Refused::Layout`] past the engine's limit of 1,024 characters.
     pub fn text(&mut self, length: u16, wide_: bool) -> Result<Cow<'a, str>, Refused> {
         let length = usize::from(length);
         if length > LONGEST_NAME {

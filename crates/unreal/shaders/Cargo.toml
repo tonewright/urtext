@@ -17,8 +17,6 @@ urtext-cursor.workspace = true
 urtext-ids.workspace = true
 
 [dev-dependencies]
-# A shader library read out of a pak.
-urtext-pak.workspace = true
 # The libraries its tests read, made in memory.
 urtext-unreal-fixtures.workspace = true
 

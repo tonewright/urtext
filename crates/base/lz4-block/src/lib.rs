@@ -1,13 +1,13 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! One LZ4 block decoded into its bytes, refused where it is malformed: the block alone, with no frame around it.
+//! Decodes single LZ4 blocks: the bare block format, without the LZ4 frame.
 
 #![warn(missing_debug_implementations)]
 
 use std::fmt;
 
-/// A block that is not one LZ4 wrote, or does not hold as many bytes as it was said to.
+/// The error for a block that is malformed or does not decode to the expected size.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Corrupt;
 
@@ -36,18 +36,18 @@ fn length(src: &[u8], at: &mut usize, token: u8) -> Result<usize, Corrupt> {
     Ok(n)
 }
 
-/// The most bytes a block of `len` bytes could hold, so no room is made for more.
+/// Returns the most bytes a block of `len` bytes could decode to. Check a stated size against this before allocating.
 pub fn most(len: u64) -> u64 {
     len.saturating_mul(255).saturating_add(16)
 }
 
-/// Decodes `src` into the whole of `out`, refused where the block holds fewer bytes or more.
+/// Decodes the block `src` into the whole of `out`. Fails if it is malformed or decodes to fewer or more bytes.
 pub fn decode(src: &[u8], out: &mut [u8]) -> Result<(), Corrupt> {
     let (mut at, mut made) = (0, 0);
     while let Some(&token) = src.get(at) {
         at += 1;
         let literals = length(src, &mut at, token >> 4)?;
-        // Most runs are short, and a copy of a known length costs no call.
+        // Most runs are short, and a copy of a fixed length needs no call.
         match (src.get(at..).and_then(|src| src.first_chunk::<WIDE>()), out[made..].first_chunk_mut::<WIDE>()) {
             (Some(from), Some(to)) if literals <= WIDE => *to = *from,
             _ => {
@@ -70,7 +70,6 @@ pub fn decode(src: &[u8], out: &mut [u8]) -> Result<(), Corrupt> {
         if back >= WIDE && run <= WIDE && out.len() - made >= WIDE {
             out.copy_within(from..from + WIDE, made);
         } else {
-            // Each copy doubles what repeats.
             let mut copied = 0;
             while copied < run {
                 let some = (back + copied).min(run - copied);

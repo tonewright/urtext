@@ -10,14 +10,14 @@ use crate::fetch::le16;
 use crate::stream::Reading;
 use crate::{check, Chunk, Corrupt, Res, Room};
 
-// A chunk is made in two halves, each with its own commands and its own far matches.
+// A chunk is decoded in two halves of 64 KB, each with its own commands and its own far matches.
 const HALF: usize = 0x10000;
 const PACKED: usize = 0xffff;
 const MANY: usize = 0xfff;
-// From here on a far distance takes a fourth byte.
+// A far distance of this or more takes a fourth byte.
 const FARTHER: u32 = 0xc0_0000;
 
-// What one half's commands take from, each left where the half before it ended.
+// The input of one half's commands. The second half goes on where the first ended.
 struct Runs<'a> {
     literals: &'a [u8],
     near: &'a [[u8; 2]],
@@ -79,7 +79,7 @@ fn le24(bytes: &[u8]) -> u32 {
     u32::from_le_bytes([bytes[0], bytes[1], bytes[2], 0])
 }
 
-// Reads `count` distances, each back from where its half begins.
+// A far distance is counted back from the start of its half.
 fn far(reading: &mut Reading, count: usize, into: &mut Vec<u32>) -> Res<()> {
     check(count <= reading.left() / 3, "LZ offsets")?;
     for _ in 0..count {
@@ -93,7 +93,6 @@ fn far(reading: &mut Reading, count: usize, into: &mut Vec<u32>) -> Res<()> {
 }
 
 impl Runs<'_> {
-    // Makes the bytes from `d` to `end`; a far match is found from `begin`.
     fn half<const DELTA: bool>(&mut self, mut window: Window, commands: &[u8], far: &[u32], begin: usize, mut d: usize, end: usize) -> Res<()> {
         let mut far = far.iter();
         let (mut literals, mut near, mut last) = (self.literals, self.near, self.last);
@@ -101,7 +100,7 @@ impl Runs<'_> {
             let command = usize::from(command);
             if command >= 24 {
                 let (n, matched) = (command & 7, command >> 3 & 0xf);
-                // Whether a match is as far back as the last is as good as random, so nothing branches on it.
+                // Whether a match repeats the last distance is as good as random, so nothing branches on it.
                 let new = command & 0x80 == 0;
                 let back = select_unpredictable(new, near.first().map_or(0, |&back| u16::from_le_bytes(back).into()), last);
                 near = near.get(usize::from(new)..).ok_or(Corrupt("LZ offsets"))?;

@@ -11,11 +11,11 @@ use urtext_cursor::Refused;
 use urtext_iostore::{part_name, ChunkId, Container, Header, ChunkKind};
 use urtext_pak::{PakDepartures, Keep, Keys, Pak};
 
-/// A pak or a container of a folder, a [`Mounted`](crate::Mounted) takes once it is [opened](Archive::open).
+/// A pak or an IoStore container. Once it is [opened](Archive::open), a [`Mounted`](crate::Mounted) can take it.
 pub struct Archive<S> {
     name: String,
     source: S,
-    // A container's `.ucas` files in order; none of a pak.
+    // A container's `.ucas` files in order. `None` for a pak.
     parts: Option<Vec<S>>,
     index: OnceLock<Index>,
 }
@@ -39,13 +39,15 @@ pub(crate) enum Layer<S> {
 pub(crate) struct Shelf<S> {
     pub(crate) parts: Vec<S>,
     pub(crate) container: Container,
-    // Read once a package of it is asked about, or refused; none where it keeps none, or Unreal 4's.
+    // Read when a package is first looked up. `None` if the container has no header chunk, or one of Unreal 4.
     header: OnceLock<Result<Option<Header>, Refused>>,
 }
 
-/// The paks and containers among `files`, one folder's by their names, in the order the engine mounts them: a patch
-/// (`…_P.pak`) over every other, a higher patch (`…_2_P.pak`) over a lower, and the rest by name, whatever its case. A
-/// container is its `.utoc` with the `.ucas` files named after it; a file of another kind is left out.
+/// Sorts one folder's files, given by name, into paks and IoStore containers. A container is a `.utoc` file with the
+/// `.ucas` files named after it. Files of any other kind are left out.
+///
+/// The archives are in the order the engine mounts them, later over earlier: patches (`…_P.pak`) after all others, and
+/// a patch of a higher number (`…_2_P.pak`) after a lower one. The rest is ordered by name, ignoring case.
 pub fn archives<S>(files: impl IntoIterator<Item = (String, S)>) -> Vec<Archive<S>> {
     let (mut heads, mut parts, mut containers) = (Vec::new(), HashMap::new(), HashSet::new());
     for (name, source) in files {
@@ -73,7 +75,7 @@ pub fn archives<S>(files: impl IntoIterator<Item = (String, S)>) -> Vec<Archive<
 }
 
 impl<S> Archive<S> {
-    /// Its file's name.
+    /// The name of the archive's file.
     pub fn name(&self) -> &str {
         &self.name
     }
@@ -91,9 +93,15 @@ impl<S> Archive<S> {
 }
 
 impl<S: ReadAt> Archive<S> {
-    /// Reads its index, unlocked by the first of `keys` that opens it, keeping the files `keep` takes; `departures` is how
-    /// the game's paks differ from the engine's. Refused as not found where a file of a container's chunks is not there. One
-    /// that is refused may be asked again, and one already open stays as it is.
+    /// Reads the archive's index, so that the archive can be [mounted](crate::Mounted::mount). The first index read is
+    /// kept.
+    ///
+    /// - `keys`: tried in turn on an encrypted index. Fails with [`Refused::NoKey`] if none opens it.
+    /// - `departures`: how the game's paks differ from the stock engine's. IoStore containers ignore it.
+    /// - `keep`: selects the files to keep. The others cannot be found by path afterwards.
+    ///
+    /// Fails with [`Refused::Io`] of [`NotFound`](std::io::ErrorKind::NotFound) if one of a container's `.ucas` files
+    /// is missing. After any failure this can be called again.
     pub fn open(&self, keys: &Keys, departures: PakDepartures, keep: &dyn Keep) -> Result<(), Refused> {
         let index = match &self.parts {
             None => Index::Pak(Pak::open(&self.source, keys, departures, keep)?),
@@ -134,17 +142,8 @@ impl<S> Layer<S> {
 }
 
 impl<S: ReadAt> Shelf<S> {
-    /// What its header chunk lists of its packages.
     pub(crate) fn header(&self, reader: &mut Reader) -> Result<Option<&Header>, Refused> {
-        let header = match self.header.get() {
-            Some(header) => header,
-            None => match self.listing(reader) {
-                // A source that fails once may not the next time.
-                Err(Refused::Io(kind)) => return Err(Refused::Io(kind)),
-                read => self.header.get_or_init(|| read),
-            },
-        };
-        Ok(header.as_ref().map_err(Clone::clone)?.as_ref())
+        read_once(&self.header, || self.listing(reader))
     }
 
     fn listing(&self, reader: &mut Reader) -> Result<Option<Header>, Refused> {
@@ -156,4 +155,17 @@ impl<S: ReadAt> Shelf<S> {
             read => read.map(Some),
         }
     }
+}
+
+/// Returns the value in `lock`, calling `read` to make it the first time. An error is kept too, except [`Refused::Io`],
+/// as the source may succeed the next time.
+pub fn read_once<T>(lock: &OnceLock<Result<Option<T>, Refused>>, read: impl FnOnce() -> Result<Option<T>, Refused>) -> Result<Option<&T>, Refused> {
+    let held = match lock.get() {
+        Some(held) => held,
+        None => match read() {
+            Err(Refused::Io(kind)) => return Err(Refused::Io(kind)),
+            read => lock.get_or_init(|| read),
+        },
+    };
+    Ok(held.as_ref().map_err(Clone::clone)?.as_ref())
 }

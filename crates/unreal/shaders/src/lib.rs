@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Unreal Engine's shader libraries read without the engine, a file's and a container's: which shaders each shader map holds
-//! and each shader's code; and what a shader of Unreal 4 binds.
+//! Reads Unreal Engine's shader libraries without the engine, from a file or an IoStore container: the shaders that
+//! each shader map holds, and the code of each shader. For shaders of Unreal 4 it also reads which textures they bind.
 
 #![warn(missing_debug_implementations)]
 

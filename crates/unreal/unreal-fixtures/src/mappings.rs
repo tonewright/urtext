@@ -3,40 +3,41 @@
 
 use crate::{Packing, W};
 
-/// A type a fixture mappings file gives a property.
+/// The type of a property in a mappings file (`.usmap`).
 #[derive(Clone, Copy)]
 pub enum Typed {
-    /// One of its own, by the number the file gives it (2 for `IntProperty`).
+    /// A type without parameters, by its number in the file (2 for `IntProperty`).
     Plain(u8),
-    /// A struct.
+    /// A struct, by its name.
     Struct(&'static str),
-    /// An enumeration written as this.
+    /// An enumeration, by its stored type and its name.
     Enum(&'static Typed, &'static str),
     /// An array.
     Array(&'static Typed),
     /// A set.
     Set(&'static Typed),
-    /// One or none.
+    /// An optional value.
     Optional(&'static Typed),
-    /// A map.
+    /// A map, by its key and value types.
     Map(&'static Typed, &'static Typed),
 }
 
-/// A property of a fixture mappings file: its number in its struct, how many of them its array holds, its name and its type.
+/// A property of a struct: its index, its array size, its name and its type.
 pub type Slot = (u16, u8, &'static str, Typed);
 
-/// A fixture mappings file.
+/// A mappings file (`.usmap`).
 #[derive(Clone)]
 pub struct Usmap {
-    /// The file's version, 0 to 5.
+    /// The version of the file, 0 to 5.
     pub format: u8,
-    /// How it is packed.
+    /// The codec, if any. The format has a number for Oodle and Zstandard; any other is written as 9, which stands for
+    /// none.
     pub packing: Option<Packing>,
-    /// The engine's file versions it states, Unreal 4's and Unreal 5's, where it does.
+    /// The file versions of Unreal 4 and of Unreal 5, if stated. Needs version 1 or later.
     pub stated: Option<(i32, i32)>,
-    /// Each enumeration and its values.
+    /// The enumerations, each with its values.
     pub enums: Vec<(&'static str, Vec<(i64, &'static str)>)>,
-    /// Each struct: its name, its parent's, how many properties it numbers, and those a package could hold.
+    /// The structs: the name, the parent's name, the number of property indices and the properties.
     pub structs: Vec<(&'static str, Option<&'static str>, u16, Vec<Slot>)>,
 }
 
@@ -77,7 +78,7 @@ impl Names {
 }
 
 impl Usmap {
-    /// The file's bytes.
+    /// Returns the file's bytes.
     pub fn bytes(&self) -> Vec<u8> {
         let (mut names, mut body) = (Names::default(), W::default());
         body.u32(self.enums.len() as u32);

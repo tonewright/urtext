@@ -4,48 +4,48 @@
 use crate::stated::{Distances, Stated};
 use crate::{stream, Back, Run, LEVIATHAN};
 
-/// How a Leviathan chunk writes its literals; what it is told of them is always the bytes they make.
+/// How a Leviathan chunk stores its literals. [`Leviathan::literals`] are the decoded bytes in every case.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Written {
-    /// Each less the byte its last match stood back.
+    /// Each literal minus the byte at the last match's distance.
     Less,
-    /// As they are.
+    /// The literals as they are.
     Whole,
-    /// Less that byte, the first after each match apart from the rest.
+    /// As [`Written::Less`], with the first literal after each match in a stream of its own.
     Leading,
-    /// Less that byte, in four streams by their place.
+    /// As [`Written::Less`], in four streams chosen by the literal's position.
     Four,
-    /// In sixteen streams by the high bits of the byte before.
+    /// The literals as they are, in sixteen streams chosen by the high four bits of the byte before.
     Predicted,
-    /// Less that byte, in sixteen streams by their place.
+    /// As [`Written::Less`], in sixteen streams chosen by the literal's position.
     Sixteen,
 }
 
 impl Written {
-    /// Every way, in the order of the mode each has.
+    /// All the ways, each at the index that is its mode in [`chunk`](crate::chunk).
     pub const ALL: [Written; 6] = [Written::Less, Written::Whole, Written::Leading, Written::Four, Written::Predicted, Written::Sixteen];
 }
 
-/// The LZ runs of one chunk of a Leviathan block.
+/// One LZ chunk of a Leviathan block.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Leviathan {
-    /// What comes before: the eight bytes a block opens with, or a whole chunk.
+    /// The data before it: the eight bytes a block begins with, or a whole chunk.
     pub before: Vec<u8>,
-    /// The bytes every run's literals make, then those after the last.
+    /// The decoded literals of every run, then those after the last run.
     pub literals: Vec<u8>,
-    /// Its runs.
+    /// The runs of the chunk.
     pub runs: Vec<Run>,
-    /// How its literals are written.
+    /// How the literals are stored.
     pub written: Written,
-    /// Whether its commands lie in eight streams by the place each begins at.
+    /// Whether the commands are in eight streams, chosen by the position where each begins.
     pub apart: bool,
-    /// How its distances are written.
+    /// How the distances are stored.
     pub distances: Distances,
 }
 
 impl Leviathan {
-    /// What it decodes to and its whole block, its streams written by `pack`; none where a match lies before the block, or
-    /// the literals run out.
+    /// Returns the decoded bytes and the whole block, whose streams `pack` writes. Returns `None` if a match reaches
+    /// back before the block or there are too few literals.
     pub fn made(&self, pack: &dyn Fn(&[u8]) -> Vec<u8>) -> Option<(Vec<u8>, Vec<u8>)> {
         let (mut out, mut literals, mut recent, mut last) = (self.before.clone(), self.literals.iter(), [8usize; 7], 8);
         let mut streams = vec![Vec::new(); [1, 1, 2, 4, 16, 16][self.written as usize]];
@@ -103,7 +103,7 @@ impl Leviathan {
         Some((out, crate::block_of(LEVIATHAN, &self.before, self.written as u8, &chunk)))
     }
 
-    /// What it decodes to and its whole block, its streams stored; none as [`Leviathan::made`].
+    /// Returns the same as [`Leviathan::made`], with the streams stored.
     pub fn block(&self) -> Option<(Vec<u8>, Vec<u8>)> {
         self.made(&|bytes| stream(0, bytes, 0))
     }

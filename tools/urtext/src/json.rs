@@ -3,10 +3,10 @@
 
 use std::fmt::{Display, Write};
 
-// The most a line takes: what a package states in few bytes may be many written out.
+// The most bytes a line takes. A few bytes of a package may state a value that is very long as text.
 const MOST: usize = 256 << 20;
 
-/// JSON written in order: what is written after a name is its value. Past its bound nothing is written, and it says so.
+// Past `most` bytes nothing more is written, so the text is incomplete if `is_full`.
 pub struct Json {
     text: String,
     most: usize,
@@ -19,22 +19,18 @@ impl Default for Json {
 }
 
 impl Json {
-    /// What was written, and nothing after it.
     pub fn take(&mut self) -> String {
         std::mem::take(&mut self.text)
     }
 
-    /// Whether it is past its bound, and so not whole.
     pub fn is_full(&self) -> bool {
         self.text.len() > self.most
     }
 
-    /// An object of what `fields` writes, each after its [`Json::name`].
     pub fn object(&mut self, fields: impl FnOnce(&mut Json)) {
         self.held('{', '}', fields);
     }
 
-    /// An array of what `elements` writes.
     pub fn array(&mut self, elements: impl FnOnce(&mut Json)) {
         self.held('[', ']', elements);
     }
@@ -49,21 +45,18 @@ impl Json {
         self.text.push(close);
     }
 
-    // What is written follows the start, a name or, after a comma, what was written before it.
     fn next(&mut self) {
         if !self.text.is_empty() && !self.text.ends_with(['{', '[', ':']) {
             self.text.push(',');
         }
     }
 
-    /// The name of what is written next.
     pub fn name(&mut self, name: &str) -> &mut Json {
         self.text(name);
         self.text.push(':');
         self
     }
 
-    /// `text`.
     pub fn text(&mut self, text: &str) {
         if self.is_full() {
             return;
@@ -80,7 +73,6 @@ impl Json {
         self.text.push('"');
     }
 
-    /// An integer, or whether something holds.
     pub fn plain(&mut self, value: impl Display) {
         if self.is_full() {
             return;
@@ -89,7 +81,7 @@ impl Json {
         _ = write!(self.text, "{value}");
     }
 
-    /// `value`, as text where it is no number.
+    // JSON has no infinity and no NaN, so they are written as text.
     pub fn number(&mut self, value: impl Display + Into<f64> + Copy) {
         match value.into().is_finite() {
             true => self.plain(value),
@@ -97,7 +89,6 @@ impl Json {
         }
     }
 
-    /// Nothing.
     pub fn null(&mut self) {
         self.plain("null");
     }

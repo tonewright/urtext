@@ -7,37 +7,38 @@ use crate::each;
 use urtext_unreal::assets::Frozen;
 use urtext_unreal::{archives, Departures, Game, Key, Keys, Mappings, Mounted, OnDisk, PakDepartures, Refused};
 
-/// The options every tool takes to be given a game, a line each.
-pub const OPTIONS: &str = "  <folder>                 one holding the game's paks or containers; a later one's mount over an earlier's
-  @<file>                  a file of these options, one a line, its paths from its own folder
-  --keys <file>            a text holding the game's keys, each 64 hex digits
-  --mappings <file>        its .usmap, where its packages keep no property's name
-  --under <text>           only the files whose path, but for its extension, holds this, whatever its case
-  --threads <n>            how many threads read at once
+/// The help text of the options that [`Given::take`] reads.
+pub const OPTIONS: &str = "  <folder>                 a folder of paks or containers; files in later folders replace those in earlier ones
+  @<file>                  a file with one of these options a line; its paths are relative to that file
+  --keys <file>            a text file with the game's AES keys, each 64 hex digits
+  --mappings <file>        the game's .usmap, needed if its packages store no property names
+  --under <text>           only files whose path contains this text; case and extension are ignored
+  --threads <n>            the number of threads that read at once
 
-How the game's engine departs from Unreal's, where it does:
-  --pak-version <n>        the one version its paks state
-  --bits-reordered         an entry's first word has its bits in another order
-  --partly-encrypted       a byte after it says how much of the file is encrypted
-  --size-first             an entry states its size before its offset
-  --unstated <version>     the engine's file version of a package stating none
-  --levels-flagged         a texture may state whether its levels hold their bytes
-  --offsets-from-here      the offset past a pixel format counts from itself
-  --longer-sections <name> a package that names this has four bytes more in each section of its meshes
-  --longer-skeletons       a second map of bones follows a skeleton's own
-  --bodies-apart <name>    the property by which a static mesh leaves its collision body's number out
-  --level-distances <name> the property by which it says how far each of its levels is drawn
-  --listed-sections        each of its sections holds a list of numbers more
-  --sparse-distances       an Unreal 4 writes its distance fields as Unreal 5 does
-  --frozen <at>,<size>     where a frozen shader map lists its textures, and the bytes one takes";
+For a game whose engine was modified:
+  --pak-version <n>        the pak version to accept, and no other
+  --bits-reordered         the flag bits of a pak entry are in another order
+  --partly-encrypted       a byte after the flags says how much of the file is encrypted
+  --size-first             a pak entry stores its size before its offset
+  --unstated <version>     the engine's file version for packages that state none (522 for 4.26 and 4.27)
+  --levels-flagged         textures have a field that says whether their mips hold data
+  --offsets-from-here      the offset after a texture's pixel format is relative to its own position
+  --longer-sections <name> mesh sections are four bytes longer in packages whose name map contains this name
+  --longer-skeletons       a second bone map follows each skeleton
+  --bodies-apart <name>    the boolean property that marks a static mesh without a collision body index
+  --level-distances <name> the boolean property that marks a static mesh with a draw distance for each LOD
+  --listed-sections        each static mesh section has an extra list of numbers
+  --sparse-distances       an Unreal 4 game stores distance fields in Unreal 5's format
+  --frozen <at>,<size>     the offset of the texture list in a frozen shader map, and the size of one entry";
 
-/// The game a command line gives.
+/// The game that a command line names, with its keys, mappings and departures from the engine.
 pub struct Given {
-    /// The folders its paks and containers lie in.
+    /// The folders that hold its paks and containers.
     pub folders: Vec<PathBuf>,
-    /// What the paths asked for hold, but for their extension.
+    /// Only files whose path contains this text are asked for, whatever its case and not counting the extension. Empty
+    /// asks for every file.
     pub under: String,
-    /// How many threads read at once.
+    /// The number of threads that read at once. By default, as many as the machine runs in parallel.
     pub threads: usize,
     keys: Keys,
     mappings: Option<PathBuf>,
@@ -45,7 +46,7 @@ pub struct Given {
     packages: Departures,
 }
 
-/// A game opened, and the containers that were refused, by name.
+/// An open game, and each pak or container that was refused, with the reason.
 pub type Told = (Game<OnDisk>, Vec<(String, Refused)>);
 
 impl Default for Given {
@@ -56,7 +57,8 @@ impl Default for Given {
 }
 
 impl Given {
-    /// Takes `word`, an option of [`OPTIONS`] or a folder, its value from `value`; refused where it is neither.
+    /// Reads one word of a command line: an option of [`OPTIONS`], whose value `value` returns, a folder, or `@` and a
+    /// file of options. Fails if the option is unknown or its value is invalid.
     pub fn take(&mut self, word: &str, value: &mut dyn FnMut() -> Result<String, String>) -> Result<(), String> {
         self.from(Path::new(""), word, value)
     }
@@ -66,7 +68,7 @@ impl Given {
         match word {
             "--keys" => {
                 let file = folder.join(value()?);
-                self.keys = Some(keys(&text(&file)?)).filter(|keys| !keys.is_empty()).ok_or_else(|| format!("{}: it holds no key, 64 hex digits", file.display()))?;
+                self.keys = Some(keys(&text(&file)?)).filter(|keys| !keys.is_empty()).ok_or_else(|| format!("{}: no key found; a key is 64 hex digits", file.display()))?;
             }
             "--mappings" => self.mappings = Some(folder.join(value()?)),
             "--under" => self.under = value()?,
@@ -86,10 +88,10 @@ impl Given {
             "--sparse-distances" => packages.sparse_distances = true,
             "--frozen" => {
                 let value = value()?;
-                let (textures, entry) = value.split_once(',').ok_or("--frozen takes two numbers, a comma between them")?;
+                let (textures, entry) = value.split_once(',').ok_or("--frozen takes two numbers separated by a comma")?;
                 packages.frozen = Some(Frozen { textures: number(textures)?, entry: number(entry)? });
             }
-            _ if word.starts_with("--") => return Err(format!("{word} is no option; `urtext help` lists them")),
+            _ if word.starts_with("--") => return Err(format!("unknown option {word}; `help` lists the options")),
             _ => match word.strip_prefix('@') {
                 Some(file) => {
                     let file = folder.join(file);
@@ -104,7 +106,7 @@ impl Given {
     fn lines(&mut self, folder: &Path, text: &str) -> Result<(), String> {
         for line in text.lines().map(str::trim).filter(|line| !line.is_empty() && !line.starts_with('#')) {
             if line.starts_with('@') {
-                return Err("a file of options names no other".into());
+                return Err("an options file cannot include another".into());
             }
             let (word, mut rest) = match line.split_once(char::is_whitespace) {
                 Some((word, rest)) if word.starts_with("--") => (word, Some(rest.trim().to_string())),
@@ -118,22 +120,22 @@ impl Given {
         Ok(())
     }
 
-    /// Whether the file at `path` is one asked for.
+    /// Returns whether the file at `path` is asked for.
     pub fn asks(&self, path: &str) -> bool {
-        let stem = || path.rsplit_once('.').map_or(path, |(stem, _)| stem);
-        self.under.is_empty() || stem().as_bytes().windows(self.under.len()).any(|held| held.eq_ignore_ascii_case(self.under.as_bytes()))
+        self.under.is_empty() || stem(path).as_bytes().windows(self.under.len()).any(|held| held.eq_ignore_ascii_case(self.under.as_bytes()))
     }
 
-    /// Opens its folders, keeping the files asked for.
+    /// Opens the paks and containers in the folders, with only the files asked for. Fails if no folder is named, one
+    /// cannot be read or holds none, or the mappings cannot be read.
     pub fn open(&self) -> Result<Told, String> {
         if self.folders.is_empty() {
-            return Err("name a folder of the game's paks or containers".into());
+            return Err("give at least one folder of paks or containers".into());
         }
         let mut held = Vec::new();
         for folder in &self.folders {
             let there = archives(listed(folder).map_err(|why| format!("{}: {why}", folder.display()))?);
             if there.is_empty() {
-                return Err(format!("{}: it holds no .pak and no .utoc; folders in it are not looked in", folder.display()));
+                return Err(format!("{}: no .pak or .utoc file here; subfolders are not searched", folder.display()));
             }
             held.extend(there);
         }
@@ -168,13 +170,18 @@ fn text(file: &Path) -> Result<String, String> {
     std::fs::read_to_string(file).map_err(|why| format!("{}: {why}", file.display()))
 }
 
-/// The number `text` spells, from 1 on.
+/// Parses a number of 1 or more. Fails if `text` is anything else.
 pub fn number<N: std::str::FromStr + PartialOrd + From<u8>>(text: &str) -> Result<N, String> {
-    text.trim().parse().ok().filter(|n| *n > N::from(0)).ok_or_else(|| format!("{text} is no number from 1"))
+    text.trim().parse().ok().filter(|n| *n > N::from(0)).ok_or_else(|| format!("{text} is not a number of 1 or more"))
 }
 
 fn keys(text: &str) -> Keys {
     text.split(|c: char| !c.is_ascii_hexdigit()).filter_map(|run| run.parse::<Key>().ok()).collect()
+}
+
+/// Returns `path` up to its last `.`, or all of it if it has none.
+pub fn stem(path: &str) -> &str {
+    path.rsplit_once('.').map_or(path, |(stem, _)| stem)
 }
 
 #[cfg(test)]

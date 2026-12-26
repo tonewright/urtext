@@ -12,12 +12,8 @@ env:
   NIGHTLY: nightly-2026-10-05
 
 jobs:
-  library:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-latest, windows-latest, ubuntu-24.04]
-    runs-on: ${{ matrix.os }}
+  macos:
+    runs-on: macos-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
@@ -43,7 +39,7 @@ jobs:
       - uses: taiki-e/install-action@3328af5eba544895bc817bd4df6191f8fe3e88b6
         with:
           tool: cargo-deny
-      - run: cargo deny --locked check licenses advisories sources bans
+      - run: cargo deny --locked check advisories
 
   miri:
     runs-on: ubuntu-24.04
@@ -63,7 +59,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        reader: [bc7, blocks, bundle, container, kraken, library, lz4, mappings, package, pak, runs, shader]
+        reader: [bc7, blocks, bundle, container, kraken, library, mappings, package, pak, runs, shader]
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:

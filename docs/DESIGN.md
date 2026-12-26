@@ -1,187 +1,141 @@
-# Urtext
+# Design decisions
 
-**Status:** partly built, 2026-12-26. Steps 1 and 2 of [the steps](#steps) are built. What Urtext is, what it decided and against what, how it gets to a second engine, and [the bar](BAR.md) it meets before it goes public.
+**Status:** partly built, 2026-12-26. The decisions behind Urtext's interface and readers, with the alternatives each one beat. Decisions 7 and 8, on Unity, are not built.
 
-## What Urtext is
+A game stores its art in its engine's own file formats. Reading them has meant using an application, or a library that
+knows every game by name. Urtext is the part a tool needs: open a container, take a file out, and read an object into
+plain data. The name is a musical one: an urtext edition gives a score as its composer wrote it.
 
-A game ships its art in its engine's own files. Reading them has meant an application, or a library with every game's
-quirks and a runtime inside. Urtext is the part a tool needs: a container opened, a file taken out, an object read into
-plain data, in a crate a tool can link.
+What is still missing before the first release is in [BAR](BAR.md).
 
-Its readers cover what one real game needed first, and no more; the [README](../README.md#what-it-reads) lists it. In
-music an urtext is an edition that gives a score as its composer wrote it.
+## Scope
 
-## Decisions
+1. **Urtext says how a thing is stored, never what it is for.** A rule about a game's content belongs to the program
+   that uses Urtext, the host. A change to a game's content therefore never needs a change here
+   ([BOUNDARIES](BOUNDARIES.md)).
 
-1. **Urtext says how a thing is stored, never what it is for.** Every rule about a game's content stays with its host,
-   so a change to a game's content never lands here ([BOUNDARIES](BOUNDARIES.md)).
+2. **Readers take bytes, not paths.** They ask a `ReadAt` for a range, and a file, a buffer or the host's own type
+   answers. A host may have to keep files closed while a game runs, read ahead, or read from memory in a test.
 
-2. **It takes bytes and keys.** Readers ask a `ReadAt` for a range; a file, a buffer or a host's own wrapper answers.
-   Against paths: a host holds files back while a game runs, reads them ahead, or has them in memory in a test.
-
-3. **How a game departs from its engine is data**, a field for each thing that differs, its code next to the engine's
-   own. Against a list of games in the library: each new game would edit generic code, a studio's second game would
-   repeat its first, and a tool could not read a game Urtext had not heard of.
+3. **A game's changes to its engine's formats are data.** Each change is a field the host sets, and its code sits beside
+   the engine's own. The alternative, a list of games in the library, would need a new release for every game, and could
+   not read a game Urtext has never heard of.
 
 4. **Engines share no interface.** An Unreal package is found by its path and read by its class. A Unity object is found
-   by a file and a number, and read by a tree of fields the files carry. A trait over both would hold two verbs, list and
-   read, and a caller would ask which engine it had anyway. They share codecs and the source of bytes. An interface is
-   cut when a caller has needed the same thing of both.
+   by a file and a number, and read by a tree of fields stored in the files. A trait over both could only list and read,
+   and its caller would still have to know the engine. The engines share the codecs and `ReadAt`. An interface is added
+   when a caller needs the same thing from both.
 
-5. **A file is untrusted.** Every reader checks before it uses, and is run over thousands of spoilt files in its tests.
-   A pak's entry once named a size of four gigabytes that its hundred stored bytes could not hold, and the room was made
-   for it; a codec now says the most a block could hold. A package whose objects lie over each other is
-   refused, as reading each in turn would cost its size over and over.
+5. **Every file is untrusted.** Every reader checks before it uses a value, and the tests run it on thousands of damaged
+   files. Each codec states the most a block can hold, so a false size cannot reserve memory. A package whose objects
+   overlap is refused, because reading each in turn could cost its size many times over.
 
-6. **Paths are kept once.** A large game's index is mostly text. A pak keeps its paths end to end in one string, and
-   what is mounted is a table of numbers into them ([BENCHMARKS](BENCHMARKS.md) has what it bought). Against a map from
-   path to entry, the plain way.
+## Archives, and Unity's objects
 
-7. **A Unity object is read by the game's own type trees, checked by hash** (for step 4). A tree is a file's own, that of
-   another file of the same game with the same class and type hash, or one the caller hands over; one whose hash is not
-   the object's is refused. Against a hand-written class per engine version, which breaks when a studio adds a field.
+6. **Paths are stored once.** Most of a large game's index is text. A pak keeps its paths in one string, and the mounted
+   files are a table of numbers into it. A map from path to entry would be simpler and use much more memory.
 
-8. **The first Unity reader is tried on [`rabex`](https://crates.io/crates/rabex)**, which reads serialized files by type
-   tree, its types kept inside our crate. A reader of our own replaces it where it falls short on speed, copies or
-   formats.
+7. **A Unity object is read by the game's own type trees, matched by hash.** The tree comes from the file itself, from
+   another file of the same game with the same class and hash, or from the host. A tree with another hash is refused.
+   The alternative, a hand-written reader for each class and engine version, breaks when a studio adds a field.
 
-9. **Zlib and Zstandard are read by [`zlib-rs`](https://crates.io/crates/zlib-rs) and Zstandard's own library**, Oodle's
-   and LZ4 by ours, each named in `urtext-blocks` alone, so that one is replaced there and no reader learns of it. Both
-   are open, tried for years on hostile files, and faster than what the other pak readers were timed with. Against
-   decoders of our own: more to prove, for formats few large games ship. Against Zstandard in Rust, `ruzstd`: no C
-   compiler needed, and slower than the bar allows.
+8. **The first Unity reader is built on [`rabex`](https://crates.io/crates/rabex)**, kept behind Urtext's own types. A
+   reader of our own replaces it if it is too slow, copies too much or lacks a format.
 
-10. **A pak and an IoStore container are two readers under one table of paths.** They share how an index is unlocked,
-    what of it is kept and how a block is decoded (`urtext-index`, `urtext-blocks`), and `urtext-mounted` finds a file in
-    either. Against one type for both: a container finds a chunk by its id, with no path at all, and a pak cannot.
+9. **Zlib and Zstandard are decoded by [`zlib-rs`](https://crates.io/crates/zlib-rs) and Zstandard's own library**;
+   Oodle and LZ4 by Urtext. Only `urtext-blocks` names a codec, so one can be replaced without touching a reader. Both
+   libraries are open, fast and long tested on hostile files. Decoders of our own would be more to prove, for formats
+   few large games use. `ruzstd` needs no C compiler, but is too slow for [the bar](BAR.md).
 
-11. **A container's table is kept as its file wrote it**, each entry decoded when it is asked for, and a chunk is found by
-    the hash the engine wrote there. Against a map from id to place, which costs as much again and has to be built;
-    where the engine wrote no hash, before version 4, the chunks' numbers are sorted by id, four bytes each.
+10. **Paks and IoStore containers have separate readers under one table of paths.** They share how an index is decrypted
+    and filtered (`urtext-index`) and how a block is decoded (`urtext-blocks`), and `urtext-mounted` finds a file in
+    either. One type for both would not fit: a container finds a chunk by its id, without a path, and a pak cannot.
 
-12. **A container's package is linked by whoever mounts it.** Its header names what it imports by hashes that only the
-    engine's own objects and the packages imported from can answer. `Header::unlinked` lists those packages and
-    `Header::link` takes each once it is read, which a `Game` does when a package's objects are asked for, or its host
-    by `Opened::link`; it keeps none of them. Against `urtext-packages` fetching them itself: it reads bytes and knows
-    no file. An object named as the package it lies in, as most are, needs neither from 5.3 on, whose packages state the
-    paths they import from: the name's hash says it.
+11. **A container's table stays in memory as it is stored in the file.** Each entry is decoded when it is asked for, and
+    a chunk is found through the engine's own hash table. Before version 4 there is no hash table, so the chunk numbers
+    are sorted by id, at four bytes each. A map from id to position would take as much memory again, and time to build.
 
-13. **A header's layout is told by the header.** Six layouts from 4.26 to 5.8 differ in places no field states, and
-    each gives itself away: by an offset where a count could never reach one, or by how much lies between its names
-    and its hashes. A pak's package of Unreal 5 does by its lengths: each release is tried, and those whose names
-    begin where the summary ends, and whose exports fill their map, are kept. A version the host gives is held to the
-    same, and refused where it does not fit. Against asking the host for the engine's version, which it mostly cannot
-    know, and which a wrong answer would read as another package.
+## Packages
 
-14. **A property is read one way, however it is stated.** Four forms say what an object holds: Unreal 4's tags, two of
-    Unreal 5's, and numbers that only the game's mappings can name. One reader frames them all, one type stands for a tag's
-    and a mapping's, and one walk either builds a value or passes over it. Against a reader a form: each value's layout
-    would be written four times.
+12. **Whoever mounts a container links its packages.** A header there names its imports by hash, and only the engine's
+    own objects and the imported packages can turn a hash into a name. `Header::unlinked` lists the packages still
+    needed, and `Header::link` takes each one. `Game` does this when a package's objects are asked for; a host can do it
+    earlier with `Opened::link`. `urtext-packages` does not fetch them itself, because it reads bytes and knows no
+    files. From 5.3 on, most imports need no other package: the header states the path it imports from, and most objects
+    have the name of their package, which the hash confirms.
 
-15. **Where nothing says how long a value is, one not known refuses its object.** A tag states its value's length, so what
-    this library cannot read is left unread, and what follows still reads. Without names nothing does, and a struct
-    the engine writes its own way looks like any other. Those known to be written so are listed by name, with their layout
-    or with none. Against reading on: every property after it would be another's bytes.
+13. **A header's layout is recognised from the header itself.** There are six layouts from 4.26 to 5.8, and no field
+    says which one a file uses. Each can be told by an offset where a count could never be, or by the distance between
+    the names and their hashes. For an Unreal 5 package in a pak, every release is tried, and those whose sections end
+    where they should are kept. A version the host states is checked the same way. Asking the host for the version is
+    not enough: it often does not know, and a wrong answer would read as a different package.
 
-16. **Releases that share a version are told apart by what they wrote.** Unreal 5.2 and 5.3 share one, as 5.7 and 5.8
-    do, and a container's package mostly states none, which leaves 5.4 beside 5.5 and 5.6 beside 5.7; a pak's without
-    property names leaves 5.2 to 5.5 together, but for a table of payloads, which 5.5 writes in a form of its own. A
-    texture's flag is one where no format's name and length come next; a level's buffers are a payload where the next
-    number is one's; a morph target is of the form that ends where its object does, and refused where two forms do and
-    differ. What differs with no such sign is refused as unsure, which a version its host or its mappings give
-    settles. Against asking the host for the release: decision 13 says why not.
+14. **One reader handles every way of storing properties.** There are four: Unreal 4's tags, two forms in Unreal 5, and
+    packages without names that need the game's mappings. A tag's type and a mapping's type become one Rust type, and
+    one walk either builds a value or skips it. A reader for each form would repeat every value's layout four times.
 
-17. **A host depends on one crate, `urtext-unreal`**, and the others are its parts: `archives` sorts a folder's files,
-    a `Game` is what is mounted with how it departs, a `Worker` is what one thread keeps, and a package is opened by
-    its header, then loaded. The crate's root holds what every host names, and four modules the rest: `files`,
-    `assets`, `shaders` and `names`. Against the parts alone: each host writes the same steps, which files a package
-    lies in, which `.ucas` is whose, how imports are linked. Against one call that opens a folder: where files are,
-    what thread opens them and whether they may be read now are the host's. The parts stay crates, so that each is
-    replaced behind its own interface, and a tool that wants a codec, a pak or the engine's names alone takes that,
-    without the rest.
+15. **An unknown value without a stated length refuses its object.** A tag states the length of its value, so an unknown
+    value there is left unread and the next one still reads. Without tags nothing states a length. Structs that the
+    engine writes in a binary format of their own are listed by name, with their layout if it is known. Reading on after
+    an unknown one would turn the wrong bytes into values.
 
-18. **What lies in another file is read when it is asked for**, a range where less than half of the file is wanted, by a
-    `Streams` of its own beside the package's header and objects, so that these stay readable while a level is held. It
-    hands over the bytes of one place, and a texture or a mesh is read out of those. Against reading every file of a
-    package at once: most who open a texture want its smallest levels, or none.
+16. **Releases with the same version number are told apart by their contents.** Unreal 5.2 and 5.3 share a number, and
+    so do 5.7 and 5.8. Most container packages state no version, which leaves 5.4 beside 5.5, and 5.6 beside 5.7.
+    Packages in paks without property names leave 5.2 to 5.5 together, except that 5.5 writes its table of bulk data in
+    its own form. Each reader then looks for a difference that only one release can have: for example, a morph target
+    has the form that ends exactly where its object does. If two forms fit and disagree, the object is refused. If
+    nothing could tell the releases apart, the reader fails with `Refused::Unsure`. A stated version settles both.
 
-19. **A walk over properties borrows its names from the package; an asset read whole owns them.** An object can state
-    hundreds of thousands of names, and a string for each was half the time of reading it. A material's or a skeleton's
-    are few, and are kept past the package. Against owned strings everywhere, which are easier to keep, and against
-    borrowing everywhere, which would need a worker for each material of a chain.
+## Interface
 
-20. **What is read may gain a field.** Those types, and the enumerations of what is told apart, are
-    `#[non_exhaustive]`: a host matches what it knows and says what it does with the rest. Departures, which a host
-    states, are not, so a new one shows in every host that spells them all out.
+17. **A host depends on one crate, `urtext-unreal`.** `archives` sorts a folder's files. A `Game` holds the mounted
+    archives and how the game departs from the engine. A `Worker` holds one thread's buffers. A package is opened by its
+    header, then loaded. The root has the types every host names, and the modules `files`, `assets`, `shaders` and
+    `names` have the rest. Without this crate, each host would repeat the same steps: which files make up a package,
+    which `.ucas` belongs to which `.utoc`, how imports are linked. One call that opens a folder would decide too much:
+    the host knows where the files are, which threads to use and whether files may be opened now. The parts are separate
+    crates, so that each can be replaced, and used alone.
 
-21. **A shader library is one type, wherever its code lies.** A file keeps each shader after its list; an Unreal 5
-    container keeps them in chunks, a group packed as one. The list is read by range as any file is, and the code
-    through a `ShaderCode`, which a `Game` gives for either, so a host that could not reach a container's chunks does
-    not compile. Neither form states its codec or how long a hash is: a block is told by the mark it begins with, and
-    is LZ4's where it has none or does not decode as marked; the length is the one its arrays add up by, 20 bytes or,
-    from 5.8 on, 8. Against a type for each: what a library is asked, which map a hash names and which shaders it
-    holds, is the same, and a host would write its search twice.
+18. **Bulk data is read when it is asked for.** `Streams` reads a texture's mips or a mesh's buffers from the package's
+    other files, and only the range needed when that is less than half the file. It is separate from the package's
+    header and objects, so they stay readable while a level is held. Most programs that open a texture want its small
+    mips or none, so reading all of a package's files at once would be wasteful.
 
-22. **How far a morph target moves is lent, and says nothing of where it was kept.** A cook writes it whole with the
-    target, packs it with the target, or packs it into its mesh's buffers for the graphics card alone; a host gives
-    the buffers of the level it wants and gets one `Movement` a target whichever it was, decoded a batch at a time as
-    it is walked, out of the file's own bytes. What could refuse it is asked before it is handed over, and refuses the
-    walk rather than leave a target silently without. A vertex past the level's is no such fault where it is written
-    whole, as an importer may leave one: it is left out. Against a list made for each target: a face holds hundreds,
-    and most hosts want a few or copy them into a form of their own. Against asking the buffers for the packed ones
-    apart: a host would learn three layouts to ask one thing.
+19. **Properties borrow their names from the package; assets own theirs.** One object can hold hundreds of thousands of
+    names, and a string for each took half the time of reading it. A material or a skeleton has few names, and is often
+    kept after its package is closed. If assets borrowed too, a host that follows a chain of materials would need a
+    worker for each.
 
-23. **A reader takes an object.** A package is a `Header`, which says what is there, and with the bytes its objects lie in a
-    `Package`; an `Object` is one of them, a reference and a number, and `Texture::read` and the rest take it and give none
-    where it is of another class. Against a package and its bytes handed over apart, as they were: any host could pair one
-    package with another's bytes, and only the first texture of a package could be read. Against a method for each kind on
-    the object: a new kind would change the type every host holds. `Package::find` asks each object in turn, as most
-    packages hold one asset.
+20. **Types that a reader returns can gain fields.** They are `#[non_exhaustive]`, as are the enums that say what kind
+    of thing was found, so a host needs a default case. `Departures`, which a host fills in, is not: a new field then
+    shows up in every host that lists them all.
 
-24. **What is not supported is not called damaged.** `Refused::Unsupported` names what a reader knows of and does not read,
-    `Refused::Unmapped` the class or struct a game's mappings lack, and `Refused::Layout` a field that cannot hold what it
-    states. A host shows the first two as they are, and doubts the file on the third. A container's package is refused where
-    the global container, which alone names its classes, is not mounted: against giving objects of no class, which every
-    reader would pass over in silence.
+21. **One type reads every shader library.** In a pak, the shaders follow the list in one file. In an Unreal 5 container
+    they are in separate chunks, compressed in groups. The list is read by range like any file, and the shaders through
+    `ShaderCode`, which `Game` provides for both. Neither form states its codec or the length of its hashes. The codec
+    is recognised from a block's first bytes, or is LZ4 if they name none or decoding fails. The length of a hash is the
+    one that makes the arrays add up: 20 bytes, or 8 from 5.8 on. Two types would make each host write its search twice.
 
-25. **A few numbers are numbers.** A vector, a rotation or a colour is one `Value::Numbers`, each number by its name, kept in
-    place without a list, as one object states thousands; its width and count are the engine's. Against a variant for each
-    struct, a dozen that hold the same, and against a struct of properties, which would cost a list for each.
+22. **Morph target movement has one interface, wherever the engine stored it.** It can be written whole with the target,
+    packed with the target, or packed in the mesh's buffers for the GPU. A host passes the buffers of the LOD it wants
+    and gets one `Movement` for each target, decoded in batches from the file's bytes as it is iterated. Damaged data is
+    refused before the first `Movement` is returned. Two cases are not errors. If a target's own packed batches begin
+    where Urtext does not expect, its `moved` is `None`. In movement written whole, a vertex beyond the end of the LOD
+    is skipped, because importers can leave one. A list for each target would be slower, as a face has hundreds and most
+    hosts want a few. A separate call for the packed ones would make each host learn three formats.
 
-## Steps
+23. **A reader takes an `Object`.** A `Header` says what a package holds. A `Package` is a header with the bytes of its
+    objects. An `Object` is a reference to one of them, and `Texture::read` and the other readers return `None` for an
+    object of another class. `Package::find` tries each object in turn, as most packages hold one asset. Taking a header
+    and bytes separately would let a host pair one package with another's bytes. A method on `Object` for each asset
+    would change that type with every new reader.
 
-| Step | Lands | Gate |
-| :--- | :--- | :--- |
-| 1 | The readers of paks and packages standing alone, no game named in them | every file and texture of a real game's sample the same to the byte |
-| 2 | What it costs, beside the reader most tools use | a benchmark anyone with a game can run |
-| 3 | A trial of Unity's files on a second game: containers, the Oodle codecs it needs, objects by type tree | every object of the classes tried read to its exact length |
-| 4 | `crates/unity`: bundles, then objects, by what the trial showed | the same, with textures and meshes compared with another reader's |
-| 5 | What [the bar](BAR.md) still asks: containers, codecs, a fuzzer, a command-line tool, every public item documented with what it refuses | each row of the bar |
-| 6 | The interface settled, a version, the repository public and Metronome, which its tests use, before it; crates.io | every row of the bar, then the maintainer's word |
+24. **Unsupported is not the same as damaged.** `Refused::Unsupported` names a format Urtext knows of and does not read.
+    `Refused::Unmapped` names a class or struct that the mappings lack. `Refused::Layout` names a field whose value is
+    impossible. A host can show the first two as they are, and suspect the file for the third. A container's packages
+    are refused with `NoScripts` if the global container is not mounted, because only it names their classes. Objects
+    without a class would be skipped by every reader without a word.
 
-Steps 3 and 4 do not hold up 5 and 6. A second engine may join after Urtext is public.
-
-## Left out
-
-Not read yet, and asked by the bar:
-
-- **The shader maps a material Unreal 5 cooked keeps**, whose frozen layout each release changes, and what a shader of its
-  binds. A library finds a map by the hash the material's bytes hold (`maps_in`), as in Unreal 4;
-  that has been tried on no game of Unreal 5.
-
-- **An object of a class its package makes**, as a game's editor does, in a package without property names: the class says
-  its own properties, in a form not read yet. And the structs the engine writes its own way that are listed as unread.
-- **IoStore tables after version 9**, which Unreal 6 writes, and an encrypted container that lists no path, as nothing in
-  it says whether a key is right.
-- **Paks after version 12**.
-- **Meshes of Unreal 4.20 to 4.25**: a static one is refused by its version, and a skeletal one reads only where it is
-  laid out as 4.26's.
-
-Outside it:
-
-- **Paks before version 5**, which no engine from Unreal 4.20 on writes, and version 9's frozen index, which an engine
-  writes only where a studio asks it to.
-- **Nanite's clusters**: a static mesh says that Nanite draws it, and gives the levels drawn where Nanite does not run.
-- **Animation, sound, virtual textures**, and shader maps kept in a material by an engine whose frozen
-  layout nobody has stated.
-- **Writing**, and exporting to PNG or glTF: a texture is given as the GPU reads it, a mesh as slices of its buffers.
+25. **Vectors, rotations and colours are one kind of value.** `Value::Numbers` holds a few numbers, each with its name,
+    without a heap allocation, because one object can hold thousands. A variant for each struct would be a dozen that
+    hold the same. A struct of properties would allocate a list for each.

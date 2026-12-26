@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Unreal Engine's IoStore containers read without the engine: a `.utoc`, the table of contents, opened with keys the
-//! caller brings, and the chunks its `.ucas` files hold, found by path or by id and read whole or a range of them.
+//! Reads Unreal Engine's IoStore containers without the engine. [`Container::open`] reads a `.utoc` file, the table of
+//! contents, with the caller's keys. An [`Extractor`] then reads chunks from the `.ucas` files, whole or by range.
 
 #![warn(missing_debug_implementations)]
 

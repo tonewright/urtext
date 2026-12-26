@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Unreal Engine's paks and IoStore containers mounted over each other as the engine mounts them, a file of any of them
-//! read by its path.
+//! Mounts Unreal Engine's paks and IoStore containers over each other, as the engine does, and reads their files by
+//! path.
 
 #![warn(missing_debug_implementations)]
 
@@ -12,6 +12,8 @@ mod rank;
 mod reader;
 
 pub use archive::{archives, Archive};
+#[doc(hidden)]
+pub use archive::read_once;
 pub use mounted::Mounted;
 pub use reader::{Member, Reader};
 pub use urtext_cursor::{Guid, Ranges, Refused};

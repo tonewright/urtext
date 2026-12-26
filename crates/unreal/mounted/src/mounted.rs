@@ -13,17 +13,17 @@ use urtext_names::{game_parts, one_name};
 use crate::archive::{Archive, Layer, Shelf};
 use crate::reader::{Member, Ranged, Reader};
 
-// How much of a path is folded at once.
 const PART: usize = 64;
 const UNLISTED: Refused = Refused::Layout("a file number");
 
-/// Paks and containers mounted over each other, each with what it is read from: a path, compared whatever its case as the
-/// engine does, is the last one's that holds it, and gone where a later pak deletes it.
+/// Paks and IoStore containers mounted over each other, with the sources they are read from.
+///
+/// Paths are compared as the engine compares them, ignoring ASCII case. The last mounted archive that holds a path
+/// wins. A pak may also delete a file that an archive below it holds.
 pub struct Mounted<S> {
     layers: Vec<Layer<S>>,
     files: HashTable<Held>,
     hasher: DefaultHashBuilder,
-    // The packages by the names the game gives them, once one is asked for by its own.
     named: OnceLock<HashTable<Held>>,
 }
 
@@ -38,7 +38,6 @@ impl Held {
         layers[self.layer as usize].path(self.file as usize)
     }
 
-    // Whether it is the file at `path`, which hashes to `hash`.
     fn is<S>(&self, hash: u32, path: &str, layers: &[Layer<S>]) -> bool {
         self.hash == hash && self.path(layers).eq_ignore_ascii_case(path)
     }
@@ -57,7 +56,7 @@ impl<S> Default for Mounted<S> {
 }
 
 impl<S: ReadAt> Mounted<S> {
-    /// Mounts `archive` over those mounted before it; one not opened holds nothing, and changes nothing.
+    /// Mounts `archive` over those already mounted. Does nothing if `archive` was not [opened](Archive::open).
     pub fn mount(&mut self, archive: Archive<S>) {
         let Some(layer) = archive.layer() else { return };
         self.named = OnceLock::new();
@@ -88,17 +87,17 @@ impl<S: ReadAt> Mounted<S> {
         }
     }
 
-    /// The paths held, in no order.
+    /// Returns the path of every file, in no particular order.
     pub fn paths(&self) -> impl Iterator<Item = &str> + '_ {
         self.files.iter().map(|held| held.path(&self.layers))
     }
 
-    /// Whether `path` is held.
+    /// Whether there is a file at `path`.
     pub fn holds(&self, path: &str) -> bool {
         self.held(path).is_some()
     }
 
-    /// The path of every file held, in the order their bytes lie in: read in it, a disk is read forwards.
+    /// Returns the path of every file, archive by archive, in the order in which their bytes lie on disk.
     pub fn in_disk_order(&self) -> Vec<&str> {
         let place = |held: &Held| (held.layer, self.layers[held.layer as usize].place(held.file as usize), held.file);
         let mut held: Vec<_> = self.files.iter().map(place).collect();
@@ -106,18 +105,17 @@ impl<S: ReadAt> Mounted<S> {
         held.into_iter().map(|(layer, _, file)| self.layers[layer as usize].path(file as usize)).collect()
     }
 
-    /// The path of every package held, a `.uasset` or, of a level of the game's, a `.umap`, in the order their objects'
-    /// bytes lie in, or near it where a patch holds a package's objects and not its header: read in it, a disk is read
-    /// forwards.
+    /// Returns the path of every package: a `.uasset` file, or a `.umap` for a level of the game. They are in the order
+    /// in which their objects lie on disk, or near it if a patch holds a package's `.uexp` and not its header.
     pub fn packages(&self) -> Vec<&str> {
         let mut held: Vec<(u32, u32)> = self.files.iter().map(|held| (held.layer, held.file)).collect();
-        // In the order the paths lie in memory.
+        // Sorted so that the paths are read in the order they lie in memory.
         held.sort_unstable();
         let mut packages: Vec<(Option<(u32, u64)>, &str)> = Vec::new();
         for (layer, file) in held {
             let held = &self.layers[layer as usize];
             let path = held.path(file as usize);
-            if let Some(stem) = path.strip_suffix(".uasset").or_else(|| path.strip_suffix(".umap")) {
+            if let Some(stem) = stem(path) {
                 packages.push((self.objects(held, layer, file as usize, stem), path));
             }
         }
@@ -125,12 +123,14 @@ impl<S: ReadAt> Mounted<S> {
         packages.into_iter().map(|(_, path)| path).collect()
     }
 
-    /// The path of the package the game names `name` (`/Game/…/T_Hair_D`), or that the object of that path lies in
-    /// (`/Game/…/T_Hair_D.T_Hair_D`); none where none is held. Where the engine and the project each hold one of that name, as
-    /// two plugins may, it is the project's. The first asked for walks every path once.
+    /// Returns the path of the package that the game calls `name` (`/Game/…/T_Hair_D`), or that holds the object of
+    /// that path (`/Game/…/T_Hair_D.T_Hair_D`). Returns `None` if there is no such package.
+    ///
+    /// If the engine and the project both hold a package of that name, as two plugins may, this returns the project's.
+    /// The first call after a mount goes through every path once.
     pub fn package_named(&self, name: &str) -> Option<&str> {
         let (root, rest) = name.strip_prefix('/')?.split_once('/')?;
-        // A folder's name may hold a dot; past the package's own, one begins an object's.
+        // A folder's name may contain a dot. In the last part of the path, a dot begins an object's name.
         let folder = rest.rfind('/').map_or(0, |at| at + 1);
         let asked = (root, rest[folder..].find('.').map_or(rest, |dot| &rest[..folder + dot]));
         let hash = hash_of(&self.hasher, &[asked.0, "/", asked.1]);
@@ -138,7 +138,6 @@ impl<S: ReadAt> Mounted<S> {
         named.find(spread(hash), |held| held.hash == hash && named_in(held.path(&self.layers)).is_some_and(|named| same(named, asked))).map(|held| held.path(&self.layers))
     }
 
-    // Every package by the hash of the name the game gives it.
     fn names(&self) -> HashTable<Held> {
         let mut names: HashTable<Held> = HashTable::new();
         let engines = |path: &str| path.split('/').next().is_some_and(|first| one_name(first, "Engine"));
@@ -151,7 +150,7 @@ impl<S: ReadAt> Mounted<S> {
             match names.find_mut(spread(hash), |under| under.hash == hash && named_in(under.path(&self.layers)).is_some_and(|named| same(named, name))) {
                 Some(under) => {
                     let other = under.path(&self.layers);
-                    // Two of one project are told apart by their paths alone.
+                    // The engine's packages sort last. Between two others the path decides, not the table's order.
                     if (engines(path), path) < (engines(other), other) {
                         *under = held;
                     }
@@ -162,10 +161,9 @@ impl<S: ReadAt> Mounted<S> {
         names
     }
 
-    // Where the objects of the package `stem` lie, whose header is file `n` of `layer`, the layer numbered so.
     fn objects(&self, layer: &Layer<S>, number: u32, n: usize, stem: &str) -> Option<(u32, u64)> {
         let whole = |path: &str| path.strip_suffix(".uexp") == Some(stem);
-        // An index lists a folder's files by name, and so one beside the other.
+        // An index lists a folder's files by name, so the two files of a package are usually next to each other.
         if let Some(beside) = [n + 1, n.wrapping_sub(1)].into_iter().find(|&beside| whole(layer.path(beside))) {
             return Some((number, layer.place(beside)?));
         }
@@ -173,7 +171,7 @@ impl<S: ReadAt> Mounted<S> {
         self.held(&format!("{stem}.uexp")).and_then(place).or_else(|| Some((number, layer.place(n)?)))
     }
 
-    /// The id of the chunk that is the file at `path`; none where a pak holds it, or nothing does.
+    /// Returns the id of the chunk that holds the file at `path`, or `None` if a pak holds it or nothing does.
     pub fn chunk_of(&self, path: &str) -> Option<ChunkId> {
         let held = self.held(path)?;
         match &self.layers[held.layer as usize] {
@@ -182,13 +180,14 @@ impl<S: ReadAt> Mounted<S> {
         }
     }
 
-    /// The file at `path` into `out`, read through `reader`; false, `out` left empty, where none is held there.
+    /// Reads the whole file at `path` into `out`, replacing its content. Returns `false` if there is no such file.
+    /// `out` is left empty then, and if this fails.
     pub fn read(&self, path: &str, reader: &mut Reader, out: &mut Vec<u8>) -> Result<bool, Refused> {
         let read = match self.held(path) {
             Some(held) => self.fill(held, reader, out).map(|()| true),
             None => Ok(false),
         };
-        // What it held is left there to be written over, as clearing it first would cost as much again.
+        // A successful read writes over what `out` held, as clearing it first would cost as much again.
         if read != Ok(true) {
             out.clear();
         }
@@ -202,8 +201,8 @@ impl<S: ReadAt> Mounted<S> {
         }
     }
 
-    /// The chunk `id` of the last container that holds it into `out`; false, `out` left empty, where none does. A package is
-    /// found by its number so, whatever its path, and so are the chunks that have none.
+    /// Reads the whole chunk `id` into `out`, from the last mounted container that holds it. Returns `false` if none
+    /// does. `out` is left empty then, and if this fails. A chunk needs no path to be found so.
     pub fn chunk(&self, id: &ChunkId, reader: &mut Reader, out: &mut Vec<u8>) -> Result<bool, Refused> {
         let read = match self.holding(id) {
             Some(shelf) => reader.containers.read(&shelf.parts, shelf.container.find(id).ok_or(UNLISTED)?, out).map(|()| true),
@@ -215,8 +214,10 @@ impl<S: ReadAt> Mounted<S> {
         read
     }
 
-    /// The packages `package` imports from as the container holding it lists them, which naming what one of Unreal 5.0's to
-    /// 5.2's imports takes; none where no container holds it, or the one that does lists none for it, as Unreal 4's.
+    /// Returns the packages that `package` imports from, as the last mounted container that holds it lists them. The
+    /// imports of a package of Unreal 5.0 to 5.2 cannot be named without this list.
+    ///
+    /// Returns `None` if no container holds the package, or if its container does not list it, as in Unreal 4.
     pub fn imported(&self, package: PackageId, reader: &mut Reader) -> Result<Option<Vec<PackageId>>, Refused> {
         let Some(shelf) = self.holding(&ChunkId::new(package.0, 0, ChunkKind::Package)) else { return Ok(None) };
         shelf.header(reader)?.map_or(Ok(None), |header| header.imported(package))
@@ -229,13 +230,13 @@ impl<S: ReadAt> Mounted<S> {
         })
     }
 
-    /// The chunk `id`, as [`Mounted::chunk`] finds it, as ranges `reader` reads: a package's header without its objects.
+    /// Returns the chunk that [`Mounted::chunk`] finds, to be read by range, or `None` if no container holds it.
     pub fn chunk_member<'a>(&'a self, id: &ChunkId, reader: &'a mut Reader) -> Option<Member<'a, S>> {
         let shelf = self.holding(id)?;
         Some(Member(Ranged::Container(urtext_iostore::Member::new(&mut reader.containers, &shelf.parts, shelf.container.find(id)?))))
     }
 
-    /// The file at `path` as ranges `reader` reads, a block at a time; none where none is held there.
+    /// Returns the file at `path`, to be read by range, or `None` if there is no such file.
     pub fn member<'a>(&'a self, path: &str, reader: &'a mut Reader) -> Result<Option<Member<'a, S>>, Refused> {
         let Some(held) = self.held(path) else { return Ok(None) };
         Ok(Some(Member(match &self.layers[held.layer as usize] {
@@ -254,7 +255,6 @@ fn hash(hasher: &DefaultHashBuilder, path: &str) -> u32 {
     hash_of(hasher, &[path])
 }
 
-// The hash of `texts`, their case folded.
 fn hash_of(hasher: &DefaultHashBuilder, texts: &[&str]) -> u32 {
     let mut state = hasher.build_hasher();
     let mut folded = [0u8; PART];
@@ -267,17 +267,19 @@ fn hash_of(hasher: &DefaultHashBuilder, texts: &[&str]) -> u32 {
     state.finish() as u32
 }
 
-// The root and the rest of the name the game gives the package at `path`, where it is one.
 fn named_in(path: &str) -> Option<(&str, &str)> {
-    let stem = path.strip_suffix(".uasset").or_else(|| path.strip_suffix(".umap"))?;
-    game_parts(stem)
+    game_parts(stem(path)?)
+}
+
+fn stem(path: &str) -> Option<&str> {
+    path.strip_suffix(".uasset").or_else(|| path.strip_suffix(".umap"))
 }
 
 fn same(a: (&str, &str), b: (&str, &str)) -> bool {
     one_name(a.0, b.0) && one_name(a.1, b.1)
 }
 
-// The table tells entries apart by their hash's highest bits and places them by its lowest.
+// `HashTable` uses both the lowest and the highest bits of a hash, so the 32 bits are spread over 64.
 fn spread(hash: u32) -> u64 {
     u64::from(hash).wrapping_mul(0x9e37_79b9_7f4a_7c15)
 }

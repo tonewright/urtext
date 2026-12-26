@@ -5,18 +5,18 @@ use std::borrow::Cow;
 use crate::versions::Versions;
 use urtext_cursor::{Cursor, Refused};
 
-// Texts one in another, deeper than any author nests them.
+// Deeper than any author nests texts.
 const DEEPEST: usize = 16;
 
-/// Reads a text the engine translates: what its author wrote, or the pattern it is made by; none where it is a number or a
-/// date, or an entry of a table of strings.
+// Returns the text as its author wrote it, or the pattern of a formatted text. Returns `None` for a number, a date or
+// an entry of a string table.
 pub(crate) fn text<'a>(c: &mut Cursor<'a>, versions: Versions) -> Result<Option<Cow<'a, str>>, Refused> {
     nested(c, versions, 0)
 }
 
 fn nested<'a>(c: &mut Cursor<'a>, versions: Versions, depth: usize) -> Result<Option<Cow<'a, str>>, Refused> {
     if depth == DEEPEST {
-        return Err(Refused::Layout("a text, one too deep in another"));
+        return Err(Refused::Layout("the nesting of a text"));
     }
     let strings = |c: &mut Cursor, n: usize| (0..n).try_for_each(|_| c.fstring().map(|_| ()));
     c.skip(4)?;
@@ -65,7 +65,7 @@ fn nested<'a>(c: &mut Cursor<'a>, versions: Versions, depth: usize) -> Result<Op
     })
 }
 
-// A value put in a pattern; one a blueprint puts there is of four bytes in Unreal 4 where it is a whole number.
+// An argument of a formatted text. In Unreal 4 a whole number that a blueprint passes takes four bytes.
 fn argument(c: &mut Cursor, versions: Versions, listed: bool, depth: usize) -> Result<(), Refused> {
     match c.u8()? {
         0 if listed && !versions.five() => c.skip(4),

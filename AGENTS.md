@@ -1,1 +1,1 @@
-This repository's guide for every agent is [CLAUDE.md](CLAUDE.md).
+Read [CLAUDE.md](CLAUDE.md): it is the guide for every agent.

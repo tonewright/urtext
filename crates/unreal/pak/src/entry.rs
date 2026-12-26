@@ -10,7 +10,7 @@ const HEADER: u64 = 8 * 3 + 4 + 20 + 1 + 4;
 const DELETED: u8 = 2;
 const COMPRESSION_SIZE: u32 = 0x3f;
 
-/// Where a file's bytes lie in its pak, and how they are stored.
+/// The place of a file's bytes in its pak, and how they are stored.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Entry {
     pub(crate) data: u64,
@@ -23,12 +23,12 @@ pub struct Entry {
 }
 
 impl Entry {
-    /// The file's size once read.
+    /// The file's size in bytes, uncompressed and decrypted.
     pub fn size(&self) -> u64 {
         self.size
     }
 
-    /// Where its stored bytes begin in its pak.
+    /// The offset in the pak of the file's stored bytes.
     pub fn data(&self) -> u64 {
         self.data
     }
@@ -37,7 +37,7 @@ impl Entry {
         let mut bits = c.u32()?;
         let mut encrypted_prefix = u64::MAX;
         if departures.bits_reordered {
-            // The order is CUE4Parse's to have found (Apache-2.0, `LICENSE-APACHE`).
+            // This order was found by CUE4Parse (Apache-2.0, `LICENSE-APACHE`).
             bits = (bits >> 16) & 0x3f
                 | (bits & 0xffff) << 6
                 | (bits & 1 << 28) >> 6
@@ -85,8 +85,7 @@ impl Entry {
         c.skip(8 * 3)?;
         if written.read(c)? != 0 {
             c.skip(20)?;
-            let blocks = c.count()?;
-            c.skip(16 * blocks)?;
+            c.list(16)?;
         } else {
             c.skip(20)?;
         }
@@ -113,8 +112,8 @@ impl Entry {
     }
 }
 
-// After CUE4Parse's reader (Apache-2.0, `LICENSE-APACHE`): where an entry's first bytes alone are encrypted, a run wholly inside them is stored to its 16-byte end, and the run
-// they end in only to its own, its tail plain.
+// As in CUE4Parse's reader (Apache-2.0, `LICENSE-APACHE`). If only an entry's first bytes are encrypted, a run wholly
+// inside them is stored padded to 16 bytes. The run in which they end is not padded, and its tail is plain.
 pub(crate) fn zone(left: &mut u64, stored: u64, encrypted: bool) -> Result<(u64, u64), Refused> {
     if !encrypted {
         return Ok((stored, 0));

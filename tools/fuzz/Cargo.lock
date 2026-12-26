@@ -198,7 +198,6 @@ dependencies = [
  "bc7prep",
  "kraken",
  "kraken-fixtures",
- "lz4-block",
  "urtext-blocks",
  "urtext-iostore",
  "urtext-mounted",

@@ -11,7 +11,7 @@ const DISTANCE_MIPS: usize = 3;
 const NODE_SLICES: usize = 4;
 
 impl Reader<'_> {
-    // Passes over all a mesh is rendered with beside its `levels`, and says whether Nanite draws it.
+    // Passes over the render data that follows the levels. Returns whether Nanite draws the mesh.
     pub(super) fn rendering(&self, c: &mut Cursor, levels: usize) -> Result<bool, Refused> {
         let mut nanite = false;
         if self.release.is_some() {
@@ -32,7 +32,7 @@ impl Reader<'_> {
         c.skip(if self.since(6) { 1 } else { 4 })?;
         for _ in 0..MOST_LEVELS {
             if !c.bool()? {
-                return Err(Refused::unsupported("a screen size not cooked"));
+                return Err(Refused::unsupported("an uncooked screen size"));
             }
             c.skip(4)?;
         }
@@ -63,7 +63,7 @@ impl Reader<'_> {
         if self.since(6) {
             c.list(12 * 4)?;
             if self.since(7) {
-                // The bones an assembly's parts hang from and, from 5.8 on, those of its nodes, before its ranges of pages.
+                // The bones that an assembly's parts attach to, from 5.8 on its nodes' too, then its ranges of pages.
                 (0..if self.since(8) { 3 } else { 2 }).try_for_each(|_| c.list(4).map(drop))?;
             }
             c.skip(7 * 4)?;
@@ -78,7 +78,7 @@ impl Reader<'_> {
         Ok(pages != 0)
     }
 
-    // The mesh rays are traced against.
+    // The mesh that rays are traced against.
     fn traced(&self, c: &mut Cursor) -> Result<(), Refused> {
         let stripped = stripped::read(c)?.rendering;
         c.skip(4)?;
@@ -115,7 +115,7 @@ impl Reader<'_> {
     }
 
     fn cards(&self, c: &mut Cursor) -> Result<(), Refused> {
-        (0..6).try_for_each(|_| self.package.real(c).map(drop))?;
+        self.package.versions.pass_reals(c, 6)?;
         c.skip(1)?;
         let first = !self.since(1);
         c.skip(if first { 4 } else { 0 } + if self.since(2) { 4 } else { 0 })?;
@@ -123,8 +123,8 @@ impl Reader<'_> {
     }
 
     fn distances(&self, c: &mut Cursor) -> Result<(), Refused> {
-        let whole = |c: &mut Cursor, reals: usize| if self.since(4) { c.skip(4 * reals) } else { (0..reals).try_for_each(|_| self.package.real(c).map(drop)) };
-        if self.release.is_none() && !self.package.departures().sparse_distances {
+        let whole = |c: &mut Cursor, reals: usize| if self.since(4) { c.skip(4 * reals) } else { self.package.versions.pass_reals(c, reals) };
+        if self.release.is_none() && !self.package.departures.sparse_distances {
             c.list(1)?;
             return c.skip(3 * 4 + 6 * 4 + 1 + 2 * 4 + 3 * 4);
         }

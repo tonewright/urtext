@@ -2,25 +2,25 @@
 name = "urtext-unreal-fixtures"
 version.workspace = true
 edition.workspace = true
-description = "Unreal paks and packages made in memory for tests, as urtext-pak and urtext-packages read them"
+description = "Makes Unreal Engine paks, IoStore containers, packages, shader libraries and mappings in memory for tests"
 license.workspace = true
 repository.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]
-# A fixture pak's index and entries encrypted as a game's are.
+# Encrypts indexes and files.
 aes.workspace = true
-# A fixture packed by the codecs a container may name.
+# Compresses blocks with Zlib and Gzip.
 zlib-rs.workspace = true
-# The hashes a container's package names others by.
+# Hashes the paths by which a container's package names others.
 urtext-ids.workspace = true
+# Compresses blocks with Zstandard.
 zstd-safe.workspace = true
 
 [dev-dependencies]
-# Fixtures read back as a game's files are.
+# Reads a fixture back.
 urtext-packages.workspace = true
-urtext-pak.workspace = true
 
 [lints]
 workspace = true

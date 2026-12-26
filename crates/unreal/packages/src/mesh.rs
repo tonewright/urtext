@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use crate::bulk::Place;
+use crate::object::Located;
 use crate::versions::Versions;
 use crate::{bulk, property, skeleton, Bone, Header, Object, Reference};
 use urtext_cursor::{Cursor, Refused};
@@ -9,110 +10,104 @@ use urtext_cursor::{Cursor, Refused};
 const MORPH_TARGETS: &str = "MorphTargets";
 const COLOURED: &str = "bHasVertexColors";
 const DUPLICATED: u8 = 1;
-// Unreal 5.6: a slot may name an overlay's material.
+// Unreal 5.6: a slot may name an overlay material.
 const OVERLAID: i32 = 1017;
-// Unreal 5.2: a weight may be of two bytes.
+// Unreal 5.2: a weight may take two bytes.
 const FINER_WEIGHTS: i32 = 1009;
-// Unreal 5.6: how a level's rays are traced begins with a header, said beside its buffers too where it is streamed apart.
+// Unreal 5.6: a header comes before a level's ray tracing data, and is repeated beside the buffers of a streamed level.
 const RAYS_HEADED: i32 = 1017;
 pub(crate) const RAYS_HEADER: usize = 6 * 4;
-// Past what an engine keeps of a mesh: levels may share a payload, and a caller walks it once for each.
+// More than an engine keeps of a mesh. Levels may share a payload, which a caller then reads once for each.
 const MOST_LEVELS: usize = 32;
-// Far past any mesh's. A slot of a few bytes spells a name and a path told once, whose texts would multiply.
+// Far more than any mesh has. Many small slots can repeat one long name and path, whose copies would multiply.
 const MOST_SLOTS: usize = 4_096;
 
-/// One section of a mesh's level of detail, a draw of its own: its material slot, its indices and, of a skeletal mesh, the
-/// bones its vertices name.
+/// One section of a level of detail: a range of triangles that is drawn with one material.
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Section {
-    /// Its material slot, by its place among the mesh's slots. A static mesh may name one it does not have, and is drawn there in
-    /// the engine's default material.
+    /// The index of its material slot among the mesh's slots. In a static mesh it may be past the last slot, and the
+    /// engine then draws the section in its default material.
     pub slot: u16,
-    /// Its first index in the level's index buffer.
+    /// The section's first index in the level's index buffer.
     pub first: u32,
-    /// How many indices it draws.
+    /// The number of indices the section draws, three per triangle.
     pub count: u32,
-    /// Its first vertex in the level's buffers. The indices count from the level's first already, and need it not.
+    /// The section's first vertex in the level's buffers. The indices already include it.
     pub base_vertex: u32,
-    /// How many vertices it holds.
+    /// The number of vertices in the section.
     pub vertices: u32,
-    /// The skeleton's bones its vertices' bone indices name, by their place in the skeleton; none of a static
-    /// mesh.
+    /// The bones that the section's vertices use, as indices in the mesh's skeleton. A vertex names its bones by their
+    /// place in this list. Empty for a static mesh.
     pub bones: Vec<u16>,
 }
 
-/// One level of detail of a mesh, skeletal or static.
+/// One level of detail (LOD) of a skeletal or static mesh.
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Lod {
-    /// Its sections, in draw order.
+    /// The sections, in draw order.
     pub sections: Vec<Section>,
-    /// Where its buffers lie; nowhere where the cook kept none, as a server's keeps none and one for a platform that never draws it.
+    /// Where the level's buffers lie. [`Place::Absent`] if the cook kept none, as for a server.
     pub place: Place,
     pub(crate) layout: Layout,
 }
 
-// How a level writes its buffers.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Layout {
-    // As a skeletal mesh does its level so many from the first; `finer` is whether they say if a weight is of two bytes, and `tail` how they end where they are of
-    // Unreal 5.
+    // `level` is the level's index, and `finer` whether the buffers say if a weight takes two bytes. `tail` is what
+    // follows the skin weights in Unreal 5.
     Skeletal { level: usize, finer: bool, tail: Option<Tail> },
     Static,
 }
 
-/// How a level of Unreal 5 writes what comes after its vertices' bones.
+// How an Unreal 5 level writes what follows its skin weights.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Tail {
-    /// Whether its vertices have colours.
     pub(crate) coloured: bool,
-    /// Whether a section of it is cloth.
     pub(crate) cloth: bool,
-    /// Whether it lies in a payload, where a name is its text.
+    // Whether the buffers lie in a payload, where a name is written as its text.
     pub(crate) paid: bool,
-    /// Whether how its rays are traced begins with a header.
     pub(crate) headed: bool,
 }
 
-/// A material slot of a mesh: its name, and the package of the material it draws in.
+/// A material slot of a mesh: its name and its material.
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Slot {
-    /// Its name (`MI_Bangs`).
+    /// The slot's name (`MI_Bangs`).
     pub name: String,
-    /// The path of the package its material lies in; none where it names no imported material, or one of a package not
-    /// linked yet ([`Header::unlinked`]).
+    /// The path of the package that holds the material. `None` if the slot names no imported material, or if the import
+    /// is not resolved yet ([`Header::unlinked`]).
     pub material: Option<String>,
 }
 
-/// A cooked `USkeletalMesh`: its material slots, its reference skeleton and its levels of detail, most
-/// detailed first.
+/// A cooked `USkeletalMesh`: its material slots, its reference skeleton and its levels of detail.
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 pub struct SkeletalMesh {
-    /// Its material slots, as its sections name them by place.
+    /// The material slots, which [`Section::slot`] indexes.
     pub slots: Vec<Slot>,
-    /// Its reference skeleton, parents before children.
+    /// The reference skeleton, parents before children.
     pub skeleton: Vec<Bone>,
-    /// Its levels of detail, most detailed first.
+    /// The levels of detail, most detailed first.
     pub lods: Vec<Lod>,
     pub(crate) morphs: Vec<i32>,
-    // Its own number in its package, which its morph targets lie in.
     pub(crate) number: usize,
 }
 
 impl SkeletalMesh {
-    /// The classes it is read from.
+    /// The classes that [`SkeletalMesh::read`] reads.
     pub const CLASSES: &[&str] = &["SkeletalMesh"];
 
-    /// The skeletal mesh `object` is; none where it is none.
+    /// Reads `object` as a skeletal mesh. Returns `None` if it is of another class. Fails with [`Refused::Unsupported`]
+    /// if the mesh is not cooked, a level was cooked out, or a level of Unreal 4 is streamed.
     pub fn read(object: Object) -> Result<Option<SkeletalMesh>, Refused> {
         if !object.is_a(SkeletalMesh::CLASSES) {
             return Ok(None);
         }
-        let (package, export, uexp) = (object.header(), object.export(), object.package().bytes());
-        let crate::header::Located { data, at, .. } = package.located(export, uexp)?;
+        let (package, export) = (object.header(), object.export());
+        let Located { data, at, .. } = object.located()?;
         let mut c = Cursor::new(data);
         let (mut morphs, mut coloured) = (Vec::new(), false);
         property::tagged(&mut c, package, export, |tag| {
@@ -124,13 +119,11 @@ impl SkeletalMesh {
             Ok(())
         })?;
         c.skip(2)?;
-        for _ in 0..7 {
-            package.real(&mut c)?;
-        }
+        package.versions.pass_reals(&mut c, 7)?;
         let slots = slots(&mut c, package, true, package.versions.since(OVERLAID)?)?;
         let skeleton = skeleton::read(&mut c, package)?;
         if !c.bool()? {
-            return Err(Refused::unsupported("a mesh not cooked"));
+            return Err(Refused::unsupported("an uncooked mesh"));
         }
         let count = c.count()?;
         if !(1..=MOST_LEVELS).contains(&count) {
@@ -145,7 +138,7 @@ impl SkeletalMesh {
     }
 }
 
-// `sourced` is whether each may say what it was named in the file it was made from, `overlaid` whether it names an overlay's
+// `sourced` is whether a slot may state the name it was imported under, `overlaid` whether it names an overlay
 // material.
 pub(crate) fn slots(c: &mut Cursor, package: &Header, sourced: bool, overlaid: bool) -> Result<Vec<Slot>, Refused> {
     let count = c.count()?;
@@ -171,7 +164,7 @@ fn slot(c: &mut Cursor, package: &Header, sourced: bool, overlaid: bool) -> Resu
 fn lod(c: &mut Cursor, package: &Header, at: u64, level: usize, [longer, coloured]: [bool; 2], [slots, bones]: [usize; 2]) -> Result<Lod, Refused> {
     c.skip(2)?;
     if c.bool()? {
-        return Err(Refused::unsupported("a mesh's level cooked out"));
+        return Err(Refused::unsupported("a mesh level that the cook removed"));
     }
     let inlined = c.bool()?;
     let five = package.versions.five();
@@ -190,8 +183,8 @@ fn lod(c: &mut Cursor, package: &Header, at: u64, level: usize, [longer, coloure
     }
     c.list(2)?;
     let size = c.u32()?;
-    // Unreal 5.8 keeps a level's buffers as a payload even where they lie inline, and shares its version with 5.7. What
-    // comes next otherwise is the buffers, whose first bytes would be a number past any payload's.
+    // Unreal 5.8 keeps a level's buffers as a payload even if they are inline, and shares its version with 5.7. In 5.7
+    // the buffers come next, and their first bytes make a number past any payload's.
     let paid = inlined && c.clone().i32().is_ok_and(|n| package.payload(n));
     let buffers = if inlined && !paid {
         let place = Place::Uexp(at + c.at() as u64, u64::from(size));
@@ -204,19 +197,15 @@ fn lod(c: &mut Cursor, package: &Header, at: u64, level: usize, [longer, coloure
         }
         place
     } else {
-        return Err(Refused::unsupported("a level streamed apart"));
+        return Err(Refused::unsupported("a mesh level in a separate file"));
     };
     let headed = package.versions.since(RAYS_HEADED)?;
     let tail = five.then_some(Tail { coloured, cloth, paid: !inlined || paid, headed });
     Ok(Lod { sections, place: buffers, layout: Layout::Skeletal { level, finer: package.versions.since(FINER_WEIGHTS)?, tail } })
 }
 
-// The section, and whether it is cloth.
 fn section(c: &mut Cursor, longer: bool, five: bool) -> Result<(Section, bool), Refused> {
-    let classes = {
-        c.skip(1)?;
-        c.u8()?
-    };
+    let classes = crate::stripped::read(c)?.class;
     let slot = u16::try_from(c.i16()?).map_err(|_| Refused::Layout("a section's slot"))?;
     let first = c.u32()?;
     let count = c.u32()?.checked_mul(3).ok_or(Refused::Layout("a section's triangles"))?;
@@ -227,7 +216,7 @@ fn section(c: &mut Cursor, longer: bool, five: bool) -> Result<(Section, bool), 
     c.skip(if five { 4 + 4 } else { 4 })?;
     let base_vertex = c.u32()?;
     let mut cloth = 0;
-    // Unreal 5 keeps a cloth's mapping for each of several levels.
+    // Unreal 5 keeps a cloth mapping for each of several levels.
     for _ in 0..if five { c.count()? } else { 1 } {
         cloth += c.list(64)?;
     }
@@ -245,8 +234,7 @@ fn section(c: &mut Cursor, longer: bool, five: bool) -> Result<(Section, bool), 
     Ok((Section { slot, first, count, base_vertex, vertices, bones }, cloth > 0))
 }
 
-// Passes over what a level streamed apart says of its buffers beside them, each one's element size, count and flags;
-// `cloth` is whether a section of it is.
+// Passes over the element size, count and flags of each buffer, which a streamed level states beside its buffers.
 fn told(c: &mut Cursor, versions: Versions, cloth: bool) -> Result<(), Refused> {
     let (indices, texels, positions, colours) = (1 + 4, 4 * 4, 2 * 4, 2 * 4);
     let skin = 4 * if versions.since(FINER_WEIGHTS)? { 7 } else { 6 };

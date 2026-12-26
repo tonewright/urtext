@@ -1,17 +1,10 @@
 ## What changes
 
-What a tool can now read, or what stops being read wrong or slowly. Link the step of `docs/DESIGN.md` it builds.
+What a tool can now read, or what is no longer wrong or slow.
 
-## Checked
+## Checklist
 
-- [ ] Clippy, the tests and the API docs pass, as `CONTRIBUTING.md` says
-- [ ] Measured over a real game's files, where what is read or its speed could move: the digests, and the times before and after
-- [ ] `cargo deny`, where a dependency changed
-- [ ] `NOTICES.md` names what the change derives from
-- [ ] No key, no game's file and no machine's path in the change
-
-## Docs
-
-- [ ] Docs the change makes wrong are fixed, with their rows in `DECISIONS.md`
-
-A contribution is licensed under GPL-3.0-or-later.
+- [ ] The [checks](https://github.com/tonewright/urtext/blob/main/CONTRIBUTING.md#checks) pass
+- [ ] Digests and times on a real game, if what is read or its speed could change, or a note that you have none
+- [ ] The docs are still true, and `NOTICES.md` names what the change derives from
+- [ ] The change holds no key, no part of a game's file and no path from your machine

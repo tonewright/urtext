@@ -10,28 +10,26 @@ use urtext_cursor::{Cursor, Refused};
 const HEADER: usize = 40;
 const NO_INDEX: i32 = -1;
 
-/// A shader map a cooked material keeps inline: where its frozen resource lies in the export's bytes, which hold the
-/// hash a shader library names the map by, and each texture its uniform buffer binds by the parameter's name, in the
-/// order a shader's resource table counts them (resource `2k` is entry `k`), none for a texture no parameter names.
+/// A shader map that a cooked material keeps inline, in its own bytes.
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct InlineMap {
-    /// Where its resource lies in the export's bytes.
+    /// The byte range of its frozen resource in [`Object::data`], which includes the hash a shader library names it by.
     pub at: Range<usize>,
-    /// Each 2D texture its uniform buffer binds, by its parameter's name.
+    /// The 2D textures its uniform buffer binds, each by its parameter's name, or `None` if no parameter names it.
+    /// [`texture_parameter_of`] finds the entry of a shader's resource.
     pub textures: Vec<Option<String>>,
 }
 
-/// The place among a material's inline shader map's textures ([`InlineMap::textures`]) of the material resource
-/// `resource` a shader's bind names: each texture's resource is followed by its sampler's, so resource `2k` is texture `k`; none
-/// for a sampler's.
+/// Returns the index in [`InlineMap::textures`] of the material resource `resource` that a shader binds. Each texture
+/// is followed by its sampler, so resource `2k` is texture `k`. Returns `None` for a sampler.
 pub fn texture_parameter_of(resource: u32) -> Option<usize> {
     resource.is_multiple_of(2).then_some(resource as usize / 2)
 }
 
 impl InlineMap {
-    /// Every shader map `object` keeps inline, where it is a material or an instance of one; none where it is neither. Refused
-    /// where its package's [`crate::Departures`] do not say how its engine froze them.
+    /// Reads the shader maps that `object` keeps inline. Returns `None` if it is neither a material nor an instance.
+    /// Fails if [`Departures::frozen`](crate::Departures::frozen) is not set, and for a package of Unreal 5.
     pub fn read(object: Object) -> Result<Option<Vec<InlineMap>>, Refused> {
         match object.is_a(Material::CLASSES) {
             true => inline_maps(object.header(), object.export(), object.data()?).map(Some),
@@ -41,13 +39,10 @@ impl InlineMap {
 }
 
 fn inline_maps(package: &Header, export: &Export, data: &[u8]) -> Result<Vec<InlineMap>, Refused> {
-    let frozen = package.departures().frozen.ok_or(Refused::unsupported("a shader map frozen in a layout not stated"))?;
+    let frozen = package.departures.frozen.ok_or(Refused::unsupported("a material's shader map, unless its layout is given in `Departures::frozen`,"))?;
     package.four()?;
     let mut c = Cursor::new(data);
-    property::stated(&mut c, package, property::of(package, export), |_| Ok(()))?;
-    if c.bool()? {
-        c.skip(16)?;
-    }
+    property::object(&mut c, package, export)?;
     if c.at() == data.len() {
         return Ok(Vec::new());
     }
@@ -59,7 +54,7 @@ fn inline_maps(package: &Header, export: &Export, data: &[u8]) -> Result<Vec<Inl
     });
     let names: Vec<String> = names.collect::<Result<_, Refused>>()?;
     if c.count()? != resources {
-        return Err(Refused::Layout("a material's shader maps, located otherwise than counted"));
+        return Err(Refused::Layout("the count of a material's shader maps"));
     }
     let located: Vec<usize> = (0..resources).map(|_| Ok((c.u32()? as usize, c.skip(2)?).0)).collect::<Result<_, Refused>>()?;
     c.skip(8)?;
@@ -67,7 +62,7 @@ fn inline_maps(package: &Header, export: &Export, data: &[u8]) -> Result<Vec<Inl
     let mut starts: Vec<usize> = located.iter().map(|offset| base + offset).collect();
     starts.sort_unstable();
     if starts.windows(2).any(|pair| pair[0] == pair[1]) {
-        return Err(Refused::Layout("two shader maps in one place"));
+        return Err(Refused::Layout("the place of a shader map that overlaps another"));
     }
     let end = |start: usize| starts.get(starts.partition_point(|&next| next <= start)).copied().unwrap_or(data.len());
     located.into_iter().map(|offset| map(data, base + offset..end(base + offset), &names, &frozen)).collect()

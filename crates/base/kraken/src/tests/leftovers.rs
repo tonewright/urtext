@@ -7,7 +7,6 @@ use std::cell::Cell;
 
 const COMMANDS: usize = 1;
 
-// The block `made` packs, stream number `which` written as `changed` leaves it.
 fn altered(which: usize, changed: impl Fn(&mut Vec<u8>), made: impl Fn(&dyn Fn(&[u8]) -> Vec<u8>) -> Vec<u8>) -> Vec<u8> {
     let count = Cell::new(0);
     made(&|bytes| {
@@ -19,7 +18,6 @@ fn altered(which: usize, changed: impl Fn(&mut Vec<u8>), made: impl Fn(&dyn Fn(&
     })
 }
 
-// The block with one byte more at its end, both its headers told.
 fn longer(mut block: Vec<u8>) -> Vec<u8> {
     block.push(0);
     let (quantum, chunk) = (block.len() - 6, block.len() - 8);
@@ -35,7 +33,8 @@ fn a_block_that_leaves_a_literal_a_distance_or_a_length_over_is_refused_whicheve
     let one_more = |bytes: &mut Vec<u8>| bytes.push(0);
     let one_less = |bytes: &mut Vec<u8>| bytes.truncate(bytes.len() - 1);
 
-    // Without its last command, eight more literals make what it did, and what it took is left over.
+    // Eight more literals take the place of the last command, so that the size is right and only what it used is left
+    // over.
     for (last, left) in [(run(Back::Stated(8), 8), "a distance"), (run(Back::Recent(0), 40), "a length")] {
         let runs = vec![run(Back::Recent(0), 300), last];
         let lz = |more| Lz { before: vec![3; 8], literals: vec![5; 9 + more], runs: runs.clone(), delta: false, distances: Distances::Plain };

@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-/// Bits written the highest first, into bytes in order.
+// Bits are written from the highest of each value and of each byte.
 #[derive(Default)]
 pub(crate) struct High {
     bytes: Vec<u8>,
@@ -24,7 +24,7 @@ impl High {
     }
 }
 
-/// Two streams end to end, the second read backwards from the last byte.
+// The second stream is read backwards from the last byte.
 pub(crate) fn facing(ahead: Vec<u8>, behind: Vec<u8>) -> Vec<u8> {
     ahead.into_iter().chain(behind.into_iter().rev()).collect()
 }

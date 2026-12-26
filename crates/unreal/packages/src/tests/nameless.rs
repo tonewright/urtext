@@ -13,8 +13,12 @@ const BLEND: Typed = Typed::Enum(&BYTE, "EBlend");
 const HAT: Typed = Typed::Struct("Hat");
 const PARAMETER: Typed = Typed::Struct("TextureParameterValue");
 const NAMES: [&str; 6] = ["None", "Felt", "/Game/Hats/T_Felt", "T_Felt", "BaseColor", "Row"];
+const LONG: &str = match std::str::from_utf8(&[b'A'; 500]) {
+    Ok(name) => name,
+    Err(_) => panic!(),
+};
 
-// Mappings of a game of `engine`, made at the first version it has that states itself.
+// Only the mappings made for 5.0 state an engine version.
 fn usmap_of(engine: Engine, slots: Vec<Slot>) -> Usmap {
     Usmap { stated: (engine == Engine::Five0).then_some((522, 1004)), ..usmap(slots) }
 }
@@ -38,14 +42,14 @@ fn usmap(slots: Vec<Slot>) -> Usmap {
     }
 }
 
-// What `seen` makes of a package of `engine` whose one object is `data`, of the class `class`, none where that is empty.
+// An empty `class` makes an object without a class.
 fn in_package<T>(engine: Engine, class: &'static str, usmap: Option<&Usmap>, data: &[u8], seen: impl FnOnce(&'static Package<'static>) -> T) -> T {
     let (five, names, load) = scripts(&["/Script/Engine", "/Script/Engine/Lamp", "/Script/Engine/MaterialInstanceConstant", "/Script/Engine/DataTable", "/Script/Engine/Hat"]);
     let scripts = if engine == Engine::Four { crate::Scripts::read_apart(&names, &load) } else { crate::Scripts::read(&five) }.expect("reads");
     let shown = |class: &'static str| Shown { name: "Made", outer: Held::Nothing, class: if class.is_empty() { Held::Nothing } else { Held::Script(class) }, public: None, flags: 0, data: data.to_vec() };
     let bundle = Bundle {
         engine,
-        names: NAMES.to_vec(),
+        names: [&NAMES[..], &[LONG]].concat(),
         flags: if usmap.is_some() { 0x2000 } else { 0 },
         packages: vec!["/Game/Hats/T_Felt"],
         imports: vec![Held::Package(0, "T_Felt"), Held::Script("/Script/Engine/Hat")],
@@ -76,7 +80,7 @@ fn value(engine: Engine, typed: Typed, bytes: &[u8]) -> Result<Value<'static>, R
 
 #[test]
 fn a_property_without_a_name_is_told_by_its_number_and_one_of_zeros_has_no_bytes() {
-    // As many as the mask of zeros takes a byte, two and a word for, past a run's 127 and past a gap of 127.
+    // Counts that need a zero mask of one byte, of two and of words, and that pass a run's 127 and a gap's 127.
     for count in [1u16, 8, 9, 16, 17, 127, 128, 300] {
         let slots: Vec<(u32, bool)> = (0..u32::from(count)).map(|n| (if n > 5 { n + 200 } else { n }, n % 3 == 1)).collect();
         let whole = slots.iter().filter(|(_, zero)| !zero).fold(nameless(&slots), |bytes, (slot, _)| [bytes, slot.to_le_bytes().to_vec()].concat());
@@ -87,7 +91,7 @@ fn a_property_without_a_name_is_told_by_its_number_and_one_of_zeros_has_no_bytes
     }
     assert_eq!(read(Engine::Five4, vec![], &nameless(&[])), Ok(vec![]));
     assert_eq!(read(Engine::Five4, vec![], &nameless(&[(3, true)])), Ok(vec![]), "a number of none, of zeros");
-    assert_eq!(read(Engine::Five4, vec![], &nameless(&[(3, false)])), Err(Refused::Layout("a property the mappings do not number")));
+    assert_eq!(read(Engine::Five4, vec![], &nameless(&[(3, false)])), Err(Refused::Layout("the number of a property")));
 }
 
 #[test]
@@ -112,7 +116,7 @@ fn every_kind_of_value_reads_to_its_end_by_its_mappings() {
         (Typed::Enum(&BYTE, "EBlend"), vec![1], Value::Name("EBlend::Masked".into())),
         (Typed::Enum(&INT, "EBlend"), int(9), Value::Int(9)),
         (Typed::Enum(&Typed::Plain(18), "EBlend"), 1u64.to_le_bytes().to_vec(), Value::Name("EBlend::Masked".into())),
-        // In anything but a property of its own an enumeration's value is a name.
+        // Except as a property of its own, an enumeration's value is written as a name.
         (Typed::Array(&BLEND), [int(1), name("Felt")].concat(), Value::Array(vec![Value::Name("Felt".into())])),
         (Typed::Map(&BLEND, &BLEND), [int(0), int(1), name("Felt"), name("Row")].concat(), Value::Map(vec![(Value::Name("Felt".into()), Value::Name("Row".into()))])),
         (Typed::Optional(&BLEND), [int(1), name("Felt")].concat(), Value::Optional(Some(Box::new(Value::Name("Felt".into()))))),
@@ -190,29 +194,30 @@ fn a_property_of_a_fixed_array_says_which_it_is() {
 }
 
 #[test]
-fn a_table_of_many_zeros_reads_and_a_long_one_of_small_structs_and_a_small_object_that_would_take_a_machines_memory_is_refused() {
+fn a_table_of_many_zeros_reads_and_an_object_may_take_more_memory_the_longer_it_is() {
     let columns: Vec<Slot> = (0..100).map(|n| (n, 1, "A_column_named_as_long_as_an_editors_is_33", INT)).collect();
     let mut of = usmap(vec![]);
     of.structs.push(("Wide", None, 100, columns));
-    of.structs[0].2 = 1;
-    of.structs[0].3 = vec![(0, 1, "Rows", Typed::Array(&Typed::Struct("Wide")))];
-    let read = |rows: u32, row: Vec<u8>| {
-        let data = [&nameless(&[(0, false)])[..], &rows.to_le_bytes(), &row.repeat(rows as usize)].concat();
+    of.structs[0].2 = 2;
+    of.structs[0].3 = vec![(0, 1, "Rows", Typed::Array(&Typed::Struct("Wide"))), (1, 1, "Paths", Typed::Array(&Typed::Plain(17)))];
+    let read = |property: u32, rows: u32, row: Vec<u8>| {
+        let data = [&nameless(&[(property, false)])[..], &rows.to_le_bytes(), &row.repeat(rows as usize)].concat();
         in_package(Engine::Five4, "/Script/Engine/Lamp", Some(&of), &data, |package| package.object(0).expect("an object").properties())
     };
     let zeros = nameless(&(0..100).map(|n| (n, true)).collect::<Vec<_>>());
-    let Value::Array(rows) = &read(3_000, zeros.clone()).expect("reads")[0].value else { panic!("an array") };
+    let Value::Array(rows) = &read(0, 3_000, zeros.clone()).expect("reads")[0].value else { panic!("an array") };
     assert_eq!((rows.len(), rows.iter().all(|row| matches!(row, Value::Struct(row) if row.len() == 100))), (3_000, true));
-    let long = read(900_000, [nameless(&[(0, false)]), vec![7, 0, 0, 0]].concat()).expect("reads");
-    assert!(matches!(&long[0].value, Value::Array(rows) if rows.len() == 900_000));
-    assert_eq!(read(40_000, zeros), Err(Refused::Layout("what an object is read into")));
+    let long = NAMES.len() as u32 + 1;
+    let paths = read(1, 270_000, [long, 0, long, 0, 0].map(u32::to_le_bytes).concat()).expect("reads");
+    assert!(matches!(&paths[0].value, Value::Array(paths) if paths.len() == 270_000));
+    assert_eq!(read(0, 40_000, zeros), Err(Refused::Layout("the size of an object once read")));
 }
 
 #[test]
 fn a_value_nothing_says_the_end_of_is_refused_with_the_object_it_is_in() {
     assert_eq!(value(Engine::Five4, Typed::Struct("NiagaraVariable"), &[0; 90]), Err(Refused::Unsupported("the struct NiagaraVariable".into())));
     assert_eq!(value(Engine::Five4, Typed::Struct("Scarf"), &[0; 90]), Err(Refused::Unmapped("Scarf".into())));
-    assert_eq!(value(Engine::Five4, Typed::Plain(200), &[0; 90]), Err(Refused::unsupported("a property of its kind")));
+    assert_eq!(value(Engine::Five4, Typed::Plain(200), &[0; 90]), Err(Refused::unsupported("a property of an unknown type")));
     let read = |usmap, class| in_package(Engine::Five4, class, Some(&usmap), &[], |package| package.object(0).expect("an object").properties());
     assert_eq!(read(Usmap::default(), "/Script/Engine/Lamp"), Err(Refused::Unmapped("Lamp".into())));
     assert_eq!(read(Usmap::default(), ""), Err(Refused::unsupported("a class or struct made in the game's editor")));
@@ -255,7 +260,7 @@ fn a_tag_that_says_its_type_whole_reads_what_an_older_one_leaves_unsaid() {
     complete(&mut w, at("Hats"), &[(at("MapProperty"), 2), (at("NameProperty"), 0), (at("StructProperty"), 1), (at("Hat"), 1), (at("/Script/Engine"), 0)], map.len(), 0);
     w.0.extend(map);
     complete(&mut w, at("Hat"), &[(at("BoolProperty"), 0)], 0, 0x10);
-    // The engine's colour, an author's struct of its name, numbered, and one its tag alone says is written its own way.
+    // The engine's `Color`, an author's numbered struct of that name, and `Hat` with and without the native flag.
     for (number, name, flags) in [(0, "Color", 0x8), (2, "Color", 0), (0, "Hat", 0x8), (0, "Hat", 0)] {
         w.u32(at("Hat")).u32(0).u32(at("StructProperty")).u32(0).u32(1).u32(at(name)).u32(number).u32(0);
         let own = if (number, name) == (0, "Color") { &[1, 2, 3, 4] } else { &end[..] };

@@ -59,13 +59,12 @@ pub(crate) fn decode(input: &[u8], src: usize, size: usize, dst: &mut [u8]) -> R
     check(!br.bit(), "tANS stream's header")?;
     let l_bits = br.take(2) + 8;
     let table = read_table(&mut br, l_bits)?;
-    let mut at = br.at();
+    let at = br.at();
     check(at < end as isize, "tANS stream's header")?;
     let mut lut = [Ent::default(); 2048];
     fill(&mut lut, &table, l_bits)?;
     let mask = (1u64 << l_bits) - 1;
-    let mut f = Side { data: input, p: at, bits: le32(input, at) as u64, pos: 32 };
-    at += 4;
+    let mut f = Side { data: input, p: at + 4, bits: le32(input, at) as u64, pos: 32 };
     let back = end as isize - 4;
     let mut b = Side { data: input, p: back, bits: be32(input, back) as u64, pos: 32 };
     let mut state = [0usize; 5];
@@ -77,13 +76,11 @@ pub(crate) fn decode(input: &[u8], src: usize, size: usize, dst: &mut [u8]) -> R
         b.bits >>= l_bits;
         b.pos -= l_bits;
     }
-    f.bits |= (le32(input, at) as u64) << f.pos;
-    at += ((31 - f.pos) >> 3) as isize;
-    f.pos |= 24;
+    f.forward();
     state[4] = (f.bits & mask) as usize;
     f.bits >>= l_bits;
     f.pos -= l_bits;
-    f.p = at - (f.pos >> 3) as isize;
+    f.p -= (f.pos >> 3) as isize;
     f.pos &= 7;
     b.p = back + (b.pos >> 3) as isize;
     b.pos &= 7;

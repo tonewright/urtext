@@ -16,11 +16,11 @@ use hashes::Hashes;
 use urtext_cursor::{Cursor, Ranges, Refused};
 use urtext_ids::ChunkId;
 
-/// What a shader library lists: which shaders each shader map holds, and where each shader's code lies.
+/// The list of a shader library: the shaders each shader map holds, and the place of each shader's code.
 ///
-/// It is read from a file of its own (`ShaderArchive-*.ushaderbytecode`), whose code follows the list, or from an IoStore
-/// container of Unreal 5, which keeps the code apart from it, a chunk for each group of shaders. Either way the code of one
-/// shader is found without reading the rest.
+/// A library in a pak is one file (`ShaderArchive-*.ushaderbytecode`), with the code after the list. An Unreal 5
+/// container keeps the code apart from the list, in one chunk for each group of shaders. [`ShaderLibrary::fetch`] reads
+/// the code of single shaders from either.
 pub struct ShaderLibrary {
     listed: Listed,
     codes: Codes,
@@ -32,34 +32,32 @@ impl fmt::Debug for ShaderLibrary {
     }
 }
 
-/// What a [`ShaderLibrary`]'s code is read from: the library itself, by range, and the chunks of the container it came in.
+/// What a [`ShaderLibrary`] is read from: its file, by range, and the chunks of the container it came from.
 pub trait ShaderCode: Ranges {
-    /// The code of a group of shaders, the chunk `id`, into `out`; refused where the library is no container's.
+    /// Reads the chunk `id`, the code of a group of shaders, into `out`. Fails if the library is not a container's.
     fn group(&mut self, id: &ChunkId, out: &mut Vec<u8>) -> Result<(), Refused>;
 }
 
 impl ShaderCode for &[u8] {
     fn group(&mut self, _: &ChunkId, _: &mut Vec<u8>) -> Result<(), Refused> {
-        Err(Refused::unsupported("a group of shaders, which its container alone holds"))
+        Err(Refused::unsupported("a group of shaders, which only its container holds,"))
     }
 }
 
-// What either form of a library lists alike: the hashes of its maps, and each map's shaders, as so many
-// numbers from a place in `indices`.
+// What both forms of library list. A map's span is the first of its shaders in `indices` and their count.
 struct Listed {
     hashes: Hashes,
     spans: Vec<(u32, u32)>,
     indices: Vec<u32>,
 }
 
-// Where each shader's code lies, by which form it is.
 enum Codes {
     Filed(Filed),
     Grouped(Grouped),
 }
 
 impl ShaderLibrary {
-    /// The library `file` holds, its list read whole.
+    /// Reads the list of the library in `file`, not its code. Fails with [`Refused::Magic`] for an unknown version.
     pub fn read(file: &mut dyn Ranges) -> Result<ShaderLibrary, Refused> {
         let mut version = Vec::new();
         file.range(0, 4, &mut version)?;
@@ -75,39 +73,41 @@ impl ShaderLibrary {
         Ok(ShaderLibrary { listed, codes })
     }
 
-    /// How many shader maps it lists.
+    /// The number of shader maps.
     pub fn maps(&self) -> usize {
         self.listed.spans.len()
     }
 
-    /// The hash that names map `map`: twenty bytes, or eight from Unreal 5.8 on. Panics past [`ShaderLibrary::maps`].
+    /// Returns the hash that names `map`: 20 bytes, or 8 from Unreal 5.8 on. Panics if there is no such map.
     pub fn hash(&self, map: usize) -> &[u8] {
         self.listed.hashes.get(map)
     }
 
-    /// The map `hash` names; none where it is not of this library's length.
+    /// Returns the shader map that `hash` names. Returns `None` for a hash the library lacks or of another length.
     pub fn map(&self, hash: &[u8]) -> Option<usize> {
         self.listed.hashes.find(hash)
     }
 
-    /// Each map whose hash lies in `bytes`, once and in order of first sight: the maps a material's cooked bytes keep.
+    /// Returns the shader maps whose hash occurs in `bytes`, once each and in the order they occur. A material's cooked
+    /// bytes hold the hashes of its maps.
     pub fn maps_in(&self, bytes: &[u8]) -> Vec<usize> {
         self.maps_at(bytes).into_iter().map(|(map, _)| map).collect()
     }
 
-    /// [`ShaderLibrary::maps_in`], each map with where its hash first lies in `bytes`.
+    /// Returns the same maps as [`ShaderLibrary::maps_in`], each with the offset in `bytes` where its hash first
+    /// occurs.
     pub fn maps_at(&self, bytes: &[u8]) -> Vec<(usize, usize)> {
         let mut met = HashSet::new();
         self.listed.hashes.in_bytes(bytes).filter(|&(map, _)| met.insert(map)).collect()
     }
 
-    /// The shaders map `map` holds, by their number in the library. Panics past [`ShaderLibrary::maps`].
+    /// Returns the shaders that `map` holds, as numbers in the library. Panics if there is no such map.
     pub fn shaders(&self, map: usize) -> &[u32] {
         let (first, count) = self.listed.spans[map];
         &self.listed.indices[first as usize..][..count as usize]
     }
 
-    /// The stage byte the library gives `shader`, one of a map's, as the engine numbers its stages.
+    /// Returns the stage of `shader`, as the engine numbers stages. Panics if there is no such shader.
     pub fn stage(&self, shader: u32) -> u8 {
         match &self.codes {
             Codes::Filed(codes) => codes.stage(shader),
@@ -115,17 +115,16 @@ impl ShaderLibrary {
         }
     }
 
-    /// `shaders` in the order their code lies in, one of the same place by its number.
+    /// Sorts `shaders` in the order their code lies. Panics if there is no such shader.
     pub fn order(&self, shaders: &mut [u32]) {
-        match &self.codes {
-            Codes::Filed(codes) => shaders.sort_unstable_by_key(|&shader| (codes.place(shader), shader)),
-            Codes::Grouped(codes) => shaders.sort_unstable_by_key(|&shader| (codes.place(shader), shader)),
-        }
+        shaders.sort_unstable_by_key(|&shader| (self.codes.place(shader), shader));
     }
 
-    /// Each of `shaders` once, decoded, in the order their code lies in: `code` is what the library
-    /// was read from. Ask for all that are wanted at once: a file's that lie near each other are read together, and a
-    /// container's group, most often of many maps, is read and decoded whole for each call that wants one of its shaders.
+    /// Decodes `shaders` and calls `each` once with every shader's number and code, in the order the code lies. `code`
+    /// is what the library was read from.
+    ///
+    /// Ask for all the shaders you need in one call. Those near each other in a file are read together, and a
+    /// container's group is decoded whole in every call that needs any of its shaders.
     pub fn fetch(&self, code: &mut dyn ShaderCode, shaders: &[u32], each: &mut dyn FnMut(u32, &[u8])) -> Result<(), Refused> {
         if shaders.iter().any(|&shader| shader as usize >= self.codes.len()) {
             return Err(Refused::Layout("a shader's number"));
@@ -147,9 +146,15 @@ impl Codes {
             Codes::Grouped(codes) => codes.len(),
         }
     }
+
+    fn place(&self, shader: u32) -> u64 {
+        match self {
+            Codes::Filed(codes) => codes.place(shader),
+            Codes::Grouped(codes) => codes.place(shader),
+        }
+    }
 }
 
-// The `count` numbers of `indices` from `first`.
 fn held(indices: &[u32], first: u32, count: u32) -> Option<&[u32]> {
     indices.get(first as usize..)?.get(..count as usize)
 }

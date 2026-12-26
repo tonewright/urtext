@@ -10,11 +10,11 @@ use urtext_cursor::{Cursor, Refused};
 const ENTRY: usize = 32;
 const NOWHERE: u64 = u64::MAX;
 const DEEPEST: usize = 64;
-// The global names are told apart from a package's own by their highest bits.
+// The high bits mark a name as one of the global names.
 const GLOBAL: u32 = 0x3fff_ffff;
 
-/// The engine's own objects, its classes, structs and their defaults, by the hash a container's packages import each by:
-/// what the container `global` keeps for every other.
+/// The engine's own objects (its classes, structs and default objects), by the hash that packages of containers import
+/// each by. The game's `global` container holds them for all other containers.
 #[derive(Default)]
 pub struct Scripts {
     names: Vec<String>,
@@ -41,14 +41,14 @@ pub(crate) struct Script<'a> {
 }
 
 impl Scripts {
-    /// Reads the chunk of Unreal 5's script objects.
+    /// Reads Unreal 5's chunk of script objects.
     pub fn read(chunk: &[u8]) -> Result<Scripts, Refused> {
         let mut c = Cursor::new(chunk);
         let names = batch(&mut c)?;
         Scripts::listed(&names, c)
     }
 
-    /// Reads Unreal 4's two chunks: the names every package shares, and what the engine first loads.
+    /// Reads Unreal 4's two chunks: the names all packages share, and the objects the engine loads first (`load`).
     pub fn read_apart(names: &[u8], load: &[u8]) -> Result<Scripts, Refused> {
         Scripts::listed(&run(names)?, Cursor::new(load))
     }
@@ -57,7 +57,8 @@ impl Scripts {
         let count = c.i32()?;
         let count = usize::try_from(count).ok().filter(|&n| n <= c.left() / ENTRY).ok_or(Refused::Layout("a count"))?;
         let mut names: Vec<String> = texts.iter().map(|text| text.to_string()).collect();
-        // A name told once is spelled again with each number: as much again as the objects take is more than any engine's.
+        // A name is copied for each number used with it, so a few bytes could ask for much. No engine's objects need
+        // more.
         let mut most = 1024 + ENTRY * count;
         let mut objects = Vec::with_capacity(count);
         for _ in 0..count {
@@ -66,7 +67,7 @@ impl Scripts {
             let name = match number {
                 0 => at,
                 number => {
-                    most = most.checked_sub(text.len()).ok_or(Refused::Layout("the names an object spells"))?;
+                    most = most.checked_sub(text.len()).ok_or(Refused::Layout("the total size of an object's names"))?;
                     names.push(spell(text, number).into_owned());
                     names.len() - 1
                 }
@@ -77,12 +78,12 @@ impl Scripts {
         Ok(Scripts { names, objects })
     }
 
-    /// How many objects it names.
+    /// Returns the number of objects.
     pub fn len(&self) -> usize {
         self.objects.len()
     }
 
-    /// Whether it names none.
+    /// Returns whether there are no objects.
     pub fn is_empty(&self) -> bool {
         self.objects.is_empty()
     }
@@ -101,7 +102,7 @@ impl Scripts {
 
     pub(crate) fn find(&self, id: u64) -> Option<Script<'_>> {
         let object = self.object(id)?;
-        // An object inside a class's default one names that class too, which is not its own.
+        // An object inside a class's default object names that class too, though it is not its own.
         let class = self.package(object.outer).and_then(|_| self.name(object.class));
         let mut outer = object.outer;
         for _ in 0..DEEPEST {

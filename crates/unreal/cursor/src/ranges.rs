@@ -3,17 +3,18 @@
 
 use crate::Refused;
 
-/// A file read by range: the bytes of an entry of a pak, or of memory.
+/// A file that can be read a part at a time, such as an entry of a pak or bytes in memory.
 pub trait Ranges {
-    /// How many bytes it holds.
+    /// The size of the file in bytes.
     fn len(&self) -> u64;
 
-    /// Whether it holds none.
+    /// Whether the file is empty.
     fn is_empty(&self) -> bool {
         self.len() == 0
     }
 
-    /// The `len` bytes from `from` into `out`.
+    /// Reads `len` bytes from offset `from` into `out`, replacing its content. Fails with [`Refused::Short`] past the
+    /// end.
     fn range(&mut self, from: u64, len: usize, out: &mut Vec<u8>) -> Result<(), Refused>;
 }
 

@@ -3,10 +3,11 @@
 // SPDX-FileCopyrightText: 2026 stringwright, changed
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Oodle's Kraken and the codecs of its family decoded, Mermaid, Selkie and Leviathan: a compressed block, as a 256 KB
-//! quantum after another under its two-byte header, which names its codec, into the bytes it was made from. Derived from
-//! oozextract (MIT, `LICENSE-MIT`), itself a port of ooz (Copyright (C) 2016 Powzix, GPL-3.0-or-later); every older Oodle
-//! format refused. A malformed block is refused as `Corrupt`: no read or write leaves its slices.
+//! Decodes blocks compressed by Oodle's Kraken, Mermaid, Selkie and Leviathan. Older Oodle formats are not supported.
+//!
+//! A block is a row of quanta of 256 KB, each with a two-byte header that names its codec. A malformed block fails with
+//! [`Corrupt`], and never makes the decoder read or write outside its slices. Derived from oozextract (MIT,
+//! `LICENSE-MIT`), itself a port of ooz (Copyright (C) 2016 Powzix, GPL-3.0-or-later).
 
 #![warn(missing_debug_implementations)]
 
@@ -32,7 +33,7 @@ const QUANTUM_LEAST: u64 = 6;
 const CHUNK: usize = 0x20000;
 const SCRATCH: usize = 0x80000;
 
-/// Why a block was not decoded: the part of it that is malformed, or its codec where that is none of the family.
+/// The error for a block that was not decoded. The text names the malformed part, or says that the codec is not known.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Corrupt(pub &'static str);
 
@@ -54,25 +55,24 @@ pub(crate) fn check(holds: bool, what: &'static str) -> Res<()> {
     }
 }
 
-/// The most bytes a block of `stored` bytes decodes to: a compressed quantum takes six bytes or more, whatever it holds,
-/// and one stored as it is takes more than it gives. A caller
-/// that is told a block's size asks this before it makes room for it.
+/// Returns the most bytes a block of `stored` bytes could decode to. Check a stated size against this before
+/// allocating.
 pub fn most(stored: u64) -> u64 {
     (stored / QUANTUM_LEAST).saturating_mul(QUANTUM as u64).saturating_add(stored)
 }
 
-/// Whether `packed` begins as a block of one of these codecs does. Bytes of another kind may too.
+/// Whether `packed` begins like a block of one of these codecs. Other data may begin so too.
 pub fn marked(packed: &[u8]) -> bool {
     Header::read(packed, &mut 0).is_ok()
 }
 
-// A codec of the family. All cut a block into the same quanta and chunks and pack their streams alike, and differ in how a
-// chunk states its runs: each is a module whose `chunk` makes one.
+// These codecs share quanta, chunks and entropy streams. They differ in how a chunk states its runs of literals and
+// matches, which is what the `chunk` function of each module decodes.
 #[derive(Clone, Copy, Default)]
 enum Codec {
     #[default]
     Kraken,
-    // Selkie too, which is the same format packed by a hastier encoder.
+    // Selkie too, which is the same format written by a faster encoder.
     Mermaid,
     Leviathan,
 }
@@ -96,7 +96,7 @@ impl Codec {
     }
 }
 
-// An LZ chunk: `input[src..end]`, which makes `count` bytes at `pos` of its window.
+// An LZ chunk: `input[src..end]` decodes to `count` bytes at `pos` of its window.
 struct Chunk<'a> {
     input: &'a [u8],
     src: usize,
@@ -106,7 +106,7 @@ struct Chunk<'a> {
     mode: usize,
 }
 
-// What a codec works in, kept from one chunk to the next: only its room is, never what it holds.
+// Buffers reused from one chunk to the next. What they hold is stale; only their capacity is kept.
 struct Room {
     scratch: Vec<u8>,
     offsets: Vec<i32>,
@@ -115,7 +115,7 @@ struct Room {
     far: Vec<u32>,
 }
 
-/// What decodes blocks of the family, keeping its working buffers from one block to the next: one a thread.
+/// Decodes blocks. Keep one per thread, as it reuses its buffers.
 pub struct Decoder(Room);
 
 impl fmt::Debug for Decoder {
@@ -131,8 +131,8 @@ impl Default for Decoder {
 }
 
 impl Decoder {
-    /// `src`, one compressed block, decoded into the whole of `dst`, whose length is the block's decompressed size;
-    /// the bytes made, which are `dst.len()`.
+    /// Decodes the block `src` into the whole of `dst`, whose length must be the block's decoded size. Returns the
+    /// number of bytes written, which is always `dst.len()`. Bytes of `src` after the block are ignored.
     pub fn decode(&mut self, src: &[u8], dst: &mut [u8]) -> Result<usize, Corrupt> {
         let (mut at, mut made, mut base, mut header) = (0, 0, 0, Header::default());
         while made < dst.len() {

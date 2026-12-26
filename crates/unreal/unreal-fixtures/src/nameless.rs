@@ -3,8 +3,8 @@
 
 use crate::W;
 
-/// The header of an object or a struct that states its properties by number: each of `slots`, in order, and whether every
-/// byte of it is zero, so that none follows.
+/// Returns the header of an object or a struct without property names. Each of `slots` is a property's index,
+/// ascending, and whether its value is zero and so left out.
 pub fn nameless(slots: &[(u32, bool)]) -> Vec<u8> {
     let (mut runs, mut next): (Vec<(u32, Vec<bool>)>, u32) = (Vec::new(), 0);
     for &(slot, zero) in slots {
@@ -36,8 +36,8 @@ pub fn nameless(slots: &[(u32, bool)]) -> Vec<u8> {
     w.0
 }
 
-/// Writes the tag of a property as Unreal 5.4 on does: its name, its type as each name and how many after it are its own,
-/// its size and its flags, each name a place in the package's.
+/// Writes a property's tag as Unreal 5.4 and later do. Names are indices into the name map. `kinds` is the type: its
+/// name and its number of parameters, then the same for each parameter.
 pub fn complete(w: &mut W, name: u32, kinds: &[(u32, u32)], size: usize, flags: u8) {
     w.u32(name).u32(0);
     for &(kind, inner) in kinds {

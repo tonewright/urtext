@@ -3,88 +3,89 @@
 
 use urtext_ids::{hashed, PackageId};
 
-use crate::W;
+use crate::package::parted;
+use crate::{FIVE_NAMES, W};
 
 const SCRIPT: u64 = 1 << 62;
 const PACKAGE: u64 = 2 << 62;
 const NOTHING: u64 = u64::MAX;
 
-/// The engine a fixture container's package was cooked by, as far as its header tells them apart.
+/// The engine that cooked an IoStore container's package, as far as the package's header tells releases apart.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Engine {
-    /// 4.26 and 4.27.
+    /// Unreal Engine 4.26 and 4.27.
     Four,
-    /// 5.0 and 5.1.
+    /// Unreal Engine 5.0 and 5.1.
     Five0,
-    /// 5.2.
+    /// Unreal Engine 5.2.
     Five2,
-    /// 5.3.
+    /// Unreal Engine 5.3.
     Five3,
-    /// 5.4 and 5.5.
+    /// Unreal Engine 5.4 and 5.5.
     Five4,
-    /// 5.6 to 5.8.
+    /// Unreal Engine 5.6 to 5.8.
     Five6,
 }
 
 impl Engine {
-    /// Every one, the oldest first.
+    /// Every engine, oldest first.
     pub const ALL: [Engine; 6] = [Engine::Four, Engine::Five0, Engine::Five2, Engine::Five3, Engine::Five4, Engine::Five6];
 }
 
-/// An object a fixture container's package names by its hash.
+/// An object that a container's package refers to.
 #[derive(Clone, Copy)]
 pub enum Held {
-    /// Nothing.
+    /// No object.
     Nothing,
-    /// One of the engine's own, by its path, its parts told apart by a `/` (`/Script/Engine/Texture2D`).
+    /// An object of the engine's own, by its path with `/` between all parts (`/Script/Engine/Texture2D`).
     Script(&'static str),
-    /// The object at this path in the package [`Bundle::packages`] counts so.
+    /// An object of another package: the package's index in [`Bundle::packages`] and the object's path inside it.
     Package(usize, &'static str),
-    /// Another object the package exports.
+    /// An export of the same package, by its index.
     Export(u32),
 }
 
-/// An object a fixture container's package exports.
+/// An export of a container's package.
 pub struct Shown {
-    /// Its name.
+    /// The export's name.
     pub name: &'static str,
-    /// The export it lies in.
+    /// The object it lies in.
     pub outer: Held,
     /// Its class.
     pub class: Held,
-    /// Its path in the package where another may import it.
+    /// Its path inside the package, if other packages may import it.
     pub public: Option<&'static str>,
-    /// Its object flags.
+    /// The object flags.
     pub flags: u32,
-    /// Its serialized bytes.
+    /// The serialized bytes.
     pub data: Vec<u8>,
 }
 
-/// A payload a fixture container's package places in its header, from 5.2 on: its offset, its length, its flags and the
-/// number of the file it lies in.
+/// An entry of a header's bulk data map, from Unreal 5.2 on: the offset, the size in bytes, the flags and the file's
+/// number.
 pub type Payload = (u64, u64, u32, u8);
 
-/// A fixture container's package: what its header says and what it exports.
+/// A package as an IoStore container keeps it. [`Bundle::filed`] writes it as a pak does.
 pub struct Bundle {
-    /// What cooked it.
+    /// The engine that cooked it.
     pub engine: Engine,
-    /// The path the engine names it by.
+    /// The package's path (`/Game/Hats/Top`).
     pub path: &'static str,
-    /// The names its objects use beside those of its exports.
+    /// The names its objects use, beside those of its exports.
     pub names: Vec<&'static str>,
-    /// The packages it imports from.
+    /// The paths of the packages it imports from.
     pub packages: Vec<&'static str>,
-    /// What it imports.
+    /// The imports.
     pub imports: Vec<Held>,
-    /// What it exports, serialized in the reverse order.
+    /// The exports. Their bytes are written in reverse order.
     pub exports: Vec<Shown>,
-    /// Its payloads.
+    /// The entries of the bulk data map, written from Unreal 5.2 on.
     pub payloads: Vec<Payload>,
-    /// Whether it lists its payloads before its imports, as every engine up to 5.8 does from 5.2 on.
+    /// Whether the header holds the bulk data map before the imports, as in Unreal 5.2 to 5.8, or leaves it out.
     pub tabled: bool,
-    /// The engine's file version it states, where it does.
+    /// Unreal 5's file version, if the header states one.
     pub stated: Option<i32>,
-    /// Its package flags.
+    /// The package flags. `0x2000` marks properties without names.
     pub flags: u32,
 }
 
@@ -94,7 +95,24 @@ impl Default for Bundle {
     }
 }
 
-/// `names` and their hashes as Unreal 5 writes them together, one with a character past ASCII in UTF-16.
+impl Bundle {
+    /// Returns a package that names no properties and imports the material `MI_Hair`. Each of `objects` is an export's
+    /// class and bytes. All exports are named `Root`, and morph targets lie in the first.
+    pub fn nameless(engine: Engine, objects: Vec<(&'static str, Vec<u8>)>, payloads: Vec<Payload>) -> Bundle {
+        let shown = |(class, data): (&'static str, _)| Shown { name: "Root", outer: if class.ends_with("/MorphTarget") { Held::Export(0) } else { Held::Nothing }, class: Held::Script(class), public: None, flags: 0, data };
+        Bundle {
+            engine,
+            names: FIVE_NAMES.to_vec(),
+            flags: 0x2000,
+            packages: vec!["/Game/Body/MI_Hair"],
+            imports: vec![Held::Package(0, "MI_Hair")],
+            exports: objects.into_iter().map(shown).collect(),
+            payloads,
+            ..Bundle::default()
+        }
+    }
+}
+
 pub(crate) fn batch(w: &mut W, names: &[&str]) {
     w.u32(names.len() as u32);
     if names.is_empty() {
@@ -120,15 +138,15 @@ fn text(name: &str) -> Vec<u8> {
     }
 }
 
-/// The engine's own objects at `paths`, as [`Held::Script`] spells each, and what every container keeps of them: Unreal 5's
-/// chunk, then Unreal 4's names and objects. One written `path=class` is a class's default object.
+/// Returns the chunks that list the engine's own objects, for `paths` spelled as in [`Held::Script`]: Unreal 5's chunk,
+/// then Unreal 4's names and objects. Write a class's default object as `path=class`.
 pub fn scripts(paths: &[&str]) -> (Vec<u8>, Vec<u8>, Vec<u8>) {
     let (mut names, mut objects) = (Vec::new(), W::default());
     objects.i32(paths.len() as i32);
     for path in paths {
         let (path, class) = path.split_once('=').map_or((*path, None), |(path, class)| (path, Some(class)));
         let (outer, name) = path.rsplit_once('/').filter(|(outer, _)| outer.matches('/').count() > 1).map_or((None, path), |(outer, name)| (Some(outer), name));
-        let (stem, number) = name.rsplit_once('_').and_then(|(stem, n)| Some((stem, n.parse::<u32>().ok()? + 1))).unwrap_or((name, 0));
+        let (stem, number) = parted(name);
         objects.u32(names.len() as u32 | 2 << 30).u32(number).u64(script(path)).u64(outer.map_or(NOTHING, script)).u64(class.map_or(NOTHING, script));
         names.push(stem);
     }
@@ -159,7 +177,7 @@ fn whole(package: &str, object: &str) -> u64 {
 }
 
 impl Bundle {
-    /// The package's bytes, its header and its objects after it.
+    /// Returns the package's bytes: the header, then the exports.
     pub fn bytes(&self) -> Vec<u8> {
         if self.engine == Engine::Four { self.four() } else { self.five() }
     }
@@ -184,7 +202,7 @@ impl Bundle {
         }
     }
 
-    // Its imports, its exports and the hashes both name others by, an export's place counted from `header`.
+    // The imports, the exports, and the hashes by which both name objects of other packages.
     fn maps(&self, header: u64) -> (W, W, Vec<u64>) {
         let (mut imports, mut exports, mut hashes, names) = (W::default(), W::default(), Vec::new(), self.named());
         self.imports.iter().for_each(|&held| _ = imports.u64(self.object(held, &mut hashes)));

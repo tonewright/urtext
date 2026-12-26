@@ -1,20 +1,19 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Unreal Engine's files read without the engine: a game's paks and IoStore containers mounted over each other, and what
-//! the packages in them hold. It is what a tool depends on; the crates under it are its parts.
+//! Reads the files of games made with Unreal Engine, without the engine. This is the crate a tool depends on; the other
+//! `urtext-*` crates are its parts.
 //!
-//! - A folder's files become [`archives`], each [opened](Archive::open) with the caller's keys and
-//!   [mounted](Mounted::mount).
-//! - A [`Game`] is what is mounted, with how its engine departs from the stock one. Any number of threads read it, each
-//!   with a [`Worker`].
-//! - [`Game::package`] gives a package [with its header read](Opened), which says what it holds;
-//!   [`Opened::load`] reads [the rest](Loaded).
-//! - Each [`Object`] of a [`Package`] gives its [properties](Object::properties), and [`Texture::read`],
-//!   [`Material::read`], [`SkeletalMesh::read`] and [`StaticMesh::read`] take one.
-//! - Pixels and vertices lie apart from the objects, and are read [as they are asked for](Streams).
+//! 1. [`archives`] sorts a folder's files into paks and IoStore containers. Each is [opened](Archive::open) with the
+//!    caller's keys, then [mounted](Mounted::mount).
+//! 2. A [`Game`] is the mounted files and how its packages depart from the stock engine's. Any number of threads can
+//!    read it, each with its own [`Worker`].
+//! 3. [`Game::package`] reads a package's [header](Header), and [`Opened::load`] the rest.
+//! 4. Each [`Object`] of a [`Package`] gives its [properties](Object::properties). [`Texture::read`],
+//!    [`Material::read`], [`SkeletalMesh::read`] and [`StaticMesh::read`] each read an object of their class.
+//! 5. [`Streams`] reads pixels and vertices when they are asked for, as they mostly lie in other files.
 //!
-//! What cannot be read is [`Refused`], with why; nothing is guessed.
+//! Whatever cannot be read fails with [`Refused`], which says why. Nothing is guessed.
 
 #![warn(missing_debug_implementations)]
 
@@ -33,12 +32,12 @@ pub use urtext_packages::{
 };
 pub use worker::Worker;
 
-/// What lies in a game's containers, a file or a chunk at a time, for what no package holds.
+/// Reads single files and chunks of a game's archives, for data that is in no package.
 pub mod files {
     pub use urtext_mounted::{ChunkId, ChunkKind, Keep, KeptNames, Member, PackageId, Ranges, Reader};
 }
 
-/// What a [`Texture`], a [`Material`] and a mesh are made of.
+/// The parts of a [`Texture`], a [`Material`] and a mesh.
 pub mod assets {
     pub use urtext_packages::{
         dxgi, find_value_by, texture_parameter_of, Bone, Buffers, Frozen, Influence, InlineMap, Level, Lod, MorphTarget, Morphs, Moved, Movement, Payloads, Place, Pose, Scripts, Section, Shared, Slot, Switch,
@@ -46,13 +45,13 @@ pub mod assets {
     };
 }
 
-/// A game's shader libraries, and what a shader binds.
+/// Shader libraries, and the textures a shader binds.
 pub mod shaders {
     pub use crate::shared::Shaders;
     pub use urtext_shaders::{texture_binds, ShaderCode, ShaderLibrary, TextureBind};
 }
 
-/// How the engine names a package, compares two names and spells an enumeration's value.
+/// How the engine names packages, compares names and spells enumeration values.
 pub mod names {
     pub use urtext_names::{enumerated, folded, game_parts, game_path, game_spelling, one_name};
 }

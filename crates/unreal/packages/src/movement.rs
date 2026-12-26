@@ -3,45 +3,46 @@
 
 use urtext_cursor::{Cursor, Refused};
 
-const REFUSED: Refused = Refused::Layout("a morph target's packed movement");
-// What a thread group of the engine's shader takes. One of no bits is as long, so more would let a few bytes ask for gigabytes.
+pub(crate) const REFUSED: Refused = Refused::Layout("a morph target's packed movement");
+// The thread group size of the engine's shader. Vertices of no bits take no room, so without this bound a few bytes
+// could ask for gigabytes.
 const MOST: usize = 64;
-// What one `load` holds at the least, from any bit.
+// The fewest bits that one `load` returns, whichever bit it starts at.
 const LOADED: u32 = 57;
 
-/// How far a morph target moves a vertex.
+/// How far a morph target moves one vertex.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 #[non_exhaustive]
 pub struct Moved {
-    /// The vertex, by its place in its level's buffers.
+    /// The vertex, by its number in the level's buffers.
     pub vertex: u32,
-    /// How far.
+    /// The offset added to its position.
     pub by: [f32; 3],
-    /// What is added to its normal.
+    /// The offset added to its normal.
     pub normal: [f32; 3],
 }
 
-// What it moves a vertex by, what it adds to its normal, and the vertex.
+// The offset of the position, that of the normal, then the vertex.
 type Delta = [[u8; 4]; 7];
-// A batch as the graphics card reads one, and as a target keeps one itself.
+// A batch as the GPU reads it, and as a morph target stores it itself.
 pub(crate) type Carded = [u8; 4 * 10];
 type Own = [u8; 4 * 3 + 7 + 4 * 7];
 
-/// How far a morph target moves each vertex of a level that it moves, read out of its file as it is asked for.
+/// How far a morph target moves the vertices of one level. It is decoded from the file's bytes as it is iterated.
 ///
-/// Two are equal where they move the same vertices as far, however each is written.
+/// Two are equal if they move the same vertices by the same offsets in the same order, however each is stored.
 #[derive(Clone, Copy, Debug)]
 pub struct Movement<'a> {
     written: Written<'a>,
     count: usize,
-    // How many its level has.
+    // How many vertices the level has, not how many are moved.
     vertices: u32,
     words: &'a [u8],
-    // The sizes of a movement's and a normal's.
+    // The size of one step of a position offset and of a normal offset.
     steps: [f32; 2],
 }
 
-/// What a target keeps packed of a level itself, not yet looked into.
+// One level's movement as the morph target itself packs it, not checked yet.
 #[derive(Clone, Copy)]
 pub(crate) struct Packing<'a> {
     batches: &'a [Own],
@@ -49,7 +50,7 @@ pub(crate) struct Packing<'a> {
     steps: [f32; 2],
 }
 
-// How it is written; of a target's own batches, how many bits each counts its place in.
+// The number in `Own` is the unit, in bits, that its batches state their offsets in.
 #[derive(Clone, Copy, Debug)]
 enum Written<'a> {
     Whole(&'a [Delta]),
@@ -57,8 +58,8 @@ enum Written<'a> {
     Own(&'a [Own], usize),
 }
 
-// Vertices a target moves, each as many bits as the next: how far past the one before its index is, then how far each number
-// is past the least of them, in steps of one size.
+// Moved vertices, each of the same number of bits. One holds how far its index is past `first` plus its place in the
+// batch, then each number as steps above the batch's least. `by` and `normal` are widths and leasts.
 struct Batch {
     from: usize,
     count: u32,
@@ -91,12 +92,11 @@ impl Batch {
         self.count as usize * self.widths().iter().sum::<u32>() as usize
     }
 
-    // Whether it is one an engine makes, whose bits can be counted.
+    // Whether an engine could have written it. `mask` overflows for a width that this refuses.
     fn sound(&self) -> bool {
         self.count as usize <= MOST && [self.index].into_iter().chain(self.by.iter().chain(&self.normal).map(|held| held.0)).all(|width| width < u32::BITS)
     }
 
-    // Whether `words` hold it, and it moves none but so many `vertices`.
     fn fits(&self, words: &[u8], vertices: u32) -> bool {
         let held = self.sound() && self.from.checked_add(self.bits()).is_some_and(|end| end <= words.len() * 8);
         let most = u64::from(self.first) + u64::from(self.count) + u64::from(mask(self.index));
@@ -106,7 +106,6 @@ impl Batch {
         })
     }
 
-    // Those it moves, laid in `to`, and how many.
     fn read(&self, words: &[u8], steps: [f32; 2], to: &mut [Moved; MOST]) -> usize {
         let [near, far] = self.widths();
         let place = |held: [(u32, i32); 3], mut past: u32| held.map(|(width, least)| {
@@ -136,7 +135,7 @@ fn mask(width: u32) -> u32 {
     (1 << width) - 1
 }
 
-// What `words` hold from bit `at`, and zeros past their end.
+// Returns the bits of `words` from bit `at` on, with zeros past the end.
 #[inline]
 fn load(words: &[u8], at: usize) -> u64 {
     let from = at / 8;
@@ -149,19 +148,16 @@ fn load(words: &[u8], at: usize) -> u64 {
 
 impl<'a> Packing<'a> {
     pub(crate) fn read(c: &mut Cursor<'a>) -> Result<Packing<'a>, Refused> {
-        let batches = c.count()?;
-        let batches = c.take(batches.checked_mul(size_of::<Own>()).ok_or(Refused::Short)?)?.as_chunks().0;
-        let words = c.count()?;
-        Ok(Packing { batches, words: c.take(words.checked_mul(4).ok_or(Refused::Short)?)?, steps: [c.f32()?, c.f32()?] })
+        Ok(Packing { batches: c.elements(size_of::<Own>())?.1.as_chunks().0, words: c.elements(4)?.1, steps: [c.f32()?, c.f32()?] })
     }
 
-    /// How far it moves each vertex of a level of so many; none where its batches say they begin where no way known of placing
-    /// them puts them.
+    // Returns `None` if the batches' offsets match no known way of placing them.
     pub(crate) fn movement(self, vertices: u32) -> Result<Option<Movement<'a>>, Refused> {
         if !self.batches.iter().all(|batch| matches!(batch[8..12], [0 | 1, 0, 0, 0]) && Batch::own(batch, 1).sound()) {
             return Err(REFUSED);
         }
-        // From a word of its own, as the graphics card's are, said in bytes or in words; or right after the one before, in bits.
+        // Each batch starts on a new 32-bit word, as in the GPU's form, its offset in bytes or in words. Or it follows
+        // the one before at once, its offset in bits.
         let unit = [(32, 8), (32, 32), (1, 1)].into_iter().find(|&(from, unit)| {
             let mut end = 0usize;
             self.batches.iter().map(|batch| Batch::own(batch, unit)).all(|batch| {
@@ -175,11 +171,9 @@ impl<'a> Packing<'a> {
 }
 
 impl<'a> Movement<'a> {
-    /// Of no vertex.
     pub(crate) const NONE: Movement<'static> = Movement { written: Written::Whole(&[]), count: 0, vertices: 0, words: &[], steps: [0.0; 2] };
 
-    /// The next `count` movements, each written whole, where `vertices` says how many their level has. One of a vertex past them
-    /// is left out: an importer may leave one.
+    // Leaves out a vertex past the level's last, as an importer may write one.
     pub(crate) fn whole(c: &mut Cursor<'a>, count: usize, vertices: Option<u32>) -> Result<Option<Movement<'a>>, Refused> {
         let whole: &[Delta] = c.take(count.checked_mul(size_of::<Delta>()).ok_or(Refused::Short)?)?.as_chunks().0.as_chunks().0;
         let Some(vertices) = vertices else { return Ok(None) };
@@ -187,7 +181,6 @@ impl<'a> Movement<'a> {
         Ok(Some(Movement { written: Written::Whole(whole), count, vertices, ..Movement::NONE }))
     }
 
-    /// Those of `batches` as the graphics card reads them, whose bits `words` hold.
     pub(crate) fn carded(batches: &'a [Carded], words: &'a [u8], steps: [f32; 2], vertices: u32) -> Result<Movement<'a>, Refused> {
         Movement::packed(Written::Carded(batches), words, steps, vertices)
     }
@@ -201,17 +194,17 @@ impl<'a> Movement<'a> {
         if fits { Ok(Movement { written, count, vertices, words, steps }) } else { Err(REFUSED) }
     }
 
-    /// How many vertices it moves.
+    /// Returns the number of vertices it moves.
     pub fn len(&self) -> usize {
         self.count
     }
 
-    /// Whether it moves none.
+    /// Returns whether it moves no vertex.
     pub fn is_empty(&self) -> bool {
         self.count == 0
     }
 
-    /// Each vertex it moves and how far, one its level holds.
+    /// Returns each vertex it moves, and how far. Every vertex is one that the level has.
     pub fn iter(&self) -> impl ExactSizeIterator<Item = Moved> + use<'a> {
         Moves { of: *self, block: 0, held: [Moved::default(); MOST], at: 0, end: 0, left: self.count }
     }
@@ -242,7 +235,7 @@ impl Written<'_> {
     }
 }
 
-// Reads as many as a batch holds at a time: one by one, what is kept between two costs more than reading does.
+// Decodes a batch at a time: one vertex at a time, the state kept between two costs more than the decoding.
 struct Moves<'a> {
     of: Movement<'a>,
     block: usize,

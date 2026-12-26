@@ -16,13 +16,13 @@ const LONG_NAMES: u8 = 2;
 const LARGE_ENUMS: u8 = 3;
 const EXPLICIT_VALUES: u8 = 4;
 const ENGINE_NAMED: u8 = 5;
-// Five times the largest game's file; a packed one could otherwise ask for a thousand times its own length.
+// Five times the size of the largest game's file. A packed file could otherwise ask for a thousand times its length.
 const LARGEST: usize = 8 << 20;
-// The engine's own ceiling on a name's characters, and the most bytes one takes.
+// The engine's own limit of 1,024 characters, at up to three bytes each.
 const LONGEST_NAME: usize = 1024 * 3;
-// Deeper than any type, one in another, and shallow enough for a small thread's stack.
+// Deeper than types are nested in any real file, and shallow enough for the stack of a small thread.
 const DEEPEST: usize = 32;
-// The types a file numbers, in its order; those it says more of are told apart by name.
+// The property types, by the number a file gives them. Those that state more than a number are matched by name.
 const TYPES: [&str; 37] = [
     "ByteProperty", "BoolProperty", "IntProperty", "FloatProperty", "ObjectProperty", "NameProperty", "DelegateProperty", "DoubleProperty",
     "ArrayProperty", "StructProperty", "StrProperty", "TextProperty", "InterfaceProperty", "MulticastDelegateProperty", "WeakObjectProperty",
@@ -33,8 +33,8 @@ const TYPES: [&str; 37] = [
 ];
 
 impl Mappings {
-    /// Reads a `.usmap` file, of any version up to 5, whole or packed by Oodle or in Zstandard; refused where it is
-    /// packed otherwise.
+    /// Reads a `.usmap` file of version 0 to 5, uncompressed or packed by Oodle or Zstandard. Another packing fails
+    /// with [`Refused::Compression`], and more than 8 MB unpacked with [`Refused::Layout`].
     pub fn read(bytes: &[u8]) -> Result<Mappings, Refused> {
         let mut c = Cursor::new(bytes);
         if c.u16()? != MAGIC {
@@ -71,8 +71,7 @@ fn stated(c: &mut Cursor, format: u8) -> Result<Option<i32>, Refused> {
         c.fstring()?;
     }
     let (four, five) = (c.i32()?, c.i32()?);
-    let customs = c.count()?;
-    c.skip(customs.checked_mul(20).ok_or(Refused::Short)?)?;
+    c.list(20)?;
     c.skip(4)?;
     Ok(Some(if five > 0 { five } else { four }).filter(|&version| version > 0))
 }
@@ -85,7 +84,7 @@ fn unpacked(codec: Codec, packed: &[u8], size: u32) -> Result<Cow<'static, [u8]>
 
 struct Body<'c, 'a> {
     c: &'c mut Cursor<'a>,
-    // For each name's number, the first that the engine takes for the same name.
+    // For the number of each name, the first number whose name is equal to it, ASCII case ignored.
     once: Vec<u32>,
 }
 
@@ -135,7 +134,7 @@ fn body_of(c: &mut Cursor, format: u8) -> Result<Mappings, Refused> {
     for _ in 0..body.c.count()? {
         let (of, from) = (body.told()? as usize, held.values.len());
         body.values(format, &mut held.values)?;
-        // Where a file states an enumeration twice, the first is the game's.
+        // If a file states an enumeration twice, the first is the game's.
         if held.enum_of[of].is_empty() {
             held.values[from..].sort_by_key(|&(value, _)| value);
             held.enum_of[of] = from as u32..held.values.len() as u32;

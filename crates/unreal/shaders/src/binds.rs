@@ -6,20 +6,23 @@ use urtext_cursor::{Cursor, Refused};
 const END: u32 = u32::MAX;
 const BUFFERS: u8 = b'u';
 
-/// A texture register a shader binds from one of its uniform buffers: the buffer's name and the resource's index in it.
+/// A texture that a shader takes from one of its uniform buffers.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct TextureBind {
-    /// The register.
+    /// The texture register the shader reads it from.
     pub register: u32,
-    /// The uniform buffer's name.
+    /// The name of the uniform buffer.
     pub buffer: String,
-    /// The resource's index in it.
+    /// The index of the texture among the buffer's resources.
     pub resource: u32,
 }
 
-/// The textures a library's shader binds from its uniform buffers, read from `head`, the resource table Unreal 4 writes
-/// before the shader's container, its buffers named by the `u` entry of `tail`, the optional data written after it.
+/// Returns the textures that a shader of Unreal 4 binds from its uniform buffers. `head` is the resource table before
+/// the shader's bytecode, and `tail` the optional data after it, which names the buffers.
+///
+/// Fails with [`Refused::Layout`] if `head` holds more than the table, or if `tail` does not name a buffer that is
+/// used.
 pub fn texture_binds(head: &[u8], tail: &[u8]) -> Result<Vec<TextureBind>, Refused> {
     let names = buffers(tail)?;
     let mut at = Cursor::new(head);
@@ -30,12 +33,12 @@ pub fn texture_binds(head: &[u8], tail: &[u8]) -> Result<Vec<TextureBind>, Refus
     let layouts = table(&mut at)?.len();
     let textures = table(&mut at)?;
     if at.at() != head.len() {
-        return Err(Refused::Layout("a shader's resource table ends before its container"));
+        return Err(Refused::Layout("the length of a shader's resource table"));
     }
-    let entries = textures.get(layouts..).ok_or(Refused::Layout("a texture map shorter than its buffers"))?;
+    let entries = textures.get(layouts..).ok_or(Refused::Layout("the length of a shader's texture map"))?;
     let bind = |entry: &u32| {
         let [register, low, high, buffer] = entry.to_le_bytes();
-        let buffer = names.get(usize::from(buffer)).ok_or(Refused::Layout("a texture bound from a buffer the shader does not name"))?;
+        let buffer = names.get(usize::from(buffer)).ok_or(Refused::Layout("the buffer a texture is bound from"))?;
         Ok(TextureBind { register: register.into(), buffer: buffer.clone(), resource: u16::from_le_bytes([low, high]).into() })
     };
     entries.iter().filter(|entry| **entry != END).map(bind).collect()

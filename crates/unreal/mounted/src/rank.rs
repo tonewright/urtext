@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// Where a container of a folder mounts, by its name: later over earlier.
+// The order archives mount in, later over earlier: those that are no patch, then patches by number, then by name.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) struct Rank(Option<u32>, String);
 

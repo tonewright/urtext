@@ -7,7 +7,7 @@ use std::borrow::Cow;
 use urtext_cursor::{Cursor, Refused};
 use urtext_mappings::Schema;
 
-// Where a tag may say more of itself, and where it says its type whole.
+// The versions from which a tag may have extensions, and from which it states its complete type.
 const EXTENDED: i32 = 1011;
 const COMPLETE: i32 = 1012;
 const INDEXED: u8 = 0x1;
@@ -17,55 +17,49 @@ const NATIVE: u8 = 0x8;
 const TRUE: u8 = 0x10;
 const OVERRIDES: u8 = 0x2;
 
-/// A property's name, as its package stores it or as its game's mappings spell it.
 #[derive(Clone, Copy)]
 pub(crate) enum Word<'s> {
     Stored(Name),
     Told(&'s str),
 }
 
-/// A property an object or a struct states.
 pub(crate) struct Stated<'s, 'p, 'a> {
     pub(crate) name: Word<'p>,
-    // Its place in a fixed array.
     pub(crate) index: u32,
     pub(crate) kind: Kind<'s, 'p>,
     pub(crate) held: Held<'a>,
 }
 
 pub(crate) enum Held<'a> {
-    // Every byte of it is zero, and none is written.
+    // All zeros, with no bytes written.
     Zero,
-    // Written next, its length not said.
+    // The bytes come next, and nothing states their size.
     Next,
-    // Its bytes, and what its tag says of them.
     Whole(&'a [u8], Marks),
 }
 
 #[derive(Clone, Copy, Default)]
 pub(crate) struct Marks {
-    // What it is, where it is a boolean.
+    // The value of a boolean, which its tag holds.
     pub(crate) truth: bool,
-    // Whether its struct is written its own way; no tag before Unreal 5.4 says so.
+    // Whether the struct has its own serializer. Only tags of Unreal 5.4 and later say so.
     pub(crate) native: bool,
 }
 
-/// What states properties: an object of a class or a struct, by its schema where the mappings hold it.
+// Whose properties are read: an object's or a struct's.
 #[derive(Clone, Copy)]
 pub(crate) struct Of<'s> {
     pub(crate) schema: Option<Schema<'s>>,
     pub(crate) object: bool,
-    // Its name, where it is known.
+    // Empty if unknown.
     pub(crate) named: &'s str,
 }
 
 impl<'s> Of<'s> {
-    /// What states a struct's properties.
     pub(crate) fn structure(schema: Option<Schema<'s>>, named: &'s str) -> Of<'s> {
         Of { schema, object: false, named }
     }
 
-    /// What states the properties of the struct `kind` is.
     pub(crate) fn kind(kind: Kind<'_, 's>) -> Of<'s> {
         Of::structure(kind.schema(), if let Shape::Struct(Some(name)) = kind.shape() { name } else { "" })
     }
@@ -73,8 +67,7 @@ impl<'s> Of<'s> {
 
 pub(crate) type Seen<'f, 'p, 'a> = dyn FnMut(&mut Cursor<'a>, Stated<'_, 'p, 'a>) -> Result<(), Refused> + 'f;
 
-/// Gives `seen` each property stated next in `c`, by the mappings' numbers or by tags; where one is [`Held::Next`], `seen`
-/// reads it from the cursor it is given.
+// Calls `seen` with each property. If the property is `Held::Next`, `seen` must read its value from the cursor.
 pub(crate) fn each<'p, 'a>(c: &mut Cursor<'a>, package: &'p Header, of: Of<'p>, seen: &mut Seen<'_, 'p, 'a>) -> Result<(), Refused> {
     match package.unversioned {
         true => match (of.schema, package.mappings) {
@@ -112,7 +105,7 @@ fn numbered<'p, 'a>(c: &mut Cursor<'a>, schema: Schema<'p>, seen: &mut Seen<'_, 
             match schema.field(slot) {
                 Some(field) => seen(c, Stated { name: Word::Told(field.name), index: field.index.into(), kind: Kind::Mapped(field.kind), held: if zero { Held::Zero } else { Held::Next } })?,
                 None if zero => {}
-                None => return Err(Refused::Layout("a property the mappings do not number")),
+                None => return Err(Refused::Layout("the number of a property")),
             }
             slot = slot.saturating_add(1);
         }
@@ -120,8 +113,8 @@ fn numbered<'p, 'a>(c: &mut Cursor<'a>, schema: Schema<'p>, seen: &mut Seen<'_, 
     Ok(())
 }
 
-// Properties stated one after another: how many are passed over before them, how many they are, and whether a bit of the mask
-// says of each if it is zero.
+// Properties stated one after another: how many are skipped before them, how many there are, and whether the zero mask
+// has a bit for each.
 struct Run {
     skipped: u32,
     count: u32,
@@ -151,14 +144,19 @@ fn tagged<'p, 'a>(c: &mut Cursor<'a>, package: &'p Header, object: bool, seen: &
     }
 }
 
-pub(crate) struct Head {
-    pub(crate) size: usize,
+struct Head {
+    size: usize,
     index: u32,
     marks: Marks,
 }
 
-/// The rest of a tag, its name read: its type into `nodes`.
-pub(crate) fn head(c: &mut Cursor, package: &Header, nodes: &mut Nodes) -> Result<Head, Refused> {
+// An array of structs has one tag before its first element, which names the struct.
+pub(crate) fn element_tag(c: &mut Cursor, package: &Header, nodes: &mut Nodes) -> Result<(), Refused> {
+    package.name(c)?;
+    if head(c, package, nodes)?.size == c.left() { Ok(()) } else { Err(Refused::Layout("an array's size")) }
+}
+
+fn head(c: &mut Cursor, package: &Header, nodes: &mut Nodes) -> Result<Head, Refused> {
     let sized = |c: &mut Cursor| usize::try_from(c.i32()?).map_err(|_| Refused::Layout("a property's size"));
     if package.versions.since(COMPLETE)? {
         complete(c, package, nodes)?;

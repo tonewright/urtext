@@ -6,9 +6,9 @@ use read_at::ReadAt;
 use urtext_mounted::{ChunkId, Mounted, Ranges, Reader, Refused};
 use urtext_shaders::ShaderCode;
 
-/// A shader library of a game's files, as [`ShaderLibrary::read`](crate::shaders::ShaderLibrary::read) and its
-/// [`fetch`](crate::shaders::ShaderLibrary::fetch) take it: a pak's, whose code follows its list, or a container's, whose code lies in
-/// chunks of its own.
+/// A shader library among a game's files, which [`ShaderLibrary::read`](crate::shaders::ShaderLibrary::read) and
+/// [`ShaderLibrary::fetch`](crate::shaders::ShaderLibrary::fetch) take. A pak's library holds its code after its list
+/// of shaders; a container keeps the code in chunks of its own.
 pub struct Shaders<'w, S> {
     files: &'w Mounted<S>,
     path: &'w str,
@@ -43,7 +43,7 @@ impl<S: ReadAt> ShaderCode for Shaders<'_, S> {
     fn group(&mut self, id: &ChunkId, out: &mut Vec<u8>) -> Result<(), Refused> {
         match self.files.chunk(id, self.reader, out)? {
             true => Ok(()),
-            false => Err(Refused::Layout("a group of shaders no container holds")),
+            false => Err(Refused::Layout("the chunk of a group of shaders, which no mounted container holds,")),
         }
     }
 }

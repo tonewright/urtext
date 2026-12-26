@@ -9,12 +9,12 @@ use urtext_packages::{Buffers, Header, Level, Lod, Package, Place, Unprep};
 use crate::apart::{beside, part, Apart};
 use crate::Game;
 
-/// A package of a game with its header read: what tells a caller whether it wants the rest.
+/// A package whose header is read. The header tells a caller whether the rest is worth reading.
 pub struct Opened<'w, S> {
-    /// Its header.
+    /// The package's header.
     pub header: Header<'w>,
     pub(crate) game: &'w Game<S>,
-    // A container's package that was read whole with its header.
+    // The whole package, if it came from a container and was read together with its header.
     pub(crate) whole: Option<&'w [u8]>,
     pub(crate) work: Work<'w>,
 }
@@ -25,7 +25,6 @@ impl<S> fmt::Debug for Opened<'_, S> {
     }
 }
 
-/// What of a worker goes on reading a package once its header is.
 pub(crate) struct Work<'w> {
     pub(crate) reader: &'w mut Reader,
     pub(crate) path: &'w mut String,
@@ -36,11 +35,11 @@ pub(crate) struct Work<'w> {
     pub(crate) unprep: &'w mut Unprep,
 }
 
-/// A package of a game with its objects read, and what lies in other files as it is asked for.
+/// A package whose objects are read, with access to the data it keeps in other files.
 pub struct Loaded<'w, S> {
-    /// It, its objects ready to be read.
+    /// The package, whose objects can now be read.
     pub package: Package<'w>,
-    /// What its textures and meshes keep apart from them.
+    /// Reads the pixels and vertices of its textures and meshes.
     pub streams: Streams<'w, S>,
 }
 
@@ -50,7 +49,8 @@ impl<S> fmt::Debug for Loaded<'_, S> {
     }
 }
 
-/// A package's payloads, each read once it is asked for, where it lies in another file, over the one before it.
+/// Reads a package's bulk data: the pixels and vertices stored apart from its objects. Data in another file is read
+/// when it is asked for, over the data read before it.
 pub struct Streams<'w, S> {
     objects: &'w [u8],
     files: &'w Mounted<S>,
@@ -68,13 +68,14 @@ impl<S> fmt::Debug for Streams<'_, S> {
 }
 
 impl<'w, S: ReadAt> Opened<'w, S> {
-    /// Names what a container's package imports, by the headers of the packages it imports from: a read of each. A pak's says
-    /// so itself.
+    /// Names what a container's package imports, by reading the header of each package it imports from. Imports from a
+    /// package that no container holds stay unnamed. Does nothing for a pak's package, which names its imports itself.
     pub fn link(&mut self) -> Result<(), Refused> {
         self.game.link(&mut self.header, self.work.reader, self.work.linked)
     }
 
-    /// Reads the rest of it, its objects' bytes, and [links](Opened::link) it. Refused as short where a pak's has no `.uexp`.
+    /// Reads the package's objects and [links](Opened::link) it. Fails with [`Refused::Short`] if a pak's has no
+    /// `.uexp`.
     pub fn load(mut self) -> Result<Loaded<'w, S>, Refused> {
         self.link()?;
         let Opened { header, game, whole, work: Work { reader, path, objects, bulk, optional, unprep, .. } } = self;
@@ -94,20 +95,20 @@ impl<'w, S: ReadAt> Opened<'w, S> {
 }
 
 impl<S: ReadAt> Streams<'_, S> {
-    /// The bytes at `place`; none where it is nowhere or the file it lies in is not there.
+    /// Returns the bytes at `place`, or `None` if the cook kept none or the game lacks the file they lie in.
     pub fn at(&mut self, place: Place) -> Result<Option<&[u8]>, Refused> {
         Ok(self.with(place)?.0)
     }
 
-    /// The pixels of `level`, one of the levels of one of its textures, as [`Level::pixels`] gives them; none where the cook
-    /// kept no bytes for it or the file it lies in is not there.
+    /// Returns the pixels of `level`, a level of one of the package's textures, as [`Level::pixels`] does. Returns
+    /// `None` in the same cases as [`Streams::at`].
     pub fn pixels(&mut self, level: &Level) -> Result<Option<&[u8]>, Refused> {
         let (bytes, unprep) = self.with(level.place)?;
         bytes.map(|bytes| level.pixels(bytes, unprep)).transpose()
     }
 
-    /// The buffers of `lod`, a level of one of its meshes, as [`Lod::buffers`] gives them; none where [`Streams::pixels`]
-    /// gives none.
+    /// Returns the buffers of `lod`, a level of detail of one of the package's meshes, as [`Lod::buffers`] does.
+    /// Returns `None` in the same cases as [`Streams::at`].
     pub fn buffers(&mut self, lod: &Lod) -> Result<Option<Buffers<'_>>, Refused> {
         self.at(lod.place)?.map(|bytes| lod.buffers(bytes)).transpose()
     }

@@ -1,92 +1,85 @@
 # Working in Urtext
 
-**Status:** built, 2026-12-25. The rules of this repository, for people and agents alike.
+The rules of this repository, for people and agents alike. [CONTRIBUTING](CONTRIBUTING.md) has the commands to run and
+the commit format.
 
-Urtext reads the files games ship, as their engine wrote them, without the engine. It is a library for anyone who makes
-a tool for a game's files. It says what a file holds, never what a game means by it.
+Before you change something:
 
-## Start with the subject
-
-1. Look at the working tree, and leave what somebody else changed there alone.
-2. Search [DECISIONS.md](DECISIONS.md) for the subject and read the docs it names. Whether a change is Urtext's at all
-   is [BOUNDARIES](docs/BOUNDARIES.md); where Urtext is going is [DESIGN](docs/DESIGN.md); what it costs is
-   [BENCHMARKS](docs/BENCHMARKS.md).
+1. Look at the working tree, and leave other people's changes alone.
+2. Search [DECISIONS](DECISIONS.md) for the subject and read the docs it names. [BOUNDARIES](docs/BOUNDARIES.md) says
+   whether a change belongs in Urtext at all.
 3. Find the code that already does what you need, and its tests.
 
 ## Layers
 
-Crates lie in `crates/<layer>/<crate>`. A crate uses only its own layer and `base`; a dev-dependency may reach down,
-since a test is not what ships.
+Crates lie in `crates/<layer>/<crate>`. A crate depends only on its own layer and on `base`; a dev-dependency may also
+use a later layer.
 
 | Layer | Holds |
 | :--- | :--- |
-| `base` | what is no engine's file: the codecs, and the source of bytes |
-| `unreal` | Unreal Engine: how it names a thing, how it writes a number and a string, its paks and IoStore containers and what mounts them, its cooked packages, each made for tests, and `urtext-unreal`, the one crate a host depends on |
+| `base` | what belongs to no engine: the codecs, and `read-at`, the source of bytes. A crate here has a plain name (`kraken`) and depends on no other |
+| `unreal` | Unreal Engine: names, numbers and strings, paks, IoStore containers, mounting, cooked packages, the fixtures that make each for tests, and `urtext-unreal`, the one crate a host depends on. A crate here is named `urtext-<folder>` |
 
-`tools` holds what is no library: the `urtext` program, made on `urtext-unreal` alone; the bench, which times the parts
-as well; `given`, which gives both a game from a command line; and what checks the rest.
-
-An engine is a folder, and one engine's crates never use another's. A crate of `base` has a plain name, which means the
-same in any project (`kraken`), and depends on nothing. Every other is `urtext-<folder>` (`urtext-pak`), as its folder's
-name alone says too little where a host lists it.
+An engine has its own layer, and never uses another engine's crates. `tools` holds what is not a library: the `urtext`
+program, built on `urtext-unreal` alone; `bench`; `given`, which opens a game from command-line options for both;
+`spoilt` and `fuzz`, which run every reader on damaged files; and `checks`.
 
 ## Rules
 
-- **Every byte is checked.** A file is untrusted: a length, a count or an offset is held against the bytes there are
-  before it is used, and room is made only for what those bytes could fill. A malformed file is refused with what is
-  wrong; it never panics, hangs or takes a machine's memory. A reader added or changed joins
-  `tools/spoilt`, whose test spoils files at random and whose readers the fuzzer runs
-  ([CONTRIBUTING](CONTRIBUTING.md#fuzzing)).
-- **Never a guess.** A version, codec or layout not known is refused by name. A reader that is unsure says so.
-- **No game in the code.** How a game departs from its engine is a field the caller sets, named for what differs; no
-  code, test or comment names a game or a studio. A record of what was measured may.
-- **No keys.** A key is bytes the caller hands over: never shipped, written down, printed, logged or guessed. No crate
-  reads another process.
-- **No effects.** A library crate opens no network, writes nothing, reads no setting or environment and logs nothing. It
-  reads through the source its caller gives; `read-at`'s `OnDisk` is a file for a caller with none of its own.
-- **Speed is stated, never claimed.** A change of what is read or how fast is measured before and after, the digests
-  first ([BENCHMARKS](docs/BENCHMARKS.md)). Bytes are borrowed where they can be, buffers are kept from one file to the
-  next, and nothing is copied to be tidy.
-- **`unsafe` stays in `kraken` and the bench**, each block with what makes it sound beside it.
-- **One subject, one implementation.** Find the existing one first. A replacement deletes the old one in the same change.
-- **Small crates, small files.** A crate is one subject, at most 5,000 lines of code, its tests aside; a file at most 500,
-  tests included. No crate, folder or file is called `util`, `common`, `helpers` or `misc`. No module cycles.
-- **Few abstractions.** Write the plain thing, and cut an interface at the second example. Engines share none yet
-  ([DESIGN](docs/DESIGN.md) decision 4).
-- **Fix the cause where it lives.** A mitigation is called one.
-- **Comments are for the public API**: one or two lines saying what an item does and what it refuses, never restating
-  its signature. Private code and tests carry none, but for a hazard the code cannot state: a quirk of an engine, the
-  cause of a past regression. History and reasons go in the commit message.
-- **Every test earns its place.** One test a claim, named as the claim. Before adding one, find the test that covers it
-  and extend that. No test asserts a time it measured, reads a game's files or leaves anything on the disk.
-- **Every bug fixed leaves a case** that failed before it.
-- **No game's file in the repository**, nor a piece of one: a case is made by `urtext-unreal-fixtures` or
-  `kraken-fixtures`. No run's output, no machine's path, no player's name.
-- **What a reader derives from is in [NOTICES](NOTICES.md)**, with its licence, in the change that brings it.
-- **A character has no gender in our words**: say the character, its name or the body.
-- **Words**: plain, short, present tense, for a reader who has not seen the code.
-- **Never run `cargo fmt`.** The code is hand-formatted.
-- **Dependencies are few and named once**, in the root manifest. A new one says in its commit what it saves.
+**Reading files**
 
-`cargo test -p checks` runs the rules our repositories share, which are Metronome's. It holds the layers, the crates'
-names, the sizes, the licence header, names that say nothing, a game named in the code, a key or a machine's path
-anywhere, comments that point at another repository's records, and the docs' status, length, links and index. What is
-over a ceiling today is listed in `tools/checks/over.txt`, and that list only shrinks.
+- **Check every byte.** A length, count or offset is compared with the bytes available before it is used, and memory is
+  reserved only for what those bytes could fill. A damaged file gives an error that says what is wrong. It never causes
+  a panic, a hang or unbounded memory. Every reader has a function in `tools/spoilt`.
+- **Never guess.** An unknown version, codec or layout gives an error that names it.
+- **Name no game** or studio in code, tests or comments. A change a game made to a format is a field named for what
+  differs. Records of measurements may name a game.
+- **Keys come from the caller.** They are never shipped, written down, printed, logged or guessed. No crate reads
+  another process.
+- **A library has no side effects.** It opens no network connection, writes nothing, logs nothing, and reads no setting
+  or environment variable. It reads through the source its caller gives.
+- **Measure speed.** A change to what is read or how fast is measured before and after, the digests first
+  ([BENCHMARKS](docs/BENCHMARKS.md#run-it-again)). Borrow bytes where possible and reuse buffers between files.
+- **`unsafe` is allowed in `kraken` and `bench` only**, and each block says why it is sound.
+
+**Code**
+
+- **One implementation of each thing.** Find the existing one first. A replacement deletes the old one.
+- **Small crates, small files.** A crate has one subject and at most 5,000 lines of code without its tests; a file at
+  most 500, tests included. No `util`, `common`, `helpers` or `misc`. No module cycles.
+- **Few abstractions.** Write the plain code first, and add an interface at the second use.
+- **Fix the cause where it is.** If a change only hides a problem, say so.
+- **Few dependencies**, each named once in the root manifest. A commit that adds one says what it saves.
+- **Comments document the public API**: what an item does and when it fails, never its signature again. Private code and
+  tests have none, except for a hazard or a fact of the file format that the code cannot show.
+- **Never run `cargo fmt`.** The code is formatted by hand.
+
+**Tests**
+
+- **One test for each claim**, named as the claim. Extend the test that covers the subject before you add another.
+- **A fixed bug leaves a test** that failed before the fix.
+- **No test measures time, reads a game's files or leaves a file on the disk.** The two `-fixtures` crates make files in
+  memory. No part of a game's file is in the repository.
+
+**Docs**
+
+- **Each fact is in one place**, and other docs link to it. A reader who has not seen the code must understand it. Use
+  plain, short sentences in the present tense. A character is never "her" or "him".
+- A **subject doc** says how a part works now, a **decision** says what was chosen and which alternatives were rejected,
+  and a **record** is only added to. History belongs in commit messages.
+- A doc in `docs/` opens with `**Status:**` (built, partly built, design, superseded or record), a date and what it
+  covers, in under 300 characters, and has a row in DECISIONS. A choice that changes the interface or a layer goes into
+  DESIGN in the same commit.
+- Code or knowledge taken from another project goes into [NOTICES](NOTICES.md), with its licence, in the same commit.
+
+`cargo test -p checks` enforces the layers, names, sizes, licence headers, banned words, keys, machine paths, links and
+the form of the docs, with [Metronome](https://github.com/tonewright/metronome). `tools/checks/over.txt` lists what is
+over a limit today, and that list only shrinks.
 
 ## Working
 
-- One feature or one defect at a time, whole with its tests and docs. The checks it passes and its commit are
-  [CONTRIBUTING](CONTRIBUTING.md)'s.
-- A game's files are read, never written, and never while that game runs.
-- A substantial change is reviewed for code, architecture and performance by somebody who did not write it, once a first
-  diff works; a small one in place. Its commit names only the reviews that took place.
-- A choice that moves the interface or a layer is written in DESIGN in the same commit, with what it beat.
-- An agent pushes nothing, and makes no repository public, without the maintainer's word.
-
-## Docs
-
-- A **subject doc** says how one part works now, a **decision** records a choice and what it beat, a **record** is only
-  added to. Each fact is stated once and linked from elsewhere; history is git's.
-- A doc opens with `**Status:**`, one of built, partly built, design, superseded or record, a date and what it covers,
-  under 300 characters. It has at most 24,000 characters of text outside code blocks and 200 lines, and a row in
-  DECISIONS.
+- One feature or one defect at a time.
+- Read a game's files, never write them, and never while the game runs.
+- Someone who did not write it reviews a large change for correctness, architecture and speed. A small one is reviewed
+  in place.
+- An agent does not push, and makes no repository public, without the maintainer's approval.

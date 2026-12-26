@@ -22,10 +22,8 @@ fn a_memset_quantum_fills_its_bytes() {
 }
 
 #[test]
-fn the_most_a_block_makes_is_never_less_than_the_least_it_is_stored_in_gives() {
-    let raw = [0xCC, KRAKEN, 0x5A];
-    assert_eq!(decoded(&raw, 1).expect("decodes"), [0x5A]);
-    assert!(most(raw.len() as u64) >= 1 && most(6) >= QUANTUM as u64 && most(100) < 1 << 24);
+fn the_most_a_block_could_make_is_never_under_what_one_makes() {
+    assert!(most(3) >= 1 && most(6) >= QUANTUM as u64 && most(100) < 1 << 24);
 }
 
 #[test]

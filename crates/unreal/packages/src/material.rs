@@ -11,55 +11,55 @@ use urtext_names::one_name;
 const MASTER: &str = "Material";
 const CACHED: &str = "MaterialCachedExpressionData";
 
-// Which of a material's parameters its textures are, as it lists them by type: after its scalars and its vectors, and in
-// Unreal 5 its vectors of doubles.
+// The index of the textures among a material's parameters, which it lists by type: scalars and vectors come first and,
+// in Unreal 5, vectors of doubles.
 const FOURS_TEXTURES: u32 = 2;
 const FIVES_TEXTURES: u32 = 3;
 const DEFAULTS: Refused = Refused::Layout("a material's texture defaults");
 
-/// A cooked `UMaterialInstanceConstant`, the material it overrides and each texture it binds by parameter in the
-/// order it states them, a parameter it leaves alone taking its parent's; or a cooked `UMaterial`, which overrides
-/// none, and each texture parameter's default.
+/// A cooked material (`UMaterial`) or material instance (`UMaterialInstanceConstant`), and its textures by parameter.
+/// An instance lists only the parameters it sets, in the order it states them, and takes the others from its parent. A
+/// material has no parent, and lists the default of each texture parameter.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Material {
-    /// The material or instance it overrides, where it names one.
+    /// The material or instance that this instance overrides, or `None` if it names none.
     pub parent: Option<Reference<'static>>,
-    /// The textures it sets.
+    /// The texture parameters that the instance sets, or the defaults of a material.
     pub textures: Vec<TextureParameter>,
-    /// The static switches it overrides: what the shader it draws with is compiled for.
+    /// The static switches that the instance overrides, which select the shaders compiled for it. Empty for a material.
     pub switches: Vec<Switch>,
-    /// Whether it is a material, whose textures are its parameters' defaults.
+    /// Whether this is a material rather than an instance.
     pub master: bool,
 }
 
-/// A static switch a material instance overrides.
+/// A static switch parameter that a material instance overrides.
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Switch {
     /// The parameter's name.
     pub name: String,
-    /// Whether it is on.
+    /// Whether the switch is on.
     pub on: bool,
 }
 
-/// A texture parameter a material instance sets: the parameter's name and the texture it binds, none where it binds
-/// none.
+/// A texture parameter and the texture bound to it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct TextureParameter {
-    /// The parameter's name, as the material's author named it (`BaseColor`, `MaskTex`).
+    /// The parameter's name, as the author of the material named it (`BaseColor`, `MaskTex`).
     pub name: String,
-    /// The texture it binds.
+    /// The texture bound to it, or `None` if it binds none. The class of a default in Unreal 5 is not known.
     pub texture: Option<Reference<'static>>,
 }
 
 impl Material {
-    /// The classes it is read from: an instance, one a landscape makes of its own, and the material they override.
+    /// The classes that [`Material::read`] reads: material instances, a landscape's own kind of instance, and
+    /// materials.
     pub const CLASSES: &[&str] = &["MaterialInstanceConstant", "LandscapeMaterialInstanceConstant", MASTER];
 
-    /// The material or material instance `object` is; none where it is neither. A material that says it keeps nothing of its
-    /// parameters, as one of Unreal 5 may, is one without textures.
+    /// Reads `object` as a material or material instance. Returns `None` if it is neither. A material of Unreal 5 that
+    /// keeps no data about its parameters is read as one without textures.
     pub fn read(object: Object) -> Result<Option<Material>, Refused> {
         if !object.is_a(Material::CLASSES) {
             return Ok(None);
@@ -100,7 +100,7 @@ fn referred(package: &Header, index: i32) -> Option<Reference<'static>> {
 
 fn master(data: &[u8], package: &Header, export: &Export) -> Result<Material, Refused> {
     let (cached, runtime) = (cached(&mut Cursor::new(data), package, export)?, if package.versions.five() { FIVES_TEXTURES } else { FOURS_TEXTURES });
-    // Unreal 4 keeps what is cached of its parameters in a struct of its own.
+    // Unreal 4 nests the cached parameters in a struct of their own.
     let cached = match value(&cached, "Parameters", 0) {
         Some(_) => structure(package, &cached, "Parameters", 0)?.unwrap_or_default(),
         None => &cached,
@@ -111,7 +111,7 @@ fn master(data: &[u8], package: &Header, export: &Export) -> Result<Material, Re
     };
     let defaults = listed(cached, "TextureValues")?;
     if infos.len() != defaults.len() {
-        return Err(Refused::Layout("a material's texture defaults, named otherwise than they are listed"));
+        return Err(Refused::Layout("the count of a material's texture defaults"));
     }
     let named = |info: &Value| match info {
         Value::Struct(info) => match value(info, "Name", 0) {
@@ -124,7 +124,7 @@ fn master(data: &[u8], package: &Header, export: &Export) -> Result<Material, Re
     Ok(Material { parent: None, textures: textures.collect::<Result<_, Refused>>()?, switches: Vec::new(), master: true })
 }
 
-// What the engine keeps of a material's expressions: a property in Unreal 4, and after them all in Unreal 5.
+// The cached data of a material's expressions: a property in Unreal 4, and after the properties in Unreal 5.
 fn cached<'p>(c: &mut Cursor, package: &'p Header, export: &Export) -> Result<Vec<Property<'p>>, Refused> {
     let mut held = None;
     property::tagged(c, package, export, |tag| {
@@ -147,12 +147,11 @@ fn value<'v, 'p>(held: &'v [Property<'p>], name: &str, index: u32) -> Option<&'v
     held.iter().find(|property| property.index == index && one_name(&property.name, name)).map(|property| &property.value)
 }
 
-// The struct `held` states as `name`, none where it states none: every value of it is then the engine's own.
 fn structure<'v, 'p>(package: &Header, held: &'v [Property<'p>], name: &str, index: u32) -> Result<Option<&'v [Property<'p>]>, Refused> {
     match value(held, name, index) {
         Some(Value::Struct(fields)) => Ok(Some(fields)),
         None => Ok(None),
-        // One of nothing but zeros; where a tag stated it, one that did not read.
+        // Without property names, a struct that is all zeros. With them, one that did not read.
         Some(Value::Unread(_)) if package.unversioned => Ok(None),
         Some(_) => Err(DEFAULTS),
     }
@@ -166,7 +165,7 @@ fn listed<'v, 'p>(held: &'v [Property<'p>], name: &str) -> Result<&'v [Value<'p>
     }
 }
 
-// A parameter's default: an object in Unreal 4, and in Unreal 5 the path of one, which its package may not import.
+// A parameter's default is an object in Unreal 4. In Unreal 5 it is the path of one, which the package may not import.
 fn bound(default: &Value) -> Result<Option<Reference<'static>>, Refused> {
     match default {
         Value::Object(texture) => Ok(texture.clone().map(Reference::into_owned)),

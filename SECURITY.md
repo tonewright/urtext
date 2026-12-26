@@ -1,9 +1,7 @@
 # Security
 
-**Status:** built, 2026-12-26. How to tell of a file that makes Urtext do what it should not.
+Urtext reads files from sources it cannot trust. It is a security bug if a file makes it panic, hang, read or write
+memory it should not, or use far more memory than the file could need.
 
-Urtext reads files nobody vouches for. A file that makes it read or write memory it should not, panic, hang, or take far
-more memory than the file could fill is a security bug.
-
-Tell it in private: on GitHub, **Security**, then **Report a vulnerability**. Say which reader, what it did, and how to
-make such a file; attach no game's file and no key. The latest commit on `main` is what is fixed.
+Report it in private on GitHub: **Security**, then **Report a vulnerability**. Say which reader, what it did and how to
+make such a file. Do not attach a game's file or a key. Fixes are made on the latest commit of `main`.

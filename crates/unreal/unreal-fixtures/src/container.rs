@@ -9,34 +9,45 @@ use crate::{Packing, W};
 const NONE: u32 = u32::MAX;
 const HEADER: u32 = 144;
 
-/// A chunk a fixture container holds.
+/// A chunk of an IoStore container.
 pub struct Cooked {
-    /// The 12 bytes that name it, the last the number of what it holds.
+    /// The chunk's id. The last of its 12 bytes is the chunk type.
     pub id: [u8; 12],
-    /// The path it was cooked to, from the root, where it has one.
+    /// The path it was cooked to, from the root, if it has one.
     pub path: Option<&'static str>,
-    /// Its bytes.
+    /// The chunk's bytes.
     pub data: Vec<u8>,
-    /// Whether it is stored as compressed blocks.
+    /// Whether it is stored in compressed blocks.
     pub compressed: bool,
 }
 
-/// How a fixture container is written; the default is version 5's, its blocks Oodle's, its chunks found by hash, in one
-/// file and nothing encrypted.
+impl Cooked {
+    /// Returns a compressed chunk whose id is made of `id` and the chunk type `kind`.
+    pub fn of(id: u64, kind: u8, path: Option<&'static str>, data: Vec<u8>) -> Cooked {
+        let mut name = [0; 12];
+        name[..8].copy_from_slice(&id.to_le_bytes());
+        name[11] = kind;
+        Cooked { id: name, path, data, compressed: true }
+    }
+}
+
+/// How to write a container. The default is version 5 with Oodle blocks, one `.ucas` file and no encryption.
 pub struct Shelving<'k> {
-    /// The version its table states: paths from 2 on, several files from 3, chunks found by hash from 4.
+    /// The table's version. Paths exist from version 2 on, several `.ucas` files from 3, and the hash that finds a
+    /// chunk from 4.
     pub version: u8,
-    /// What packs its compressed chunks.
+    /// The codec of the compressed chunks.
     pub packing: Packing,
-    /// How many bytes a block holds.
+    /// The size of a block in bytes, before compression.
     pub block: usize,
-    /// How many bytes each of its files holds at the most, a multiple of 16.
+    /// The most bytes a `.ucas` file holds, a multiple of 16. A chunk is never split, so none may be larger.
     pub part: u64,
-    /// What its paths and its blocks are encrypted with.
+    /// The key that encrypts the paths and the blocks, if any.
     pub key: Option<&'k [u8; 32]>,
-    /// Whether its table is signed.
+    /// Whether the table is signed. The signatures are zeros.
     pub signed: bool,
-    /// How many of its chunks, the last, are left out of the hash and listed apart, from version 5 on.
+    /// How many of the last chunks the table lists apart instead of in its hash, from version 5 on. Chunks that share a
+    /// seed with them are listed apart too.
     pub apart: usize,
 }
 
@@ -46,8 +57,8 @@ impl Default for Shelving<'_> {
     }
 }
 
-/// The chunk an Unreal 5 container lists its packages in, at header `version`: each package's number, then those it imports
-/// from.
+/// Returns a container's header chunk (`FIoContainerHeader`) as Unreal 5 writes it at `version`. Each of `packages` is
+/// a package's id and the ids it imports from.
 pub fn listing(version: u32, packages: &[(u64, &[u64])]) -> Vec<u8> {
     let (mut entries, mut lists, head) = (W::default(), W::default(), if version < 3 { 24 } else { 16 });
     for (n, (_, imported)) in packages.iter().enumerate() {
@@ -66,7 +77,7 @@ pub fn listing(version: u32, packages: &[(u64, &[u64])]) -> Vec<u8> {
     w.0
 }
 
-/// A fixture container's files: its table, a `.utoc`, and the `.ucas` files that hold its chunks.
+/// Returns a container's files: the table (`.utoc`), then each `.ucas`.
 pub fn container(chunks: &[Cooked], shelving: &Shelving) -> (Vec<u8>, Vec<Vec<u8>>) {
     let mut parts = vec![W::default()];
     let hashed = if shelving.version >= 4 { hash(chunks, shelving) } else { Hashed { slots: (0..chunks.len()).collect(), seeds: Vec::new(), apart: Vec::new() } };
@@ -128,7 +139,8 @@ struct Hashed {
     apart: Vec<i32>,
 }
 
-// The largest groups are seeded first, while there is room to move them; a chunk alone in its group takes what is left.
+// A group's seed must send all its chunks to free slots, so the largest groups go first, while most slots are free. A
+// chunk alone in its group takes any slot, which its seed names as a negative number.
 fn hash(chunks: &[Cooked], shelving: &Shelving) -> Hashed {
     let count = chunks.len();
     let mut grouped = vec![Vec::new(); count.div_ceil(2)];

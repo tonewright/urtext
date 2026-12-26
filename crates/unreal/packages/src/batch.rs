@@ -7,7 +7,7 @@ use urtext_cursor::{Cursor, Refused};
 const WIDE: u16 = 0x8000;
 const HASHED: usize = 8;
 
-// Names as Unreal 5 writes them together: how many, their hashes, their lengths, then their text.
+// Unreal 5's name batch: count, text size, hash algorithm, hashes, big-endian lengths (top bit: UTF-16), text.
 pub(crate) fn batch<'a>(c: &mut Cursor<'a>) -> Result<Vec<Cow<'a, str>>, Refused> {
     let count = c.u32()? as usize;
     if count == 0 {
@@ -19,7 +19,7 @@ pub(crate) fn batch<'a>(c: &mut Cursor<'a>) -> Result<Vec<Cow<'a, str>>, Refused
     lengths.as_chunks().0.iter().map(|length| c.text(u16::from_be_bytes(*length) & !WIDE, u16::from_be_bytes(*length) & WIDE != 0)).collect()
 }
 
-// Names as Unreal 4 writes them one after another: a length, then the text, on an even byte where it is wide.
+// An Unreal 4 container's names: each a big-endian length, then the text, which starts on an even byte if it is UTF-16.
 pub(crate) fn run(bytes: &[u8]) -> Result<Vec<Cow<'_, str>>, Refused> {
     let (mut c, mut names) = (Cursor::new(bytes), Vec::new());
     while c.left() > 0 {

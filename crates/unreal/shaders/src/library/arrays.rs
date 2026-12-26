@@ -4,24 +4,22 @@
 use super::hashes::Hashes;
 use urtext_cursor::{Cursor, Ranges, Refused};
 
-// How long a hash is, which nothing states: a SHA-1, or from Unreal 5.8 on eight bytes.
+// The length of a hash, which nothing in the file states: 20 bytes for a SHA-1, or 8 from Unreal 5.8 on.
 const HASHES: [usize; 2] = [20, 8];
 const FROM: u64 = 4;
 
-/// A library's arrays, one after another from its version on, each after how many it holds: the hashes of its maps, of its
-/// shaders, then `N` of its own.
+// After its version a library is a row of arrays, each preceded by its count: the hashes of its maps, the hashes of its
+// shaders, then `N` arrays that differ between the two forms of library.
 pub(super) struct Arrays<const N: usize> {
     width: usize,
     pub(super) maps: usize,
     pub(super) shaders: usize,
     pub(super) counts: [usize; N],
-    /// Where they end.
     pub(super) end: u64,
 }
 
 impl<const N: usize> Arrays<N> {
-    /// Those of `file`, whose own have elements of `sizes` bytes, found by reading each one's count alone; `fits` says whether
-    /// what they come to is a library, by which the length of a hash is told.
+    // The length of a hash is the one by which the arrays add up to a library, which `fits` decides.
     pub(super) fn read(file: &mut dyn Ranges, sizes: [usize; N], fits: impl Fn(&Arrays<N>) -> bool) -> Result<Arrays<N>, Refused> {
         for width in HASHES {
             if let Some(arrays) = Arrays::with(file, width, sizes)?.filter(&fits) {
@@ -54,7 +52,6 @@ impl<const N: usize> Arrays<N> {
         Ok(Some(Arrays { width, maps, shaders, counts, end }))
     }
 
-    /// Their bytes, read into `out`, past the hashes of the shaders, and those of the maps.
     pub(super) fn bytes<'o>(&self, file: &mut dyn Ranges, out: &'o mut Vec<u8>) -> Result<(Cursor<'o>, Hashes), Refused> {
         file.range(0, usize::try_from(self.end).map_err(|_| Refused::Short)?, out)?;
         let mut c = Cursor::new(out);
@@ -65,7 +62,6 @@ impl<const N: usize> Arrays<N> {
     }
 }
 
-/// The array that comes next in `c`, `count` long, each of its elements read by `one`.
 pub(super) fn array<'a, T>(c: &mut Cursor<'a>, count: usize, mut one: impl FnMut(&mut Cursor<'a>) -> Result<T, Refused>) -> Result<Vec<T>, Refused> {
     c.skip(4)?;
     let mut held = Vec::with_capacity(count);

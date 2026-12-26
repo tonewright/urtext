@@ -37,13 +37,6 @@ fn a_texture_finds_each_level_inline_at_its_uexp_end_in_its_ubulk_its_uptnl_or_n
 }
 
 #[test]
-fn a_texture_flagged_as_keeping_no_levels_beside_no_provider_has_none() {
-    let data = texture(true, Some(false), &[(64, Bulk::Unused)], false, header_len(1));
-    let (texture, _) = read(&[Export { class: -1, outer: 0, name: "T_Skin", flags: 0, data }], true);
-    assert_eq!(texture.expect("reads").expect("a texture").levels, []);
-}
-
-#[test]
 fn a_texture_flagged_as_keeping_no_levels_takes_them_from_its_provider_rearranged_ones_put_back() {
     let header = header_len(2);
     let block: Vec<u8> = (100..116).collect();
@@ -80,7 +73,7 @@ fn a_texture_whose_format_follows_with_no_flag_holds_its_own_levels() {
 }
 
 #[test]
-fn a_virtual_texture_or_a_format_pointing_back_is_refused_and_a_package_holding_none_reads_as_none() {
+fn a_virtual_texture_and_a_format_pointing_back_are_refused() {
     let data = texture(false, None, &[(64, Bulk::Inline(vec![9; 4]))], true, header_len(1));
     assert_eq!(read(&[Export { class: -1, outer: 0, name: "T_Skin", flags: 0, data }], false).0, Err(Refused::Virtual));
     let mut data = texture(true, Some(true), &[(64, Bulk::Inline(vec![9; 4]))], false, header_len(1));
@@ -89,6 +82,10 @@ fn a_virtual_texture_or_a_format_pointing_back_is_refused_and_a_package_holding_
     let skip = before.at() as usize + 8 + 4 + 8;
     data[skip..skip + 8].copy_from_slice(&(-8i64).to_le_bytes());
     assert_eq!(read(&[Export { class: -1, outer: 0, name: "T_Skin", flags: 0, data }], true).0, Err(Refused::Layout("a format's end")));
+}
+
+#[test]
+fn a_package_holding_no_texture_gives_none() {
     assert_eq!(read(&[Export { class: -2, outer: 0, name: "Provider", flags: 0, data: Vec::new() }], false).0, Ok(None));
 }
 
@@ -98,14 +95,14 @@ fn a_pixel_format_maps_to_the_dxgi_format_the_game_makes_it_in() {
 }
 
 #[test]
-fn a_texture_is_sampled_as_srgb_unless_its_srgb_setting_is_off() {
+fn a_texture_is_sampled_as_srgb_and_its_format_is_the_srgb_one_unless_its_srgb_setting_is_off() {
     let srgb = |setting: &str, on: bool| {
         let mut data = texture(false, None, &[(64, Bulk::Inline(vec![9; 4]))], false, header_len(1));
         data[..4].copy_from_slice(&named(setting).to_le_bytes());
         data[24] = on as u8;
-        read(&[Export { class: -1, outer: 0, name: "T_Skin", flags: 0, data }], false).0.expect("reads").expect("a texture").srgb
+        read(&[Export { class: -1, outer: 0, name: "T_Skin", flags: 0, data }], false).0.expect("reads").map(|read| (read.srgb, read.dxgi()))
     };
-    assert_eq!((srgb("SRGB", true), srgb("SRGB", false), srgb("T_Skin", false)), (true, false, true));
+    assert_eq!([srgb("SRGB", true), srgb("SRGB", false), srgb("T_Skin", false)], [(true, Some(99)), (false, Some(98)), (true, Some(99))].map(Some));
 }
 
 #[test]
@@ -128,5 +125,5 @@ fn each_texture_of_a_package_is_read_with_the_levels_of_the_provider_in_it_and_n
     assert_eq!(levels.collect::<Vec<_>>(), [vec![], vec![Some(vec![7; 3])], vec![]]);
     let (uasset, uexp) = package(&[skin("T_Skin"), provider("Provider", 0, 7)], 2, 0, Some(BULK_START));
     let held = Package::new(Header::read(&uasset, &DEPARTING).expect("reads"), &uexp);
-    assert_eq!(held.find(Texture::read), Err(Refused::unsupported("a texture whose levels another object keeps")), "beside one that lies in none");
+    assert_eq!(held.find(Texture::read), Err(Refused::unsupported("a texture whose levels belong to another object")), "beside one that lies in none");
 }

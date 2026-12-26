@@ -10,22 +10,22 @@ const NAMES: [&str; 20] = [
 ];
 const TYPES: u16 = 8;
 
-/// A fixture master material of Unreal 5, `Top`: its parameters, which it lists after its properties.
+/// The master material `/Game/Hats/Top` of Unreal 5, which lists its parameters after its properties.
 pub struct Master {
-    /// What cooked it.
+    /// The engine that cooked it.
     pub engine: Engine,
-    /// Whether its package names its properties, which one before Unreal 5.4 is made with.
+    /// Whether properties are written with their names, in the tags used before Unreal 5.4.
     pub named: bool,
-    /// Its scalar parameters.
+    /// The names of its scalar parameters.
     pub scalars: Vec<&'static str>,
-    /// Its texture parameters, each with its default's package, and none where it has no default: all of `/Game/Hats/T_Felt`.
+    /// Its texture parameters, and whether each has a default, which is always `/Game/Hats/T_Felt`.
     pub textures: Vec<(&'static str, bool)>,
-    /// Defaults past those its parameters name.
+    /// The number of further, empty texture defaults.
     pub unnamed: usize,
 }
 
 impl Master {
-    /// The mappings one that names no property is read by.
+    /// Returns the mappings for a material without property names.
     pub fn mappings() -> Usmap {
         const NAME: Typed = Typed::Plain(5);
         const INFO: Typed = Typed::Struct("MaterialParameterInfo");
@@ -41,13 +41,14 @@ impl Master {
         }
     }
 
-    /// How many bytes its properties take, before what it keeps of its parameters.
+    /// Returns the size in bytes of its properties, which its cached parameters follow.
     pub fn properties(&self) -> usize {
-        // A tag, its value and the mark of the last; or what states one property, and its value; then whether it has a number.
+        // With names: a boolean's tag and value, then the name `None`. Without: the header and the value. The first 4
+        // bytes say that no GUID follows.
         4 + if self.named { 8 + 8 + 8 + 2 + 8 } else { 2 + 1 }
     }
 
-    /// Its package.
+    /// Returns the package.
     pub fn bundle(&self) -> Bundle {
         let tags = Tagged(&NAMES);
         let name = |name: &str| {
@@ -92,7 +93,7 @@ impl Master {
             entries.iter().filter(|(index, _)| *index == 0 || !textures.is_empty()).for_each(|(_, infos)| w.0.extend([&nameless(&[(0, false)])[..], infos].concat()));
             w.i32(defaults.len() as i32).0.extend(defaults.concat());
         }
-        // Its shader maps, of which it keeps none.
+        // The number of inline shader maps.
         w.i32(0);
         Bundle {
             engine: self.engine,

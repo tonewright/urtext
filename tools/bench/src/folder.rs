@@ -3,13 +3,12 @@
 
 use std::time::Instant;
 
-use given::each;
+use given::{each, stem};
 use urtext_unreal::{Game, OnDisk, Refused, Texture, Worker};
 
 use crate::asked::{Asked, Work};
 use crate::told;
 
-/// Opens the folders' paks and containers, a pass after another.
 pub fn open(asked: &Asked) -> Result<(), String> {
     let (mut times, mut held) = (Vec::new(), String::new());
     for _ in 0..asked.passes {
@@ -22,7 +21,6 @@ pub fn open(asked: &Asked) -> Result<(), String> {
     Ok(())
 }
 
-/// Reads the packages asked for, or takes their textures out, a pass after another.
 pub fn read(asked: &Asked) -> Result<(), String> {
     let (game, _) = asked.given.open()?;
     let packages = packages(asked, &game)?;
@@ -46,7 +44,6 @@ pub fn read(asked: &Asked) -> Result<(), String> {
     Ok(())
 }
 
-/// Reads the packages asked for and their textures once, and prints what they hash to.
 pub fn digest(asked: &Asked) -> Result<(), String> {
     let (game, _) = asked.given.open()?;
     let packages = packages(asked, &game)?;
@@ -74,7 +71,7 @@ pub fn digest(asked: &Asked) -> Result<(), String> {
 fn packages(asked: &Asked, game: &Game<OnDisk>) -> Result<Vec<String>, String> {
     let files = game.files();
     let mut packages = files.packages();
-    // A pak's package is two files where a container's is one.
+    // A pak's package is a `.uasset` and a `.uexp`, and a container's is one file.
     let whole = |path: &str| files.holds(&beside(path, ".uexp"));
     if packages.iter().any(|path| whole(path)) {
         packages.retain(|path| whole(path));
@@ -82,7 +79,7 @@ fn packages(asked: &Asked, game: &Game<OnDisk>) -> Result<Vec<String>, String> {
     packages.sort_unstable_by_key(|path| stem(path));
     let mut packages: Vec<String> = packages.into_iter().step_by(asked.every).map(String::from).collect();
     if matches!(asked.work, Work::Textures) {
-        // By its header alone, so that the levels are not in the system's cache before they are timed.
+        // Only headers are read here, so that the mips are not in the system's file cache before they are timed.
         let mut worker = Worker::default();
         packages.retain(|path| game.package(path, &mut worker).is_ok_and(|opened| opened.is_some_and(|opened| opened.header.exported(Texture::CLASSES).is_some())));
     }
@@ -91,10 +88,6 @@ fn packages(asked: &Asked, game: &Game<OnDisk>) -> Result<Vec<String>, String> {
         std::fs::write(list, stems.join("\n")).map_err(|why| format!("the list: {why}"))?;
     }
     Ok(packages)
-}
-
-fn stem(path: &str) -> &str {
-    path.rsplit_once('.').map_or(path, |(stem, _)| stem)
 }
 
 fn beside(path: &str, end: &str) -> String {
@@ -106,7 +99,6 @@ fn files(game: &Game<OnDisk>, packages: &[String]) -> Vec<String> {
     packages.iter().flat_map(each).filter(|file| game.files().holds(file)).collect()
 }
 
-// The texture the package at `path` holds, each of its levels handed to `level`; whether it holds one.
 fn texture(game: &Game<OnDisk>, worker: &mut Worker, path: &str, mut level: impl FnMut(&[u8])) -> Result<bool, Refused> {
     let Some(opened) = game.package(path, worker)? else { return Ok(false) };
     if opened.header.exported(Texture::CLASSES).is_none() {

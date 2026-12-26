@@ -5,49 +5,50 @@ mod level;
 mod rendering;
 
 use crate::mesh::{self, Lod, Slot};
-use crate::header::Located;
+use crate::object::Located;
 use crate::versions::Release;
 use crate::{property, Export, Header, Object};
 use urtext_cursor::{Cursor, Refused};
 
-// The engine keeps no more levels of a static mesh, and as many screen sizes whatever it keeps.
+// The most levels the engine keeps of a static mesh. It writes as many screen sizes, however many levels there are.
 const MOST_LEVELS: usize = 8;
-const WINDED: Refused = Refused::unsupported("a mesh the wind moves");
+const WINDED: Refused = Refused::unsupported("a SpeedTree mesh");
 
 /// A cooked `UStaticMesh`: its material slots and its levels of detail.
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct StaticMesh {
-    /// Its material slots, as its sections name them by place.
+    /// The material slots, which [`Section::slot`](crate::Section::slot) indexes.
     pub slots: Vec<Slot>,
-    /// Its levels of detail, most detailed first. Their sections name no bones.
+    /// The levels of detail, most detailed first. Their sections have no bones.
     pub lods: Vec<Lod>,
-    /// Whether Nanite draws it. Its full detail is then in Nanite's clusters, which are not read, and its levels are what the
-    /// engine draws where Nanite does not run.
+    /// Whether Nanite draws the mesh. The full detail is then in Nanite's clusters, which are not read, and `lods` is
+    /// what the engine draws where Nanite does not run.
     pub nanite: bool,
 }
 
 impl StaticMesh {
-    /// The classes it is read from.
+    /// The classes that [`StaticMesh::read`] reads.
     pub const CLASSES: &[&str] = &["StaticMesh"];
 
-    /// The static mesh `object` is; none where it is none. Refused where an engine before Unreal 4.26 wrote it,
-    /// where the wind moves it as SpeedTree's trees, and where its object holds more than is known.
+    /// Reads `object` as a static mesh. Returns `None` if it is of another class. Fails with [`Refused::Version`] if
+    /// its engine version is not that of a release from 4.26 to 5.8. Fails with [`Refused::Unsupported`] if the wind
+    /// moves it (SpeedTree), and with [`Refused::Layout`] if the object holds more than this reader knows.
     pub fn read(object: Object) -> Result<Option<StaticMesh>, Refused> {
         if !object.is_a(StaticMesh::CLASSES) {
             return Ok(None);
         }
-        let (package, export, uexp) = (object.header(), object.export(), object.package().bytes());
+        let (package, export) = (object.header(), object.export());
         let mut releases = package.versions.releases().peekable();
         releases.peek().ok_or(Refused::Version(package.versions.oldest().unsigned_abs()))?;
-        let Located { data, at, .. } = package.located(export, uexp)?;
+        let Located { data, at, .. } = object.located()?;
         settled(releases.map(|release| Reader { package, at, release }.mesh(data, export))).map(Some)
     }
 }
 
-// What the readings of one mesh by each release that may have written it come to. What tells two releases apart moves all
-// that follows it, so the mesh ends where its object does in its own reading, and in another only where it holds none of that
-// and both are alike.
+// Picks among the readings of one mesh, one for each release that may have written it. Whatever two releases write
+// differently shifts all that follows, so the right reading ends where the object does. Another ends there only if the
+// mesh has nothing that differs, and both then read alike.
 pub(crate) fn settled(readings: impl Iterator<Item = Result<StaticMesh, Refused>>) -> Result<StaticMesh, Refused> {
     let unclear = Refused::Layout("a static mesh");
     let (mut read, mut refused) = (Vec::new(), Vec::new());
@@ -61,7 +62,7 @@ pub(crate) fn settled(readings: impl Iterator<Item = Result<StaticMesh, Refused>
     match read.pop() {
         Some(mesh) if read.iter().all(|other| *other == mesh) => Ok(mesh),
         Some(_) => Err(unclear),
-        // A reading by another release ends anywhere, and only its own comes as far as the wind.
+        // The reading of a wrong release may fail anywhere, but only the right one gets as far as the wind.
         None if refused.contains(&WINDED) => Err(WINDED),
         None if alike(&refused) => Err(refused.pop().unwrap_or(unclear)),
         None => Err(unclear),
@@ -70,19 +71,18 @@ pub(crate) fn settled(readings: impl Iterator<Item = Result<StaticMesh, Refused>
 
 struct Reader<'p> {
     package: &'p Header<'p>,
-    // Where its object begins in what holds it.
+    // Where the object begins in the package's bytes.
     at: u64,
     release: Release,
 }
 
 impl Reader<'_> {
-    // Whether Unreal 5's `minor` release or a later one wrote it.
     fn since(&self, minor: u8) -> bool {
         self.release >= Some(minor)
     }
 
     fn mesh(&self, data: &[u8], export: &Export) -> Result<StaticMesh, Refused> {
-        let (package, departures) = (self.package, self.package.departures());
+        let (package, departures) = (self.package, self.package.departures);
         let mut c = Cursor::new(data);
         let (mut body_apart, mut distanced) = (false, false);
         property::tagged(&mut c, package, export, |tag| {
@@ -95,7 +95,7 @@ impl Reader<'_> {
         })?;
         c.skip(2)?;
         if !c.bool()? {
-            return Err(Refused::unsupported("a mesh not cooked"));
+            return Err(Refused::unsupported("an uncooked mesh"));
         }
         c.skip(if body_apart { 0 } else { 4 } + 4 + 16)?;
         c.list(4)?;
@@ -124,6 +124,6 @@ impl Reader<'_> {
     }
 
     fn bounds(&self, c: &mut Cursor) -> Result<(), Refused> {
-        (0..3 + 3 + 1).try_for_each(|_| self.package.real(c).map(drop))
+        self.package.versions.pass_reals(c, 3 + 3 + 1)
     }
 }

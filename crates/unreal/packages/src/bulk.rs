@@ -15,28 +15,28 @@ const DUPLICATE: u32 = 0x4000;
 const BAD_VERSION: u32 = 0x8000;
 const NO_FIX_UP: u32 = 0x1_0000;
 
-/// Where a payload's bytes lie, as an offset and a length.
+/// Where the bytes of a payload (the engine's bulk data) lie. Each file's variant holds an offset and a size in bytes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum Place {
-    /// Nowhere: the cook kept no bytes for it.
+    /// Nowhere: the cook kept no bytes for the payload.
     Absent,
-    /// In the package's `.uexp`.
+    /// In the package's `.uexp`, or in the package itself if it comes from a container.
     Uexp(u64, u64),
     /// In the package's `.ubulk`.
     Ubulk(u64, u64),
-    /// In the package's `.uptnl`, the optional payload a lower tier leaves out.
+    /// In the package's `.uptnl`, which holds the optional payloads that lower-end platforms leave out.
     Uptnl(u64, u64),
 }
 
-/// The whole files a package's payloads lie in: its `.uexp`, and its `.ubulk` and `.uptnl` where it has them.
+/// The complete files that a package's payloads lie in.
 #[derive(Clone, Copy, Default)]
 pub struct Payloads<'a> {
-    /// The package's `.uexp`.
+    /// The package's `.uexp`, or the whole package if it comes from a container.
     pub uexp: &'a [u8],
-    /// Its `.ubulk`.
+    /// The package's `.ubulk`, if it has one.
     pub ubulk: Option<&'a [u8]>,
-    /// Its `.uptnl`.
+    /// The package's `.uptnl`, if it has one.
     pub uptnl: Option<&'a [u8]>,
 }
 
@@ -47,7 +47,8 @@ impl fmt::Debug for Payloads<'_> {
 }
 
 impl<'a> Payloads<'a> {
-    /// The bytes at `place`; none where it is nowhere or the file it lies in is not there.
+    /// Returns the bytes at `place`, or `None` if it is [`Place::Absent`] or its file was not given. Fails with
+    /// [`Refused::Short`] if the file ends before they do.
     pub fn at(&self, place: Place) -> Result<Option<&'a [u8]>, Refused> {
         let (file, offset, len) = match place {
             Place::Absent => return Ok(None),
@@ -67,7 +68,7 @@ pub(crate) fn bulk(c: &mut Cursor, package: &Header, at: u64) -> Result<Place, R
             -1 => return Ok(Place::Absent),
             n => match usize::try_from(n).ok().and_then(|n| package.resources.get(n)) {
                 Some(held) if held.file == 0 => (held.flags, held.len, held.offset),
-                Some(_) => return Err(Refused::unsupported("a payload in a numbered file")),
+                Some(_) => return Err(Refused::unsupported("a payload in a numbered bulk data file")),
                 None => return Err(Refused::Layout("a payload's number")),
             },
         },
@@ -96,7 +97,7 @@ fn stated(c: &mut Cursor, package: &Header) -> Result<(u32, u64, u64), Refused> 
     let len = sized()?;
     let mut offset = c.i64()?;
     if flags & NO_FIX_UP == 0 {
-        offset = offset.checked_add(package.bulk_start()).ok_or(Refused::Layout("a payload's place"))?;
+        offset = offset.checked_add(package.bulk_start).ok_or(Refused::Layout("a payload's place"))?;
     }
     if flags & BAD_VERSION != 0 {
         c.skip(2)?;

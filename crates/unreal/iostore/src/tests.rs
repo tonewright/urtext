@@ -5,18 +5,12 @@ use std::io;
 use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 
 use read_at::ReadAt;
-use urtext_unreal_fixtures::{container, listing, Cooked, Packing, Shelving, KEY, OTHER};
+use urtext_unreal_fixtures::{container, listing, patterned, Cooked, Packing, Shelving, KEY, OTHER};
 
-use crate::{Chunk, ChunkId, Container, Extractor, Guid, Header, Keys, ChunkKind, PackageId, Refused};
-
-const PACKINGS: [Packing; 5] = [Packing::Oodle, Packing::Lz4, Packing::Zlib, Packing::Gzip, Packing::Zstd];
-
-fn data(n: usize, seed: usize) -> Vec<u8> {
-    (0..n).map(|i| ((i * 31 + seed * 7) % 251) as u8).collect()
-}
+use crate::{All, Chunk, ChunkId, Container, Extractor, Guid, Header, Keys, ChunkKind, PackageId, Refused};
 
 fn cooked(number: u8, kind: u8, path: Option<&'static str>, len: usize, compressed: bool) -> Cooked {
-    Cooked { id: [number, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, kind], path, data: data(len, number.into()), compressed }
+    Cooked { id: [number, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, kind], path, data: patterned(len, number.into()), compressed }
 }
 
 fn chunks(kinds: [u8; 3]) -> Vec<Cooked> {
@@ -32,7 +26,7 @@ fn chunks(kinds: [u8; 3]) -> Vec<Cooked> {
 }
 
 fn opened(toc: &[u8]) -> Container {
-    Container::open(&toc, &[OTHER, KEY].into_iter().collect(), &|_: &str| true).expect("opens")
+    Container::open(&toc, &[OTHER, KEY].into_iter().collect(), &All).expect("opens")
 }
 
 fn told<'a>(container: &'a Container, chunks: &'a [Cooked]) -> impl Iterator<Item = (Chunk<'a>, &'a Cooked)> + 'a {
@@ -47,7 +41,7 @@ fn told<'a>(container: &'a Container, chunks: &'a [Cooked]) -> impl Iterator<Ite
 fn a_container_of_every_version_gives_back_its_chunks_by_path_and_by_id_whatever_packs_them() {
     for version in 1..=9 {
         let kinds = if version < 5 { [2, 3, 10] } else { [1, 2, 6] };
-        for (packing, key, signed) in PACKINGS.into_iter().flat_map(|packing| [(packing, None, false), (packing, Some(&KEY), true)]) {
+        for (packing, key, signed) in Packing::ALL.into_iter().flat_map(|packing| [(packing, None, false), (packing, Some(&KEY), true)]) {
             if version == 1 && key.is_some() {
                 continue;
             }
@@ -132,7 +126,7 @@ fn a_range_of_a_chunk_is_the_bytes_of_the_whole_read_there_from_the_blocks_that_
 
 #[test]
 fn a_table_that_is_none_or_that_no_key_opens_is_refused_for_what_it_lacks() {
-    let open = |toc: &Vec<u8>, keys: &[[u8; 32]]| Container::open(toc, &keys.iter().copied().collect(), &|_: &str| true).err();
+    let open = |toc: &Vec<u8>, keys: &[[u8; 32]]| Container::open(toc, &keys.iter().copied().collect(), &All).err();
     assert_eq!([open(&vec![0; 10], &[]), open(&vec![0; 300], &[])], [Some(Refused::Short), Some(Refused::Magic)]);
     let (sealed, _) = container(&chunks([1, 2, 6]), &Shelving { key: Some(&KEY), ..Shelving::default() });
     assert_eq!(open(&sealed, &[OTHER]), Some(Refused::NoKey(Guid::default())));
@@ -183,7 +177,7 @@ fn a_table_cut_anywhere_is_malformed_and_never_a_disk_that_failed() {
     for key in [None, Some(&KEY)] {
         let (toc, _) = container(&[cooked(1, 1, Some("Game/a.uasset"), 90, true)], &Shelving { key, signed: true, ..Shelving::default() });
         for len in 0..toc.len() - 33 {
-            let refused = Container::open(&&toc[..len], &[KEY].into_iter().collect(), &|_: &str| true).err();
+            let refused = Container::open(&&toc[..len], &[KEY].into_iter().collect(), &All).err();
             assert!(matches!(refused, Some(Refused::Short | Refused::Layout(_))), "{len}: {refused:?}");
         }
     }
@@ -197,7 +191,7 @@ fn a_container_that_lists_no_file_opens_whatever_its_mount_point() {
     let container = opened(&toc);
     let mut out = Vec::new();
     Extractor::default().read(&parts, container.chunks().next().expect("a chunk"), &mut out).expect("reads");
-    assert_eq!((container.len(), out), (0, data(5, 1)));
+    assert_eq!((container.len(), out), (0, patterned(5, 1)));
 }
 
 #[test]
@@ -208,7 +202,7 @@ fn a_directory_that_leads_back_to_itself_is_refused() {
         let mut toc = toc.clone();
         let at = folders + word * 4;
         toc[at..at + 4].copy_from_slice(&0u32.to_le_bytes());
-        assert_eq!(Container::open(&toc, &Keys::default(), &|_: &str| true).err(), Some(Refused::Layout(refused)), "{word}");
+        assert_eq!(Container::open(&toc, &Keys::default(), &All).err(), Some(Refused::Layout(refused)), "{word}");
     }
 }
 

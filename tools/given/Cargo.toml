@@ -2,14 +2,14 @@
 name = "given"
 version.workspace = true
 edition.workspace = true
-description = "The game a command line gives Urtext's tools: its folders, its keys, its mappings and how its engine departs, opened from the disk"
+description = "Opens the game that a command line gives to Urtext's tools, and runs work over its files on several threads"
 license.workspace = true
 repository.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]
-# The readers the tools are made on.
+# Opens paks, containers and packages.
 urtext-unreal.workspace = true
 
 [lints]

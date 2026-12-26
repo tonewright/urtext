@@ -3,11 +3,12 @@
 
 use crate::W;
 
-/// A vertex, how far a fixture morph target moves it and how far it turns its normal, each number a multiple of a quarter.
+/// A vertex that a morph target moves: its index, its offset in steps of 0.25 and the change of its normal in steps of
+/// 0.125.
 pub type FiveMoved = (u32, [f32; 3], [f32; 3]);
 
 const STEPS: [f32; 2] = [0.25, 0.125];
-// So few that a target of a few vertices takes several.
+// So small that a target of a few vertices still takes several batches.
 const IN_BATCH: usize = 2;
 
 #[derive(Default)]
@@ -55,7 +56,7 @@ fn batch(moved: &[FiveMoved], bits: &mut Bits) -> Batch {
     made
 }
 
-/// How far each of a level's `targets` moves its vertices, as the engine packs it for the graphics card.
+// Writes a level's morph targets as the engine packs them for the GPU.
 pub(crate) fn on_card(w: &mut W, targets: &[&[FiveMoved]]) {
     let mut bits = Bits::default();
     let batches: Vec<Vec<Batch>> = targets.iter().map(|moved| moved.chunks(IN_BATCH).map(|moved| {
@@ -88,8 +89,7 @@ pub(crate) fn on_card(w: &mut W, targets: &[&[FiveMoved]]) {
     w.u32(total as u32).f32(STEPS[0]).f32(STEPS[1]);
 }
 
-/// How far a target moves a level's vertices, as it packs that itself: each batch after the bits of the one before where
-/// `close`, and from a word of its own otherwise; each says where its bits begin in units of `unit` bits.
+// Writes a level's movement as a morph target packs it itself. `close` and `unit` are those of `FiveCooked::Packed`.
 pub(crate) fn in_target(w: &mut W, moved: &[FiveMoved], close: bool, unit: usize) {
     let mut bits = Bits::default();
     let batches: Vec<Batch> = moved.chunks(IN_BATCH).map(|moved| {

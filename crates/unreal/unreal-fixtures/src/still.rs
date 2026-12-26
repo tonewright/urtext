@@ -4,50 +4,49 @@
 use crate::five::name;
 use crate::{nameless, W};
 
-/// Where a level of a [`StillMesh`] keeps its buffers.
+/// Where a level of a [`StillMesh`] stores its buffers.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum StillBuffers {
-    /// Written where the level is.
+    /// In the export, with the level.
     Inline,
-    /// In the `.ubulk`, from its start: this payload, or before 5.2 its own header.
+    /// In the `.ubulk`, from its start, as the bulk data of this index. Before Unreal 5.2 the level holds a header
+    /// instead.
     Apart(u32),
-    /// Nowhere: the platform it was cooked for draws no such level.
+    /// Nowhere, as the target platform does not draw this level.
     CookedOut,
-    /// Nowhere: the cook was a server's, which draws nothing.
+    /// Nowhere, as the cook was for a server, which draws nothing.
     Server,
 }
 
-/// A fixture `UStaticMesh`, as a release of the engine cooks one.
+/// A `UStaticMesh` as an engine from Unreal 4.26 on cooks it.
 #[derive(Clone, Debug)]
 pub struct StillMesh {
-    /// Which of Unreal 5's releases; none for Unreal 4.26 and 4.27.
+    /// The minor version of Unreal 5, or `None` for Unreal 4.26 and 4.27.
     pub release: Option<u8>,
-    /// Where each level's buffers are.
+    /// Where each level (LOD) stores its buffers.
     pub levels: Vec<StillBuffers>,
-    /// Whether it has everything a mesh may have beside its levels and their buffers, each of them the finer of its kinds; none of it
-    /// otherwise.
+    /// Whether it has every optional part, each in its larger form, or none.
     pub whole: bool,
-    /// What a level's buffers are left without where it is whole: bit 1 what Unreal 4 tessellates by, 4 the reversed indices, 8 the
-    /// structure rays are traced through.
+    /// The buffers that a whole mesh leaves out, as bits: 1 for Unreal 4's tessellation indices, 4 for the reversed
+    /// indices and 8 for the ray tracing structure.
     pub without: u8,
-    /// How many of Nanite's pages it has, where it is whole and an Unreal 5 wrote it.
+    /// The number of Nanite pages, if it is whole and of Unreal 5.
     pub pages: u32,
-    /// Whether the engine departs, in all the ways a static mesh is read in. Its properties say that its body is apart, and distances
-    /// follow what it is rendered with, only where it is whole.
+    /// Whether it is written with every change a modified engine may make. Its properties then state [`STILL_DEPARTS`].
+    /// The collision body's number is left out, and drawing distances are written, only if it is also whole.
     pub departing: bool,
 }
 
-/// The properties of the mappings [`five_mappings`](crate::five_mappings) by which a departing [`StillMesh`] says that its body
-/// is apart and that distances may follow.
+/// The properties by which a departing [`StillMesh`] states that its collision body's number is left out, and that
+/// drawing distances may follow.
 pub const STILL_DEPARTS: [&str; 2] = ["BodyApart", "Distanced"];
 
 impl StillMesh {
-    /// As a release of the engine cooks one of these levels: with nothing beside them, not departing.
+    /// Returns a mesh with these levels, no optional parts and no modified engine.
     pub fn plain(release: Option<u8>, levels: &[StillBuffers]) -> StillMesh {
         StillMesh { release, levels: levels.to_vec(), whole: false, without: 0, pages: 1, departing: false }
     }
 
-    // Whether a server's cook left out everything drawn.
     fn server(&self) -> bool {
         self.levels.iter().all(|&place| place == StillBuffers::Server)
     }
@@ -60,8 +59,8 @@ impl StillMesh {
         w.zeros(if self.release.is_some() { 8 } else { 4 } * count);
     }
 
-    /// The export's bytes: slots `MI_Hair`, in the material of the package's first import, and `MI_Face`; in each level a section
-    /// of `MI_Face` drawing a triangle of three vertices and one of `MI_Hair` drawing none.
+    /// Returns the export's bytes. The slots are `MI_Hair`, whose material is the package's first import, and
+    /// `MI_Face`. Each level has a section of one triangle in `MI_Face` and an empty one in `MI_Hair`.
     pub fn bytes(&self) -> Vec<u8> {
         let mut w = W::default();
         if self.departing {
@@ -136,9 +135,10 @@ impl StillMesh {
         };
     }
 
-    /// A level's buffers: indices 2, 1, 0; vertices at 0, 1 and 2 along x, the bytes of their tangents and normals counted from
-    /// 1, of their texture coordinates from 101 and, where it is whole, of their colours from 201. Where it is whole its indices are of four bytes and
-    /// its vectors and coordinates are the longer ones, two coordinates a vertex; otherwise there is one, with a fourth vertex's after.
+    /// Returns a level's buffers: indices 2, 1, 0, and vertices at 0, 1 and 2 along x. The other bytes count up:
+    /// tangents and normals from 1, texture coordinates from 101, colours from 201. A whole mesh has 32-bit indices,
+    /// the larger tangents and coordinates, two UV channels, and colours. Any other has one channel, with a fourth
+    /// vertex's coordinates.
     pub fn level_buffers(&self) -> Vec<u8> {
         let mut w = W::default();
         w.u8(if self.whole { 0 } else { 1 });
@@ -162,7 +162,8 @@ impl StillMesh {
             }
             false => _ = w.i32(0).i32(0),
         }
-        // Its own, two reversed and one of its depth, its wireframe and what Unreal 4 tessellates it by.
+        // The index buffers: its own, the depth-only one, the reversed form of both, the wireframe and Unreal 4's
+        // adjacency.
         let held = |bit: u8| usize::from(without & bit == 0);
         for _ in 0..2 + 2 * held(4) + usize::from(self.whole) + if self.release.is_none() { held(1) } else { 0 } {
             w.i32(whole).i32(1).i32(if self.whole { 12 } else { 6 });
@@ -181,7 +182,7 @@ impl StillMesh {
 
     fn beside(&self, w: &mut W) {
         let left_out = u8::from(!self.whole);
-        // A server's cook marks what it left out of what every class keeps, and not of this one.
+        // A server's cook sets the strip flags for editor data and rendering, and none of the class's own.
         let (every, left_out, drawn) = if self.server() { (3, 0, false) } else { (1, left_out, self.whole) };
         if self.release.is_some() {
             self.nanite(w);
@@ -247,7 +248,7 @@ impl StillMesh {
         w.i32(3).zeros(3 * if self.since(7) { 2 } else { 4 });
         if self.since(6) {
             w.i32(1).zeros(48);
-            // What bones move, and then its pages.
+            // Two lists of bones from 5.8 on, or one in 5.7, both empty here, then the ranges of pages.
             for held in (0..if self.since(8) { 3 } else if self.since(7) { 2 } else { 0 }).rev().map(|n| i32::from(n == 0)) {
                 w.i32(held).zeros(4 * held as usize);
             }
@@ -260,7 +261,7 @@ impl StillMesh {
         w.zeros(if self.since(1) { 4 } else { 0 } + if self.since(7) { 8 } else { 0 } + if self.since(8) { 4 } else { 0 });
     }
 
-    // Two levels rays are traced against: one with buffers and a structure of its own, and one of the mesh's.
+    // Two ray tracing levels: one with its own buffers and structure, and one that uses the mesh's.
     fn traced(&self, w: &mut W, drawn: bool) {
         w.u8(if drawn { 1 } else { 3 }).u8(0).i32(0);
         if !drawn {

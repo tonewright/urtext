@@ -6,10 +6,10 @@ use urtext_packages::Unprep;
 
 use urtext_mounted::Reader;
 
-/// What reads a game's packages, keeping its buffers and its decoders from one to the next: one a thread.
+/// The buffers and decoders one thread reads a [`Game`](crate::Game) with. Keep one per thread, as it reuses them.
 #[derive(Default)]
 pub struct Worker {
-    /// What reads the game's other files.
+    /// Reads the game's files that are not packages, through [`Game::files`](crate::Game::files).
     pub reader: Reader,
     pub(crate) path: String,
     pub(crate) header: Vec<u8>,

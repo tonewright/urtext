@@ -3,24 +3,23 @@
 
 use crate::bits::{facing, High};
 
-/// How a chunk writes the distances it states.
+/// How a chunk stores the distances of its matches.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Distances {
-    /// A byte each and the bits it asks for.
+    /// One byte for each, and extra bits.
     Plain,
-    /// Another code's byte and bits, each a multiple of this, at most 128, and what is over in a stream of its own; none
-    /// is over where it is 1.
+    /// Each divided by this number, from 1 to 128, as one byte and extra bits. The remainders are in a stream of their
+    /// own, which a divisor of 1 leaves out.
     Scaled(u8),
 }
 
-// The distances and the lengths a chunk states, as Kraken and Leviathan both write them.
+// Kraken and Leviathan store distances and lengths in the same way.
 pub(crate) struct Stated {
     distances: Distances,
     codes: Vec<u8>,
     over: Vec<u8>,
-    /// A byte each.
     pub(crate) lengths: Vec<u8>,
-    /// What the bytes of either leave over.
+    // The extra bits of the distances and the lengths.
     pub(crate) bits: Vec<u8>,
 }
 

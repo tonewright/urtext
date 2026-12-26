@@ -9,42 +9,44 @@ use crate::{Packing, W};
 const BLOCK: usize = 0x1000;
 const MAGIC: u32 = 0x5a6f_12e1;
 
-/// The key a fixture pak is encrypted with.
+/// The key that encrypted fixtures use.
 pub const KEY: [u8; 32] = [7; 32];
-/// A key that opens no fixture pak.
+/// A key that opens no fixture.
 pub const OTHER: [u8; 32] = [9; 32];
 
-/// A file a fixture pak holds.
+/// A file in a pak.
 pub struct File {
-    /// Its path, under `Game/`.
+    /// The file's path, with at least one folder (`Game/T.uasset`).
     pub path: &'static str,
-    /// Its bytes.
+    /// The file's bytes.
     pub data: Vec<u8>,
-    /// Whether it is stored as compressed blocks.
+    /// Whether it is stored in compressed blocks.
     pub compressed: bool,
-    /// The byte of a reordered entry saying how much of it is encrypted (0 all, 1 2 MB, 2 2 KB, 4 none); none for a file not encrypted.
+    /// How much of the file is encrypted: 0 for all, 1 for the first 2 MB, 2 for the first 2 KB, 4 for nothing. `None`
+    /// is a file not encrypted. Only a reordered entry states this, so use 0 otherwise.
     pub encrypted: Option<u8>,
 }
 
-/// A fixture pak's bytes and where each file's data begins.
+/// A pak, and where its files lie in it.
 pub struct Built {
-    /// The pak.
+    /// The pak's bytes.
     pub bytes: Vec<u8>,
-    /// Where each file's stored bytes begin, in the order given.
+    /// The offset of each file's stored bytes, in the order the files were given.
     pub data_at: Vec<u64>,
 }
 
-/// How a fixture pak is written; the default is version 11's, its blocks Oodle's and nothing encrypted.
+/// How to write a pak. The default is version 11 with Oodle blocks and no encryption.
 pub struct Layout<'k> {
-    /// The version its footer states: 5 to 9 with one index, a record a file, and 10 to 12 with its entries encoded.
+    /// The version. Versions 5 to 9 have one index with a record for each file, and 10 to 12 have encoded entries.
     pub version: u32,
-    /// How many codecs a footer from version 8 on has room to name: 4 as Unreal 4.22 wrote it, 5 after.
+    /// How many codec names the footer has room for, from version 8 on: 4 in Unreal 4.22, and 5 later.
     pub names: usize,
-    /// What packs its compressed files.
+    /// The codec of the compressed files.
     pub packing: Packing,
-    /// What its indexes and encrypted files are encrypted with.
+    /// The key that encrypts the indexes and the encrypted files, if any.
     pub key: Option<&'k [u8; 32]>,
-    /// Whether an encoded entry's bits lie in another order, its size comes first, and a byte says how much of the file is encrypted.
+    /// Whether encoded entries are a modified engine's: their bits in another order, the size first, and a byte that
+    /// says how much of the file is encrypted.
     pub reordered: bool,
 }
 
@@ -60,17 +62,18 @@ struct Lying {
     blocks: Vec<u64>,
 }
 
-/// A pak of version 11 or, its entries `reordered`, 12, holding `files` at their paths, a folder each, its indexes encrypted under `key` where given.
+/// Returns a pak that holds `files`, each in a directory entry of its own: version 11, or 12 if `reordered`. `key`
+/// encrypts the indexes.
 pub fn pak(files: &[File], reordered: bool, key: Option<&[u8; 32]>) -> Built {
     pak_deleting(files, &[], reordered, key)
 }
 
-/// [`pak`], its directory also holding a delete record at each of `deleted`, as a patch pak states a file it removes.
+/// Returns a [`pak`] that also marks the paths of `deleted` as deleted, as a patch does.
 pub fn pak_deleting(files: &[File], deleted: &[&str], reordered: bool, key: Option<&[u8; 32]>) -> Built {
     pak_as(files, deleted, &Layout { version: if reordered { 12 } else { 11 }, key, reordered, ..Layout::default() })
 }
 
-/// `files` and a delete record at each of `deleted`, written as `layout` says.
+/// Returns a pak written as `layout` says, which marks the paths of `deleted` as deleted.
 pub fn pak_as(files: &[File], deleted: &[&str], layout: &Layout) -> Built {
     let mut pak = W::default();
     let lying: Vec<Lying> = files.iter().map(|file| lay(&mut pak, file, layout)).collect();
@@ -94,7 +97,7 @@ pub fn pak_as(files: &[File], deleted: &[&str], layout: &Layout) -> Built {
     Built { bytes: pak.0, data_at: lying.iter().map(|lying| lying.offset + lying.header).collect() }
 }
 
-// A codec is a flag before version 8 and the place of its name after, one byte of it as Unreal 4.22 wrote it.
+// A codec is a flag before version 8, and later the index of its name plus 1, in one byte in Unreal 4.22.
 fn method(w: &mut W, compressed: bool, layout: &Layout) {
     let flag = match layout.packing {
         Packing::Zlib => 1,
@@ -199,7 +202,8 @@ fn encoded(pak: &mut W, files: &[File], deleted: &[&str], lying: &[Lying], layou
     for (path, at) in files.iter().map(|file| file.path).zip(places).chain(deleted.iter().map(|path| (*path, i32::MIN))) {
         let (folder, name) = path.rsplit_once('/').expect("a path in a folder");
         directory.fstring(&format!("/{folder}/")).i32(1);
-        // Unreal 5's own version 12 ends a file's name in no null; the one whose entries are reordered came before it.
+        // Unreal 5's version 12 ends a file's name without a zero. The version 12 with reordered entries came before
+        // that.
         if layout.version == 12 && !layout.reordered {
             directory.i32(name.len() as i32).0.extend(name.as_bytes());
         } else {

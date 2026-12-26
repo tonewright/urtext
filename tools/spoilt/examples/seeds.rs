@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Writes every reader's seeds under the folder named, a folder a reader: where a fuzz run starts.
+//! Writes the seeds that a fuzz run starts from to a folder, in a subfolder for each reader.
 
 fn main() -> std::io::Result<()> {
     let folder = std::path::PathBuf::from(std::env::args_os().nth(1).expect("a folder to write to"));

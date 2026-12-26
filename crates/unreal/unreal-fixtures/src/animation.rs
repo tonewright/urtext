@@ -3,18 +3,17 @@
 
 use crate::package::{package_of, Export, Import};
 
-/// A fixture animation package: one notify object of the class `notify`, and the packages it imports, which an
-/// animation notify applying material controllers imports.
+/// A package that exports one animation notify, of a class it imports, and imports other packages.
 #[derive(Clone, Default)]
 pub struct Animation {
-    /// The notify's class, as the package names it (`AnimNotifyStateAddMaterialControllerData_C`).
+    /// The name of the notify's class. A Blueprint's ends in `_C`.
     pub notify: &'static str,
-    /// The packages it imports, by path.
+    /// The paths of the packages it imports.
     pub imports: Vec<&'static str>,
 }
 
 impl Animation {
-    /// Its `.uasset` and `.uexp`.
+    /// Returns the `.uasset` and the `.uexp`.
     pub fn package(&self) -> (Vec<u8>, Vec<u8>) {
         let mut names: Vec<&'static str> = vec!["None", "Package", "Notify", self.notify];
         names.extend(&self.imports);

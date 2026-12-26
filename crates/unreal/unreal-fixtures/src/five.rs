@@ -4,53 +4,54 @@
 use crate::moved::{in_target, on_card};
 use crate::{nameless, Engine, FiveMoved, Typed, Usmap, STILL_DEPARTS, W};
 
-/// The names a mesh, a morph target and a texture of [`Bundle`](crate::Bundle)s hold, in its order.
+/// The names used by this crate's Unreal 5 mesh, morph target and texture, in the order their package must list them.
 pub const FIVE_NAMES: [&str; 8] = ["None", "MI_Hair", "MI_Face", "Root", "Head", "PF_BC7", "PF_DXT1", "Profile"];
 
-/// How the vertices of a fixture mesh of Unreal 5 keep the bones moving them.
+/// How the vertices of a [`FiveMesh`] store their influences, the bones that move them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FiveSkin {
-    /// Two a vertex, bones and weights of a byte each.
+    /// Two influences a vertex, with 8-bit bones and 8-bit weights.
     Bytes,
-    /// Two a vertex, bones of two bytes and weights of one.
+    /// Two influences a vertex, with 16-bit bones and 8-bit weights.
     Wide,
-    /// Two a vertex, bones of a byte and weights of two, as from 5.2 on.
+    /// Two influences a vertex, with 8-bit bones and 16-bit weights, as from Unreal 5.2 on.
     Finer,
-    /// As many as each vertex's number and one, of a byte each.
+    /// `n + 1` influences for vertex `n`, with 8-bit bones and 8-bit weights.
     Varying,
 }
 
-/// Where a level of a fixture mesh of Unreal 5 keeps its buffers.
+/// Where a level of a [`FiveMesh`] stores its buffers.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FiveBuffers {
-    /// Written where the level is.
+    /// In the export, with the level.
     Inline,
-    /// There too, as its package's payload of this number, as 5.8 does.
+    /// In the export too, but stated as the package's bulk data of this index, as in Unreal 5.8.
     Paid(u32),
-    /// In the `.ubulk`, from its start: this payload, or before 5.2 its own header.
+    /// In the `.ubulk`, from its start, as the bulk data of this index. Before Unreal 5.2 the level holds a header
+    /// instead.
     Apart(u32),
-    /// Nowhere: the cook left them out.
+    /// Nowhere, as the cook left them out.
     Gone,
 }
 
-/// A fixture `USkeletalMesh` as Unreal 5 cooks one, of two levels alike.
+/// A `USkeletalMesh` as Unreal 5 cooks it, with two equal levels (LODs).
 #[derive(Clone, Copy, Debug)]
 pub struct FiveMesh {
     /// The engine that cooked it.
     pub engine: Engine,
-    /// Its vertices' bones.
+    /// How its vertices store their bones.
     pub skin: FiveSkin,
-    /// Where each level's buffers are.
+    /// Where each level stores its buffers.
     pub buffers: [FiveBuffers; 2],
-    /// How many mappings its first section's cloth has.
+    /// The number of cloth mappings of each level's first section. Zero means no cloth.
     pub cloth: u32,
     /// Whether its vertices have colours.
     pub coloured: bool,
-    /// How far each of its morph targets moves each level's vertices, where its cook packed that for the graphics card.
+    /// The vertices that each morph target moves in every level, if the cook packed them for the GPU.
     pub moved: Option<&'static [&'static [FiveMoved]]>,
 }
 
-/// Mappings for the classes these fixtures are of.
+/// Returns mappings for the classes of this crate's objects without property names.
 pub fn five_mappings() -> Usmap {
     const OBJECT: Typed = Typed::Plain(4);
     let structs = vec![("SkeletalMesh", None, 2, vec![(0, 1, "MorphTargets", Typed::Array(&OBJECT)), (1, 1, "bHasVertexColors", Typed::Plain(1))]), ("StaticMesh", None, 2, vec![(0, 1, STILL_DEPARTS[0], Typed::Plain(1)), (1, 1, STILL_DEPARTS[1], Typed::Plain(1))]), ("MorphTarget", None, 0, vec![]), ("Texture2D", None, 1, vec![(0, 1, "SRGB", Typed::Plain(1))])];
@@ -63,9 +64,11 @@ pub(crate) fn name(w: &mut W, text: &str) {
 }
 
 impl FiveMesh {
-    /// The export's bytes: slots `MI_Hair`, in the material of the package's first import, and `MI_Face`; bones `Root` and
-    /// `Head`, 10 along z under it; in each level a section of `MI_Face` drawing a triangle of three vertices and one of `MI_Hair` drawing none, and
-    /// `morphs`, the exports that are its morph targets.
+    /// Returns the export's bytes, with `morphs` as its morph targets, given as export references from 1.
+    ///
+    /// The slots are `MI_Hair`, whose material is the package's first import, and `MI_Face`. The bones are `Root` and
+    /// its child `Head`, 10 along z. Each level has a section of one triangle in `MI_Face` and an empty one in
+    /// `MI_Hair`.
     pub fn bytes(&self, morphs: &[i32]) -> Vec<u8> {
         let mut w = W::default();
         w.0.extend(nameless(if self.coloured { &[(0, false), (1, false)] } else { &[(0, false)] }));
@@ -98,7 +101,7 @@ impl FiveMesh {
         for place in self.buffers {
             let buffers = self.level_buffers(place != FiveBuffers::Inline);
             w.u8(1).u8(0).i32(0).i32(i32::from(matches!(place, FiveBuffers::Inline | FiveBuffers::Paid(_)))).i32(1).u16(0).i32(2);
-            // Cloth is mapped for two levels.
+            // The cloth mappings are one list for each LOD bias, of which there are two.
             w.u8(1).u8(1).u16(1).u32(0).u32(1).i32(0).u8(3).i32(1).i32(1).u32(0);
             w.i32(2).u32(self.cloth).zeros(64 * self.cloth as usize).u32(0);
             w.i32(2).u16(0).u16(1).u32(3).i32(1).zeros(2 + 16).i32(-1).i32(0);
@@ -129,9 +132,9 @@ impl FiveMesh {
         w.zeros(if self.engine >= Engine::Five6 { 24 } else { 0 });
     }
 
-    /// A level's buffers: indices 2, 1, 0; vertices at 0, 1 and 2 along x; bone 1 moving each wholly, but where they vary, by
-    /// all but a 255th times its number, which is bone 0's; and a profile of other weights, named by its text where they are
-    /// `paid` for, as a payload.
+    /// Returns a level's buffers: indices 2, 1, 0, and vertices at 0, 1 and 2 along x. Bone 1 moves each vertex fully,
+    /// but with [`FiveSkin::Varying`] bone 0 takes `n`/255 of vertex `n`. A skin weight profile follows, named by text
+    /// if `paid`, which is for buffers stored as bulk data.
     pub fn level_buffers(&self, paid: bool) -> Vec<u8> {
         let mut w = W::default();
         w.u8(1).u8(0).u8(2).i32(2).i32(3).u16(2).u16(1).u16(0);
@@ -180,46 +183,46 @@ impl FiveMesh {
         if let Some(moved) = self.moved {
             on_card(&mut w, moved);
         }
-        // The attributes of its vertices, and that it has no edges.
+        // No vertex attributes and no edges.
         w.zeros(4 + 2);
         w.0
     }
 }
 
-/// How a fixture `UMorphTarget` of Unreal 5 is written.
+/// A `UMorphTarget` as Unreal 5 cooks it.
 #[derive(Clone, Copy, Debug)]
 pub struct FiveMorph {
-    /// How many levels it has, two at most.
+    /// The number of levels, at most two.
     pub levels: usize,
-    /// Whether it names the file it was made from, as from 5.5 on.
+    /// Whether each level names the file it was imported from, as from Unreal 5.5 on.
     pub sourced: bool,
-    /// What it says of its cook, as from 5.7 on; none before.
+    /// What it states about its cook, from Unreal 5.7 on. `None` before.
     pub cooked: Option<FiveCooked>,
-    /// How far it moves vertices of each level, where the cook kept that as it was.
+    /// The vertices it moves in each level, if the cook kept them unpacked.
     pub moved: Option<[&'static [FiveMoved]; 2]>,
 }
 
-/// What a fixture `UMorphTarget` of Unreal 5.7 on says of its cook.
+/// What a [`FiveMorph`] of Unreal 5.7 or later states about its cook.
 #[derive(Clone, Copy, Debug)]
 pub enum FiveCooked {
-    /// That it is not cooked.
+    /// It is not cooked.
     Not,
-    /// That it is, and packs nothing.
+    /// It is cooked, and packs no movement.
     Loose,
-    /// That it packs how far it moves the first level's vertices, each batch right after the one before or on a word of its own,
-    /// saying where it begins in units of so many bits.
+    /// It is cooked, and packs the movement of the first level's vertices in batches.
     Packed {
-        /// The movement.
+        /// The vertices it moves.
         moved: &'static [FiveMoved],
-        /// Whether each follows the one before.
+        /// Whether a batch's bits follow the previous batch directly, or start on a 32-bit word.
         close: bool,
-        /// The bits of a unit.
+        /// The unit, in bits, of a batch's stated offset.
         unit: usize,
     },
 }
 
 impl FiveMorph {
-    /// The export's bytes: two vertices of the first level's section `section` moved, and seven of the second's.
+    /// Returns the export's bytes, which name `section` in each level. Without movement to write, the first level
+    /// states 2 moved vertices and the second 7.
     pub fn bytes(&self, section: i32) -> Vec<u8> {
         let mut w = W::default();
         w.0.extend(nameless(&[]));
@@ -260,9 +263,9 @@ impl FiveMorph {
     }
 }
 
-/// A `UTexture2D` export's bytes as Unreal 5 cooks one, in the format `PF_BC7`, a level at each of `levels`: its size and what
-/// its bytes are found by, a payload's number, or before 5.2 its own header and bytes. `kept` is whether the levels are its
-/// own, which nothing says before 5.3; `copied` is whether it keeps a copy for the processor.
+/// Returns a `UTexture2D` export's bytes as Unreal 5 cooks it, in the format `PF_BC7`. Each of `levels` is a mip's side
+/// in pixels and its bulk data: an index, or before Unreal 5.2 a header and the bytes. `kept` states, from Unreal 5.3
+/// on, whether the mips are its own. `copied` adds a copy for the CPU.
 pub fn five_texture(kept: Option<bool>, copied: bool, levels: &[(u32, Vec<u8>)]) -> Vec<u8> {
     let mut w = W::default();
     w.0.extend(nameless(&[(0, true)]));

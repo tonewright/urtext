@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Bytes read at any offset, by several threads at once: what a reader of a large file asks of whoever opened it.
+//! A source of bytes that several threads can read at any offset at once, as a reader of large files needs.
 
 #![warn(missing_debug_implementations)]
 
@@ -11,15 +11,15 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 
-/// Bytes that lie somewhere, read a range at a time by several threads at once.
+/// A source of bytes that several threads can read at any offset at once.
 pub trait ReadAt: Send + Sync {
-    /// Fills `out` from `offset`: all of it, or an error.
+    /// Fills the whole of `out` with the bytes from `offset`, or fails.
     fn read_at(&self, offset: u64, out: &mut [u8]) -> io::Result<()>;
 
-    /// How many bytes there are.
+    /// The number of bytes.
     fn len(&self) -> u64;
 
-    /// Whether there are none.
+    /// Whether there are no bytes.
     fn is_empty(&self) -> bool {
         self.len() == 0
     }
@@ -78,8 +78,8 @@ impl<T: ReadAt + ?Sized> ReadAt for Arc<T> {
     }
 }
 
-/// A file on disk, for a caller with no source of its own. It opens the file again for each thread reading at once, as
-/// Windows makes the readers of one handle wait for each other; the file must stay as it is while this is held.
+/// A file on disk, which must not change while this exists. Threads that read at the same time each get a handle of
+/// their own, because Windows makes threads that share one wait for each other.
 pub struct OnDisk {
     path: PathBuf,
     len: u64,

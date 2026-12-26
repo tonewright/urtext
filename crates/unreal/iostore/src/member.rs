@@ -7,7 +7,7 @@ use urtext_cursor::{Ranges, Refused};
 
 use crate::{Chunk, Extractor};
 
-/// One chunk of a container, read by range through an extractor.
+/// A chunk of a container, read by range through [`Ranges`].
 pub struct Member<'a, S> {
     extractor: &'a mut Extractor,
     parts: &'a [S],
@@ -21,7 +21,7 @@ impl<S> fmt::Debug for Member<'_, S> {
 }
 
 impl<'a, S: ReadAt> Member<'a, S> {
-    /// `chunk`, whose container's `.ucas` files are `parts`, read through `extractor`.
+    /// Creates a reader of `chunk`. `parts` are the `.ucas` files of its container in order.
     pub fn new(extractor: &'a mut Extractor, parts: &'a [S], chunk: Chunk<'a>) -> Self {
         Member { extractor, parts, chunk }
     }

@@ -6,16 +6,16 @@ use std::convert::Infallible;
 use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 use std::sync::{Condvar, Mutex, MutexGuard};
 
-// Past how many bytes of answers waiting no worker begins another, as each made early is held until its turn, and how far
-// they go past the one taken next where the answers are small: far, as one long item would hold the rest back.
+// How far work may run ahead of the next answer to take. Far, so that one long item does not hold up small ones.
 const AHEAD: usize = 16_384;
+// Waiting answers stay in memory. Past this many bytes of them, only the next item to take may begin.
 const HELD: usize = 256 << 20;
 
-/// `work` over every item on `threads` threads, each keeping a `W` from one item to the next; what it answers, in the
-/// items' order.
+/// Runs `work` over every item on `threads` threads and returns the answers in the items' order. Each thread keeps one
+/// `W`.
 pub fn each<T: Sync, W: Default, R: Send>(items: &[T], threads: usize, work: impl Fn(&mut W, &T) -> R + Sync) -> Vec<R> {
     let mut answers = Vec::with_capacity(items.len());
-    // All are kept, so none is held back.
+    // Every answer is kept, so holding work back would save no memory.
     let Ok(()) = line_up(items, threads, usize::MAX, |_| 0, work, |answer| {
         answers.push(answer);
         Ok::<(), Infallible>(())
@@ -23,8 +23,9 @@ pub fn each<T: Sync, W: Default, R: Send>(items: &[T], threads: usize, work: imp
     answers
 }
 
-/// [`each`], every answer handed to `take` on the calling thread once its turn comes, the work going on meanwhile and held
-/// back where too many bytes wait, `size` saying how many an answer is; what is left is given up where `take` fails.
+/// Runs `work` as [`each`] does, and hands each answer to `take` on the calling thread, in the items' order. Work
+/// pauses while too many answers wait, by number or by bytes, which `size` returns. If `take` fails, the rest is not
+/// done.
 pub fn in_turn<T: Sync, W: Default, R: Send, E>(items: &[T], threads: usize, size: impl Fn(&R) -> usize + Sync, work: impl Fn(&mut W, &T) -> R + Sync, take: impl FnMut(R) -> Result<(), E>) -> Result<(), E> {
     line_up(items, threads, AHEAD, size, work, take)
 }
@@ -32,7 +33,8 @@ pub fn in_turn<T: Sync, W: Default, R: Send, E>(items: &[T], threads: usize, siz
 fn line_up<T: Sync, W: Default, R: Send, E>(items: &[T], threads: usize, ahead: usize, size: impl Fn(&R) -> usize + Sync, work: impl Fn(&mut W, &T) -> R + Sync, mut take: impl FnMut(R) -> Result<(), E>) -> Result<(), E> {
     let (next, line) = (AtomicUsize::new(0), Line::default());
     std::thread::scope(|scope| {
-        // Before the first thread, as one that cannot be started unwinds past those that were.
+        // This guard must exist before the first thread starts. If a later one cannot start, the scope waits for those
+        // that run, and only the guard ends them.
         let _ending = Ending { line: &line, however: true };
         for _ in 0..threads.clamp(1, items.len().max(1)) {
             scope.spawn(|| {
@@ -58,7 +60,6 @@ fn line_up<T: Sync, W: Default, R: Send, E>(items: &[T], threads: usize, ahead: 
     })
 }
 
-// The answers made, waiting for their turn.
 struct Line<R> {
     held: Mutex<Held<R>>,
     made: Condvar,
@@ -83,7 +84,7 @@ impl<R> Line<R> {
         self.held.lock().expect("nothing panics while it holds the line")
     }
 
-    // Waits until answer `n` is near its turn; false where none is taken any more.
+    // Waits until item `n` may begin. False if no more answers are taken.
     fn admits(&self, n: usize, ahead: usize) -> bool {
         let held = self.taken.wait_while(self.held(), |held| !held.ended && n != held.turn && (n - held.turn >= ahead || held.bytes > HELD));
         !held.expect("nothing panics while it holds the line").ended
@@ -98,7 +99,7 @@ impl<R> Line<R> {
         }
     }
 
-    // Answer `n` once it is made; none where no more are, a worker having panicked.
+    // Waits for answer `n`. `None` if a worker panicked before it was made.
     fn leave(&self, n: usize) -> Option<R> {
         let mut held = self.held();
         held.turn = n;
@@ -110,7 +111,8 @@ impl<R> Line<R> {
     }
 }
 
-// Ends the line once its thread leaves it, so that no other waits for it: the caller however it does, a worker by a panic.
+// Wakes every waiting thread when its owner leaves, so that none waits forever: the caller always, a worker if it
+// panics.
 struct Ending<'l, R> {
     line: &'l Line<R>,
     however: bool,

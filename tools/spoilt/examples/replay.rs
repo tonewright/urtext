@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Runs the reader named over every file of a folder, as a fuzz run left them: for a coverage report, or under Miri.
+//! Runs one reader over every file of a folder, for a coverage report of a fuzz run or under Miri.
 
 fn main() -> std::io::Result<()> {
     let mut asked = std::env::args().skip(1);

@@ -2,28 +2,27 @@
 name = "spoilt"
 version.workspace = true
 edition.workspace = true
-description = "Every reader of Urtext over any bytes at all: what the tests over spoilt files and the fuzzer both run"
+description = "Runs every reader of Urtext over arbitrary bytes, for tests with spoilt files and for the fuzzer"
 license.workspace = true
 repository.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]
-# The readers run alone.
+# The decoders.
 bc7prep.workspace = true
 kraken.workspace = true
-lz4-block.workspace = true
 urtext-blocks.workspace = true
-# The blocks spoilt, and the right ones.
+# Makes valid blocks.
 kraken-fixtures.workspace = true
-# The readers of an engine's files, through every call a host makes.
+# The readers of Unreal's files.
 urtext-packages.workspace = true
 urtext-iostore.workspace = true
 urtext-mounted.workspace = true
 urtext-pak.workspace = true
 urtext-shaders.workspace = true
 urtext-unreal.workspace = true
-# The files that are spoilt, and the key of the encrypted ones.
+# Makes the files that are spoilt, and holds their key.
 urtext-unreal-fixtures.workspace = true
 
 [dev-dependencies]

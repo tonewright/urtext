@@ -12,13 +12,13 @@ rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]
-# The game a command line gives.
+# Opens the game that the command line gives.
 given.workspace = true
-# The readers of its files.
+# Reads its files.
 urtext-unreal.workspace = true
 
 [dev-dependencies]
-# The game its tests are given, made in memory.
+# Makes the files of the tests.
 urtext-unreal-fixtures.workspace = true
 
 [lints]

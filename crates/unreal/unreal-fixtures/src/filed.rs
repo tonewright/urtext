@@ -5,30 +5,30 @@ use crate::{Bundle, Held, W};
 
 const UNVERSIONED: u32 = 0x2000;
 
-/// How Unreal 5 writes a fixture's package in the files a pak keeps.
+/// How Unreal 5 writes a [`Bundle`] as the files of a pak.
 #[derive(Clone, Copy, Debug)]
 pub struct Filed {
-    /// The engine's file version its files are laid out by.
+    /// Unreal 5's file version, which decides the layout.
     pub version: i32,
-    /// Whether an import names the package it is of, as from 5.8 on, which shares 5.7's version.
+    /// Whether each import has a field for its package's name, as from Unreal 5.8 on. 5.7 has none, and the same file
+    /// version.
     pub placed: bool,
-    /// Whether it holds an import of Verse's after its exports, as one from 5.6 on may.
+    /// Whether a Verse import follows the exports, as one may from Unreal 5.6 on.
     pub celled: bool,
 }
 
 impl Filed {
-    /// The plain files of `version`.
+    /// Returns the plain layout of `version`, without the two options.
     pub fn of(version: i32) -> Filed {
         Filed { version, placed: false, celled: false }
     }
 }
 
-// What a package imports, one in another: an object's class, the import it lies in and its name.
+// The class, the outer import (0 for a package) and the name of each import.
 #[derive(Default)]
 struct Imports(Vec<(&'static str, i32, String)>);
 
 impl Imports {
-    // The import of `package`, listed where it is not yet.
     fn package(&mut self, package: &str) -> i32 {
         let at = self.0.iter().position(|held| held.1 == 0 && held.2 == package).unwrap_or_else(|| {
             self.0.push(("Package", 0, package.to_string()));
@@ -47,8 +47,8 @@ impl Imports {
 }
 
 impl Bundle {
-    /// The same package as a pak keeps it: its `.uasset` and its `.uexp`, its objects in order, stating its version where
-    /// this states one. What it imports comes first, in its order, each an object of a package.
+    /// Returns the `.uasset` and the `.uexp` of the package as a pak keeps it, with its exports in order. It states
+    /// `filed.version` if [`Bundle::stated`] is set. Panics if an import is not an object of a package.
     pub fn filed(&self, filed: &Filed) -> (Vec<u8>, Vec<u8>) {
         let (version, stated) = (filed.version, self.stated.is_some());
         let mut imports = Imports(self.imports.iter().map(|_| ("None", 0, String::new())).collect());
@@ -109,7 +109,7 @@ impl Bundle {
                 maps[3].u64(offset).u64(u64::MAX).u64(len).u64(len).u32(1).u32(flags);
             }
         }
-        // What lies after the exports: a cell where asked, then what no reader needs.
+        // After the exports come one Verse import, if asked for, and the depends map, four bytes an export.
         let cell = if filed.celled { 8 } else { 0 };
         let depends = cell + 4 * self.exports.len();
         let lens = [maps[0].at(), maps[1].at(), maps[2].at() + depends as u64, maps[3].at()];

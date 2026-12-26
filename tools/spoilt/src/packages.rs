@@ -6,10 +6,10 @@ use std::sync::LazyLock;
 
 use urtext_iostore::Header as Listing;
 use urtext_packages::{
-    find_value, texture_parameter_of, Buffers, DataTable, Departures, Frozen, Header, InlineMap, Lod, Mappings, Material, Package, PackageId, Payloads, Ranges, Refused, Scripts, Shared, SkeletalMesh, StaticMesh,
+    find_value, texture_parameter_of, Buffers, DataTable, Departures, Frozen, Header, InlineMap, Lod, Mappings, Material, Package, PackageId, Payloads, Refused, Scripts, Shared, SkeletalMesh, StaticMesh,
     Texture, Unprep,
 };
-use urtext_shaders::{texture_binds, ChunkId, ShaderCode, ShaderLibrary};
+use urtext_shaders::{texture_binds, ChunkId, Ranges, ShaderCode, ShaderLibrary};
 use urtext_unreal_fixtures::{five_mappings, LONGER_SECTIONS, STILL_DEPARTS};
 
 use crate::parted;
@@ -33,8 +33,8 @@ pub(crate) fn mapped() -> Mappings {
     Mappings::read(&five_mappings().bytes()).expect("the fixtures' own")
 }
 
-/// The readers of a package and of every object in it: [`crate::joined`]'s flags, whose first bit says whether the
-/// engine departs, its `.uasset` and its `.uexp`, which stands for its `.ubulk` too.
+/// Runs the reader of a pak's package and of its objects. The input is [`crate::joined`]: flags, the `.uasset`, and the
+/// `.uexp`, which is the `.ubulk` too. If the first flag is not set, the engine departs from Unreal's.
 pub fn package(input: &[u8]) -> bool {
     let Some((flags, uasset, uexp)) = parted(input) else { return false };
     let departures = if flags & 1 == 0 { &DEPARTING } else { &Departures::STOCK };
@@ -44,9 +44,11 @@ pub fn package(input: &[u8]) -> bool {
     true
 }
 
-/// The reader of a container's package and of every object in it: [`crate::joined`]'s flags as [`package`] takes them, the
-/// package, and what its container keeps apart, read as the engine's own objects, those after a game's mappings, and as its
-/// list of packages.
+/// Runs the reader of a container's package and of its objects. The input is [`crate::joined`]: flags, the package, and
+/// what its container keeps apart. The second flag says that the ids it imports from are known.
+///
+/// What is apart is read as the engine's own objects and as the container's header. It may be a joined input itself:
+/// with flags 5 a game's mappings come first, and with flags 4 it is Unreal 4's names and objects.
 pub fn bundle(input: &[u8]) -> bool {
     let Some((flags, bytes, apart)) = parted(input) else { return false };
     let departures = if flags & 1 == 0 { &DEPARTING } else { &Departures::STOCK };
@@ -134,7 +136,7 @@ fn buffers<'p>(lod: &Lod, payloads: &Payloads<'p>) -> Option<Buffers<'p>> {
     Some(buffers)
 }
 
-/// The reader of a game's mappings: each class's properties by their numbers, and their types.
+/// Runs the reader of a mappings file, and looks up the properties of three classes.
 pub fn mappings(input: &[u8]) -> bool {
     let Ok(read) = Mappings::read(input) else { return false };
     for name in ["Lamp", "Hat", "Clothing"] {
@@ -147,7 +149,6 @@ pub fn mappings(input: &[u8]) -> bool {
     true
 }
 
-// A container's shader library, each of its groups the one chunk.
 struct Grouped<'a>(&'a [u8], &'a [u8]);
 
 impl Ranges for Grouped<'_> {
@@ -167,8 +168,8 @@ impl ShaderCode for Grouped<'_> {
     }
 }
 
-/// The reader of a shader library: its maps looked for in its own bytes, and every map's shaders fetched. One of a
-/// container is [`crate::joined`]'s flags 6, its list, and the group its shaders lie in.
+/// Runs the reader of a shader library. The input is a library file, or [`crate::joined`] with flags 6: a container's
+/// list and the one chunk that stands for each of its groups.
 pub fn library(input: &[u8]) -> bool {
     match parted(input) {
         Some((6, list, group)) => listed(&mut Grouped(list, group), input),
@@ -188,7 +189,8 @@ fn listed(code: &mut impl ShaderCode, input: &[u8]) -> bool {
     true
 }
 
-/// What a shader binds: [`crate::joined`]'s two files, the tables before a shader's code and those after it.
+/// Runs the reader of a shader's texture bindings. The input is [`crate::joined`]: unused flags, the tables before the
+/// shader's code, and the data after it.
 pub fn shader(input: &[u8]) -> bool {
     let Some((_, head, tail)) = parted(input) else { return false };
     let Ok(binds) = texture_binds(head, tail) else { return false };

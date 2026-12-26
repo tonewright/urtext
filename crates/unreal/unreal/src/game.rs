@@ -5,7 +5,7 @@ use std::fmt;
 use std::sync::OnceLock;
 
 use read_at::ReadAt;
-use urtext_mounted::{ChunkId, ChunkKind, Member, Mounted, PackageId, Ranges, Reader, Refused};
+use urtext_mounted::{read_once, ChunkId, ChunkKind, Member, Mounted, PackageId, Ranges, Reader, Refused};
 use urtext_packages::{Departures, Header, Mappings, Scripts, Shared};
 
 use crate::apart::Apart;
@@ -13,18 +13,18 @@ use crate::opened::{Opened, Work};
 use crate::shared::Shaders;
 use crate::Worker;
 
-// The most read to name what one package imports. Many chunks may lie in one place, so a small container could else be read
-// over and over; a real package's come to a small part of this.
+// The most bytes read to name what one package imports; a real package takes a small part of this. Many chunks can
+// share the same bytes, so without a limit a small container could have them read over and over.
 const LINKED: usize = if cfg!(test) { 1 << 18 } else { 1 << 30 };
-// What is read of a container's package at first: a block of it, which holds the header of most and the whole of many.
+// How much of a container's package is read at first: one block, which holds most headers and many whole packages.
 const FIRST: u64 = 64 << 10;
 
-/// A game's files, with what its packages are read by. Any number of threads read it, each with a [`Worker`].
+/// A game's mounted files, and how to read its packages. Any number of threads can read it, each with a [`Worker`].
 pub struct Game<S> {
     files: Mounted<S>,
     departures: Departures,
     mappings: Option<Mappings>,
-    // The engine's own objects, read once a container's package is; none where no container keeps them.
+    // The engine's own objects, read for the first package of a container. `None` if no container holds them.
     scripts: OnceLock<Result<Option<Scripts>, Refused>>,
 }
 
@@ -35,25 +35,27 @@ impl<S> fmt::Debug for Game<S> {
 }
 
 impl<S: ReadAt> Game<S> {
-    /// The game whose files are `files`, its packages departing from the engine's as `departures` says.
+    /// Creates a game from its mounted `files`. `departures` says how its packages differ from the stock engine's.
     pub fn new(files: Mounted<S>, departures: Departures) -> Game<S> {
         Game { files, departures, mappings: None, scripts: OnceLock::new() }
     }
 
-    /// Reads by `mappings` the properties of the packages that keep no property's name.
+    /// Sets the mappings, which give the properties of packages that were cooked without property names.
     pub fn with_mappings(self, mappings: Mappings) -> Game<S> {
         Game { mappings: Some(mappings), ..self }
     }
 
-    /// Its files.
+    /// Returns the mounted files.
     pub fn files(&self) -> &Mounted<S> {
         &self.files
     }
 
-    /// The package at `path`, with its header read and no more; none where none is held there. `path` is its file's (its
-    /// `.uasset` or `.umap`), or, where no file has it, the one the game names it by (`/Game/…/T_Hair_D`), as a
-    /// [`Reference`](urtext_packages::Reference) does. Of a container's, what it imports is not named until it is [linked](Opened::link); refused with
-    /// [`Refused::NoScripts`] where the game's global container is not mounted.
+    /// Opens the package at `path` and reads its header only. Returns `None` if there is no such package. `path` is
+    /// that of its `.uasset` or `.umap` file, or the name the game gives it (`/Game/…/T_Hair_D`), as in a
+    /// [`Reference`](crate::Reference).
+    ///
+    /// A container's package fails with [`Refused::NoScripts`] if the game's global container is not mounted. What it
+    /// imports from other packages may have no name until [`Opened::link`] or [`Opened::load`] is called.
     pub fn package<'w>(&'w self, path: &str, worker: &'w mut Worker) -> Result<Option<Opened<'w, S>>, Refused> {
         let Some(path) = (if path.starts_with('/') && !self.files.holds(path) { self.files.package_named(path) } else { Some(path) }) else { return Ok(None) };
         let Worker { reader, path: held, header, objects, linked, bulk, optional, unprep } = worker;
@@ -78,12 +80,11 @@ impl<S: ReadAt> Game<S> {
         Ok(Some(Opened { header: read, game: self, whole: whole.then_some(&header[..]), work }))
     }
 
-    /// The shader library at `path`, a `.ushaderbytecode`; none where none is held there.
+    /// Opens the shader library at `path`, a `.ushaderbytecode` file. Returns `None` if there is no such file.
     pub fn shaders<'w>(&'w self, path: &'w str, worker: &'w mut Worker) -> Result<Option<Shaders<'w, S>>, Refused> {
         Shaders::of(&self.files, path, &mut worker.reader)
     }
 
-    /// Names what `package` imports from the packages a container holds, read into `out`; one no container holds is passed by.
     pub(crate) fn link(&self, package: &mut Header, reader: &mut Reader, out: &mut Vec<u8>) -> Result<(), Refused> {
         let mut read = 0;
         for id in package.unlinked() {
@@ -91,7 +92,7 @@ impl<S: ReadAt> Game<S> {
             head(member, out)?;
             read += out.len();
             if read > LINKED {
-                return Err(Refused::Layout("the headers of what a package imports"));
+                return Err(Refused::Layout("the size of the imported packages' headers"));
             }
             package.link(id, &Header::in_container(out, Shared { scripts: self.scripts(reader)?, imported: None }, &self.departures)?);
         }
@@ -99,15 +100,7 @@ impl<S: ReadAt> Game<S> {
     }
 
     fn scripts(&self, reader: &mut Reader) -> Result<Option<&Scripts>, Refused> {
-        let scripts = match self.scripts.get() {
-            Some(scripts) => scripts,
-            None => match self.listing(reader) {
-                // A source that fails once may not the next time.
-                Err(Refused::Io(kind)) => return Err(Refused::Io(kind)),
-                read => self.scripts.get_or_init(|| read),
-            },
-        };
-        Ok(scripts.as_ref().map_err(Clone::clone)?.as_ref())
+        read_once(&self.scripts, || self.listing(reader))
     }
 
     fn listing(&self, reader: &mut Reader) -> Result<Option<Scripts>, Refused> {
@@ -123,7 +116,6 @@ impl<S: ReadAt> Game<S> {
     }
 }
 
-// The start of a container's package, its header at the least, and whether that is all of it.
 fn head<S: ReadAt>(mut member: Member<S>, out: &mut Vec<u8>) -> Result<bool, Refused> {
     member.range(0, member.len().min(FIRST) as usize, out)?;
     let header = Header::header_len(out)?;

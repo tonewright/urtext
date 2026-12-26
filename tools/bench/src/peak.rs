@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-/// The most memory this process has held, in MB.
 pub fn spelled() -> String {
     held().map_or("unknown".into(), |bytes| format!("{} MB", bytes / 1_000_000))
 }
@@ -22,7 +21,8 @@ fn held() -> Option<u64> {
     }
     let size = std::mem::size_of::<Counters>() as u32;
     let mut counters = Counters { size, ..Counters::default() };
-    // `Counters` is PROCESS_MEMORY_COUNTERS, field for field, and says its own size.
+    // SAFETY: `Counters` matches `PROCESS_MEMORY_COUNTERS` field for field. The pointer is to a live local of `size`
+    // bytes, and the call writes no more than the `size` it is given.
     let read = unsafe { K32GetProcessMemoryInfo(GetCurrentProcess(), &mut counters, size) };
     (read != 0).then_some(counters.peak as u64)
 }

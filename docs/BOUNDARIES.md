@@ -1,37 +1,34 @@
-# What is Urtext's
+# What belongs in Urtext
 
-**Status:** built, 2026-12-25. What belongs in Urtext and what in its host, what each hands the other, and where a change is made.
+**Status:** built, 2026-12-26. What Urtext does, what the program using it (its host) does, and what the host provides.
 
-## Where a change belongs
+Urtext knows how an engine stores a thing. The host knows what the thing means to a game, a mod or a tool.
 
-Urtext says how an engine stores a thing. What the thing is to a game, a mod or a tool is its host's.
-
-| Change | Home |
+| Task | Done by |
 | :--- | :--- |
-| How a container lists, encrypts and packs its files, and how several mount over each other | Urtext, the engine's folder |
-| A codec, or a rearrangement an encoder makes | Urtext, `base` |
-| What a cooked object states: a texture's levels, a mesh's sections, a material's parameters | Urtext, the engine's folder |
-| A way a game's engine differs from the stock one | Urtext: a field, and the code it turns on |
-| Which game differs so | the host, which sets the field |
-| Where a game is installed, which folders its paks lie in, listing them | the host |
-| Keys: finding, asking for, storing or hiding them | the host |
-| Which of a folder's files are paks and containers, which `.ucas` goes with which, and which mounts over which | Urtext, told their names |
-| Which files a package lies in, and the headers of those it imports from | Urtext, read once the host asks for its objects, or to link it |
-| Opening a file, holding it closed while a game runs, reading ahead | the host, behind `ReadAt` |
-| Threads, and at what priority they run | the host: many read one `Game` at once, each with a `Worker` |
-| What an asset means: a texture's role, a character's parts, a table's rows | the host |
-| Writing PNG, glTF or a pak | nobody's here yet ([DESIGN](DESIGN.md), Left out) |
+| Listing, decrypting and decompressing a container's files, and mounting several over each other | Urtext, in the engine's folder |
+| Codecs, and undoing what an encoder rearranged | Urtext, in `base` |
+| What an object states: a texture's mips, a mesh's sections, a material's parameters | Urtext, in the engine's folder |
+| Reading a format that a game changed | Urtext: a field, and the code it turns on |
+| Knowing which game made that change | the host, which sets the field |
+| Finding an installed game and listing its folders | the host |
+| Finding, asking for, storing and hiding keys | the host |
+| Telling which files of a folder are archives, which `.ucas` belongs to which `.utoc`, and their mount order | Urtext, from the file names |
+| Finding the files of a package, and the headers of the packages it imports | Urtext, when the host asks for its objects |
+| Opening files, keeping them closed while a game runs, reading ahead | the host, through `ReadAt` |
+| Threads and their priority | the host |
+| What an asset means: a texture's role, a character's parts, the rows of a table | the host |
+| Writing PNG, glTF or paks | not Urtext |
 
-## What the host hands over
+## What the host provides
 
-- **Bytes**, by `read_at::ReadAt`: as many as asked for, from an offset, or an error. The error's kind comes back in
-  `Refused::Io`, so a host that holds a file back while a game runs knows its own refusal.
-- **Keys**, 32 bytes each. Which one opens a container is Urtext's to try; one none opens is refused by the name its footer
-  gives the key.
-- **Mappings**: a game's `.usmap`, where its packages keep no property names. Which file is right for a game is the
-  host's to know: one of another build reads as nonsense or is refused, and nothing in it says so. It names no package,
-  so a class or a struct is found by its name alone. Where neither a container's package nor its departures state an
-  engine, the file's is taken.
-- **Departures**: `PakDepartures` for its paks, and `Departures` for its packages. The `STOCK` of each is the engine's
-  own.
-- **What to keep** of an index, a folder at a time. A tool that reads one folder need hold no path of the rest.
+- **Bytes**, through `read_at::ReadAt`: a range at an offset, or an error. `Refused::Io` returns the kind of that error,
+  so a host that blocks reads while a game runs recognises its own error.
+- **Keys**, 32 bytes each. Urtext tries each one. If none opens an archive, the error names the key the archive asks
+  for.
+- **Mappings**: the game's `.usmap` file, for packages without property names. Only the host can know which file is
+  right: one from another build gives wrong values or an error. If neither the package nor `Departures` states an engine
+  version, the version in the mappings is used.
+- **Departures** from the engine's formats: `PakDepartures` for paks and `Departures` for packages. `STOCK` is the
+  engine's own format.
+- **A filter** for the index, asked once for each folder. A tool that reads one folder keeps only its paths in memory.

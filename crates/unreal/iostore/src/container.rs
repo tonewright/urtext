@@ -10,7 +10,7 @@ use urtext_index::{region, Keep, Key, Keys, Paths};
 use crate::directory::walk;
 use crate::table::Table;
 
-/// A chunk of a container.
+/// A chunk of a [`Container`]: where it lies, not its bytes. An [`Extractor`](crate::Extractor) reads those.
 #[derive(Clone, Copy)]
 pub struct Chunk<'c> {
     pub(crate) container: &'c Container,
@@ -24,31 +24,31 @@ impl fmt::Debug for Chunk<'_> {
 }
 
 impl Chunk<'_> {
-    /// What names it.
+    /// The chunk's id.
     pub fn id(&self) -> ChunkId {
         let table = &self.container.table;
         let [name @ .., kind] = table.id(self.n as usize);
         ChunkId { name, kind: ChunkKind::told(kind, table.renumbered()) }
     }
 
-    /// How many bytes it holds once read.
+    /// The chunk's size in bytes, uncompressed.
     pub fn size(&self) -> u64 {
         self.container.table.extent(self.n as usize).1
     }
 
-    /// Where it begins among all its container's bytes: a disk is read forwards in this order.
+    /// The chunk's offset in the container's uncompressed data. The `.ucas` files hold the chunks in this order.
     pub fn place(&self) -> u64 {
         self.container.table.extent(self.n as usize).0
     }
 }
 
-/// The name of the `.ucas` file that is part `n` of the container whose `.utoc` is named `stem`.
+/// Returns the name of `.ucas` file `n` of a container, whose `.utoc` file is called `stem` without the extension.
 pub fn part_name(stem: &str, n: usize) -> String {
     if n == 0 { format!("{stem}.ucas") } else { format!("{stem}_s{n}.ucas") }
 }
 
-/// A container opened from its `.utoc`: where each chunk lies in its `.ucas` files, and the paths of those a file was
-/// cooked to, the key it was opened with kept for its chunks.
+/// An opened container: the place of each chunk in the `.ucas` files, the paths of the chunks that are files, and the
+/// key that decrypts them.
 pub struct Container {
     pub(crate) table: Table,
     pub(crate) key: Option<Key>,
@@ -63,9 +63,11 @@ impl fmt::Debug for Container {
 }
 
 impl Container {
-    /// Reads `toc`, a `.utoc`, and keeps the paths `keep` takes; its paths are decrypted where they are encrypted with
-    /// the first of `keys` that opens them. Refused where it is encrypted and none does, or it lists no path to try one
-    /// on.
+    /// Reads the table of contents from `toc`, a `.utoc` file, and keeps the paths that `keep` selects. The keys are
+    /// tried in order if the container is encrypted.
+    ///
+    /// Fails with [`Refused::NoKey`] if no key opens an encrypted container. One that lists no paths always fails so,
+    /// as nothing in it tells whether a key is right.
     pub fn open(toc: &dyn ReadAt, keys: &Keys, keep: &dyn Keep) -> Result<Container, Refused> {
         let table = Table::read(toc)?;
         let key = match (table.encrypted, table.directory) {
@@ -87,52 +89,52 @@ impl Container {
         Ok(Container { table, key, paths, files })
     }
 
-    /// The number the engine knows the container by.
+    /// The engine's id for the container. Its header chunk has the same number.
     pub fn number(&self) -> u64 {
         self.table.id
     }
 
-    /// The GUID its table names its key by.
+    /// The GUID that names the container's key.
     pub fn guid(&self) -> Guid {
         self.table.guid
     }
 
-    /// How many `.ucas` files hold its chunks, each named by [`part_name`].
+    /// The number of `.ucas` files, each named by [`part_name`].
     pub fn parts(&self) -> usize {
         self.table.partitions as usize
     }
 
-    /// How many files with a path it keeps.
+    /// The number of files kept, which are the chunks with a path.
     pub fn len(&self) -> usize {
         self.paths.len()
     }
 
-    /// Whether it keeps none.
+    /// Whether no file was kept.
     pub fn is_empty(&self) -> bool {
         self.paths.is_empty()
     }
 
-    /// Its files' paths from the root every container mounts at, by the number [`Container::file`] takes.
+    /// Returns each file's number, which [`Container::file`] takes, and its path from the root every archive mounts at.
     pub fn paths(&self) -> impl Iterator<Item = (usize, &str)> + '_ {
         self.paths.iter().enumerate()
     }
 
-    /// File `n`'s path, as [`Container::paths`] gives it; empty for a number past them.
+    /// Returns the path of file `n`, or an empty string if there is no such file.
     pub fn path(&self, n: usize) -> &str {
         self.paths.get(n)
     }
 
-    /// The chunk that is file `n`.
+    /// Returns the chunk that holds file `n`.
     pub fn file(&self, n: usize) -> Option<Chunk<'_>> {
         self.files.get(n).map(|&n| Chunk { container: self, n })
     }
 
-    /// Every chunk, those with no path too.
+    /// Returns every chunk, including those with no path.
     pub fn chunks(&self) -> impl Iterator<Item = Chunk<'_>> + '_ {
         (0..self.table.len() as u32).map(|n| Chunk { container: self, n })
     }
 
-    /// The chunk of `id`, by the hash the engine wrote in the table, or by halves where it wrote none.
+    /// Returns the chunk whose id is `id`.
     pub fn find(&self, id: &ChunkId) -> Option<Chunk<'_>> {
         let mut raw = [0; 12];
         raw[..11].copy_from_slice(&id.name);

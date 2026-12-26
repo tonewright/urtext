@@ -2,7 +2,7 @@
 name = "urtext-fuzz"
 version = "0.0.0"
 edition = "2021"
-description = "A fuzz target for each reader of Urtext, run by cargo-fuzz"
+description = "The fuzz targets of Urtext's readers, run by cargo-fuzz"
 license = "GPL-3.0-or-later"
 publish = false
 
@@ -28,13 +28,6 @@ bench = false
 [[bin]]
 name = "runs"
 path = "targets/runs.rs"
-test = false
-doc = false
-bench = false
-
-[[bin]]
-name = "lz4"
-path = "targets/lz4.rs"
 test = false
 doc = false
 bench = false

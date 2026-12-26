@@ -6,17 +6,17 @@ use std::borrow::Cow;
 use urtext_cursor::{Cursor, Refused};
 use urtext_mappings as mappings;
 
-// More names than any type is written with, one in another.
+// More names than any type nests.
 const MOST: usize = 64;
 
-/// A property's type, as the mappings of its game say it or as its tag does.
+// A property's type, from the game's mappings or from its tag.
 #[derive(Clone, Copy)]
 pub(crate) enum Kind<'t, 'p> {
     Mapped(mappings::Kind<'p>),
     Named(&'p Header<'p>, &'t [Node]),
 }
 
-// A name of a type, and how many of the types after it are its own.
+// A name in a type, and how many of the types after it are its parameters.
 #[derive(Clone, Copy)]
 pub(crate) struct Node {
     pub(crate) name: Name,
@@ -25,7 +25,7 @@ pub(crate) struct Node {
 
 const NO_NODE: Node = Node { name: Name { index: 0, number: 0 }, inner: 0 };
 
-/// A tag's type; one of few names, as most are, takes no room of its own.
+// Most types have at most three names, which take no heap memory.
 pub(crate) struct Nodes {
     few: [Node; 3],
     len: usize,
@@ -67,9 +67,9 @@ impl std::ops::Deref for Nodes {
 
 pub(crate) enum Shape<'t, 'p> {
     Plain(&'p str),
-    // Unnamed where its tag says it is one and no more.
+    // `None` if the tag does not say which struct.
     Struct(Option<&'p str>),
-    // The number it is written as, where it is not by name.
+    // The type of the number it is written as, or `None` if it is written as a name.
     Enum(Option<Kind<'t, 'p>>, &'p str),
     Array(Kind<'t, 'p>),
     Set(Kind<'t, 'p>),
@@ -117,12 +117,11 @@ impl<'t, 'p> Kind<'t, 'p> {
         }
     }
 
-    /// Whether it is a struct whose name has a number, as an author's own may.
+    // Whether it is a struct whose name has a number, as one that an author made may have.
     pub(crate) fn numbered(self) -> bool {
         matches!(self, Kind::Named(_, nodes) if inner(nodes).is_some_and(|nodes| nodes[0].name.number != 0))
     }
 
-    /// The name of `value` where it is an enumeration the mappings hold.
     pub(crate) fn enumerated(self, value: i64) -> Option<&'p str> {
         match self {
             Kind::Mapped(kind) => kind.enumerated(value),
@@ -130,19 +129,14 @@ impl<'t, 'p> Kind<'t, 'p> {
         }
     }
 
-    /// What it is called where its value is left unread: a struct's own name, or its kind's.
     pub(crate) fn called(self) -> Cow<'p, str> {
         if let (Kind::Named(package, nodes), Shape::Struct(Some(_))) = (self, self.shape()) {
             return inner(nodes).map(|nodes| package.spelled(nodes[0].name)).unwrap_or_default();
         }
         match self.shape() {
             Shape::Struct(name) => name.unwrap_or("StructProperty").into(),
-            Shape::Plain(name) => name.into(),
-            Shape::Enum(..) => "EnumProperty".into(),
             Shape::Array(of) => format!("an array of {}", of.kind()).into(),
-            Shape::Set(_) => "SetProperty".into(),
-            Shape::Optional(_) => "OptionalProperty".into(),
-            Shape::Map(..) => "MapProperty".into(),
+            _ => self.kind().into(),
         }
     }
 
@@ -159,7 +153,7 @@ impl<'t, 'p> Kind<'t, 'p> {
     }
 }
 
-// The first type in `nodes`' own: its own node and all in it.
+// The first parameter of a type: its node and all those nested in it.
 fn inner(nodes: &[Node]) -> Option<&[Node]> {
     let (own, rest) = nodes.split_first()?;
     if own.inner == 0 { None } else { rest.get(..span(rest)?) }
@@ -181,7 +175,7 @@ fn span(nodes: &[Node]) -> Option<usize> {
     None
 }
 
-/// Reads a type as Unreal 5 writes one from 5.4 on: each name, and how many of those after it are its own.
+// How a tag states its type from Unreal 5.4 on.
 pub(crate) fn complete(c: &mut Cursor, package: &Header, nodes: &mut Nodes) -> Result<(), Refused> {
     nodes.clear();
     while span(nodes).is_none() {

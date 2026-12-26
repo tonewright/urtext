@@ -1,8 +1,7 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Lists, takes out and shows what a game's files hold, as their engine wrote them. It is made on `urtext-unreal` alone,
-//! as any tool may be.
+//! Lists, extracts and shows the files of an Unreal Engine game. It uses only the public interface of `urtext-unreal`.
 
 mod extract;
 mod json;
@@ -17,15 +16,14 @@ use given::{Given, OPTIONS};
 const COMMANDS: &str = "list, extract or show";
 const USAGE: &str = "usage: urtext <command> [options] <folder or @file>...
 
-  list                     the path of every file, one a line
-  extract --to <folder>    writes each file there, at its path, over what is there
-  show                     what each package holds, an object of JSON a line
-  help                     this
-  version                  the version of this program
+  list                     prints the path of every file, one per line
+  extract --to <folder>    writes every file into the folder, overwriting existing files
+  show                     prints the contents of each package as one line of JSON
+  help                     prints this
+  version                  prints the version of this program
 
 Options:";
 
-// What a command came to: how many files it found, and how many of them it could not read.
 struct Done {
     found: usize,
     refused: usize,
@@ -49,7 +47,7 @@ fn main() -> ExitCode {
 }
 
 fn said(text: &str) -> ExitCode {
-    // Whoever reads it may have seen enough.
+    // The reader may close the pipe early, which is no error.
     _ = writeln!(std::io::stdout(), "{text}");
     ExitCode::SUCCESS
 }
@@ -57,8 +55,8 @@ fn said(text: &str) -> ExitCode {
 fn run(mut words: impl Iterator<Item = String>) -> Result<Done, String> {
     let command = words.next().unwrap_or_default();
     if !["list", "extract", "show"].contains(&&command[..]) {
-        let why = if command.is_empty() { "say what to do".to_string() } else { format!("{command} is no command") };
-        return Err(format!("{why}: {COMMANDS}; `urtext help` says more"));
+        let why = if command.is_empty() { "no command given".to_string() } else { format!("unknown command {command}") };
+        return Err(format!("{why}: expected {COMMANDS}; see `urtext help`"));
     }
     let (mut given, mut to) = (Given::default(), None);
     while let Some(word) = words.next() {
@@ -69,7 +67,7 @@ fn run(mut words: impl Iterator<Item = String>) -> Result<Done, String> {
         }
     }
     if command == "extract" && to.is_none() {
-        return Err("--to names the folder to write in".into());
+        return Err("extract needs --to <folder>".into());
     }
     let (game, unopened) = given.open()?;
     for (name, why) in &unopened {
@@ -82,12 +80,12 @@ fn run(mut words: impl Iterator<Item = String>) -> Result<Done, String> {
         _ => list(&game, &mut out),
     };
     let mut done = done.and_then(|done| out.flush().map(|()| done)).or_else(|why| match why.kind() {
-        // Whoever read it has seen enough.
+        // The pipe was closed early. One file found keeps the message below from being printed.
         std::io::ErrorKind::BrokenPipe => Ok(Done { found: 1, refused: 0 }),
         _ => Err(why.to_string()),
     })?;
     if done.found == 0 && unopened.is_empty() {
-        eprintln!("no file there is one asked for");
+        eprintln!("no file matches");
         done.refused += 1;
     }
     done.refused += unopened.len();

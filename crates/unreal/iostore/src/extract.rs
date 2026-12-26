@@ -9,11 +9,11 @@ use urtext_cursor::Refused;
 use crate::table::{Block, Table};
 use crate::Chunk;
 
-// What is read at once, and the most read past between two blocks to keep it one read.
+// The most bytes read in one call, and the most read and dropped between two blocks to read both in one call.
 const BATCH: u64 = 4 << 20;
 const GAP: u64 = 4 << 10;
 
-/// What reads a container's chunks, keeping its buffers and its decoders from one chunk to the next: one a worker.
+/// Reads the chunks of a container. Keep one per thread, as it reuses its buffers and decoders.
 #[derive(Default)]
 pub struct Extractor {
     stored: Vec<u8>,
@@ -27,13 +27,14 @@ impl fmt::Debug for Extractor {
 }
 
 impl Extractor {
-    /// The bytes of `chunk` into `out`; `parts` are its container's `.ucas` files in order.
+    /// Reads the whole of `chunk` into `out`, replacing its content. `parts` are the container's `.ucas` files in
+    /// order.
     pub fn read<S: ReadAt>(&mut self, parts: &[S], chunk: Chunk, out: &mut Vec<u8>) -> Result<(), Refused> {
         self.read_range(parts, chunk, 0, chunk.size(), out)
     }
 
-    /// The `len` bytes of `chunk` from `from`, into `out`: only the blocks that hold them are read and decoded.
-    /// `out` is left empty where it is refused.
+    /// Reads `len` bytes of `chunk` from offset `from` into `out`, replacing its content. Only the blocks that hold
+    /// them are read and decoded. `out` is left empty if this fails.
     pub fn read_range<S: ReadAt>(&mut self, parts: &[S], chunk: Chunk, from: u64, len: u64, out: &mut Vec<u8>) -> Result<(), Refused> {
         let made = self.fill(parts, chunk, from, len, out);
         out.truncate(if made.is_ok() { len as usize } else { 0 });
@@ -109,8 +110,8 @@ fn taken(table: &Table, block: &Block) -> u64 {
     if table.encrypted { block.stored.next_multiple_of(16) } else { block.stored }
 }
 
-// Room is made for the whole range before its first block is read, so each must hold its part of it, in bytes its file has
-// and no other block does.
+// Room for the whole range is made before the first block is read. So every block is checked first: it must decode to
+// its part of the range, lie inside its file, and not overlap the block before it.
 fn checked<S: ReadAt>(table: &Table, parts: &[S], first: u64, last: u64, end: u64) -> Result<(), Refused> {
     if last >= table.blocks() {
         return Err(Refused::Layout("a chunk's place"));

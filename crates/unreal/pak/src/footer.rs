@@ -16,8 +16,8 @@ struct Shape {
     versions: &'static [u32],
 }
 
-// Every footer from Unreal 4.20 on, told apart by where its magic lies: a later version writes more around it. Two
-// engines state version 8, and the earlier has room for four codecs' names and writes a codec in one byte.
+// Every footer from Unreal 4.20 on, told apart by the place of the magic number, as later versions write more around
+// it. Two releases write version 8: the earlier has room for four codec names and stores a codec in one byte.
 const SHAPES: [Shape; 5] = [
     Shape { len: NAMED, versions: &[8, 10, 11, 12] },
     Shape { len: NAMED + 1, versions: &[9] },

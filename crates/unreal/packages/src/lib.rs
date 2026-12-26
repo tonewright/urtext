@@ -1,10 +1,11 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Unreal Engine's cooked packages read without the engine: a package's names, imports and exports, a pak's or a
-//! container's, and what its objects hold: any object's properties, a texture's levels, a skeletal or static mesh's
-//! sections and buffers, a skeleton, a material's or an instance's textures; and of Unreal 4's, a material's shader
-//! maps. What a game's engine changed is stated by its [`Departures`].
+//! Reads Unreal Engine's cooked packages without the engine.
+//!
+//! A package comes from a pak or an IoStore container. The crate reads its names, imports and exports, and any object's
+//! properties. It also reads textures, skeletal and static meshes, skeletons, materials and data tables and, for Unreal
+//! 4, the shader maps inside a material. [`Departures`] states what a game changed in its engine.
 
 #![warn(missing_debug_implementations)]
 
@@ -56,7 +57,7 @@ pub use shader_maps::{texture_parameter_of, InlineMap};
 pub use skeleton::{Bone, Pose};
 pub use static_mesh::StaticMesh;
 pub use texture::{dxgi, Level, Texture, Unprep};
-pub use urtext_cursor::{Guid, Ranges, Refused};
+pub use urtext_cursor::{Guid, Refused};
 pub use urtext_mappings::Mappings;
 pub use urtext_ids::PackageId;
 pub use value::Value;

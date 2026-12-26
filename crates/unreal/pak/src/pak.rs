@@ -9,14 +9,14 @@ use urtext_blocks::Codecs;
 use urtext_cursor::{Cursor, Guid, Refused};
 use urtext_index::{mount_point, region, Paths};
 
-// The first version whose index encodes its entries and keeps its paths apart.
+// From this version an index encodes its entries and keeps its paths in an index of their own.
 const ENCODED: u32 = 10;
-// The place 4.26's directory index gives a delete record, `FPakEntryLocation::Invalid`.
+// The place that 4.26's directory index gives a delete record, `FPakEntryLocation::Invalid`.
 const DELETED: i32 = i32::MIN;
-// The first version whose directory names its files in UTF-8, with no null after them; its folders keep theirs.
+// From this version the directory index names files in UTF-8 with no null at the end. Its folders keep the null.
 const BARE: u32 = 12;
 
-/// A pak opened: its files' paths and where each lies, the key it was opened with kept for its entries.
+/// An opened pak: the paths of its files, the place of each, and the key that decrypts them.
 pub struct Pak {
     pub(crate) guid: Guid,
     pub(crate) key: Option<Key>,
@@ -37,8 +37,9 @@ impl fmt::Debug for Pak {
 }
 
 impl Pak {
-    /// Reads `source`'s footer and indexes, decrypted where they are encrypted with the first of `keys` that opens
-    /// them, and keeps the files `keep` takes; `departures` is how its game's paks differ.
+    /// Reads the footer and the index of the pak in `source`, and keeps the files that `keep` selects. `departures`
+    /// says how the game's paks differ from the stock engine's. The keys are tried in order if the index is encrypted,
+    /// and this fails with [`Refused::NoKey`] if none opens it.
     pub fn open(source: &dyn ReadAt, keys: &Keys, departures: PakDepartures, keep: &dyn Keep) -> Result<Pak, Refused> {
         let Footer { guid, encrypted, version, index, methods, method } = Footer::read(source, departures.version)?;
         let mut first = [0u8; 16];
@@ -103,11 +104,10 @@ impl Pak {
         }
         let directory = (c.u64()?, c.u64()?);
         c.skip(20)?;
-        let encoded = c.count()?;
-        self.encoded = c.take(encoded)?.to_vec();
+        self.encoded = c.elements(1)?.1.to_vec();
         for _ in 0..c.count()? {
             if self.departures.bits_reordered {
-                return Err(Refused::unsupported("an entry not encoded"));
+                return Err(Refused::unsupported("a pak entry that is not encoded"));
             }
             self.loose.push(Entry::record(c, Method::Word)?);
         }
@@ -132,38 +132,37 @@ impl Pak {
         Ok(())
     }
 
-    /// The GUID its footer names its key by.
+    /// The GUID that names the pak's key.
     pub fn guid(&self) -> Guid {
         self.guid
     }
 
-    /// How many files it holds.
+    /// The number of files kept.
     pub fn len(&self) -> usize {
         self.paths.len()
     }
 
-    /// Whether it holds none.
+    /// Whether no file was kept.
     pub fn is_empty(&self) -> bool {
         self.paths.is_empty()
     }
 
-    /// Its files' paths from the root the paks mount at, by the number [`Pak::entry`] takes.
+    /// Returns each file's number, which [`Pak::entry`] takes, and its path from the root every pak mounts at.
     pub fn paths(&self) -> impl Iterator<Item = (usize, &str)> + '_ {
         self.paths.iter().enumerate()
     }
 
-    /// File `n`'s path, as [`Pak::paths`] gives it; empty for a number past them.
+    /// Returns the path of file `n`, or an empty string if there is no such file.
     pub fn path(&self, n: usize) -> &str {
         self.paths.get(n)
     }
 
-    /// The paths of its delete records, whatever `keep` took: a patch pak's word that each file is gone from every pak
-    /// mounted under it.
+    /// Returns the paths that a patch pak deletes from the paks mounted below it, whether or not `keep` selected them.
     pub fn deleted(&self) -> impl Iterator<Item = &str> + '_ {
         self.deleted.iter()
     }
 
-    /// Where file `n` lies.
+    /// Returns the entry of file `n`. Fails with [`Refused::Layout`] if there is no such file.
     pub fn entry(&self, n: usize) -> Result<Entry, Refused> {
         let &at = self.places.get(n).ok_or(Refused::Layout("a file number"))?;
         if at < 0 {

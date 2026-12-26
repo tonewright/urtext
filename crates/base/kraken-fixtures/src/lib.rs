@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Blocks of Kraken's family made in memory for tests, part by part as `kraken` reads them: a quantum, its chunks, its
-//! entropy streams, and each codec's runs with what they decode to. It writes what a decoder must take, not what an encoder would choose.
+//! Makes blocks of Oodle's Kraken, Mermaid and Leviathan in memory, to test the `kraken` crate. The blocks are valid,
+//! but not what a real encoder would choose to write.
 
 mod arrays;
 mod bits;
@@ -13,7 +13,7 @@ mod mermaid;
 mod stated;
 
 pub use arrays::{arrays, gathered};
-pub use huffman::{huffman, MOST_SYMBOLS};
+pub use huffman::{coded, huffman};
 pub use leviathan::{Leviathan, Written};
 pub use lz::{Back, Lz, Run};
 pub use mermaid::{Mermaid, Step};
@@ -22,18 +22,18 @@ pub use stated::Distances;
 /// The header byte that names Kraken.
 pub const KRAKEN: u8 = 6;
 
-/// The header byte that names Mermaid, and Selkie.
+/// The header byte that names Mermaid and Selkie.
 pub const MERMAID: u8 = 10;
 
 /// The header byte that names Leviathan.
 pub const LEVIATHAN: u8 = 12;
 
-/// `payload`, the chunks of one quantum, as a block of Kraken under its header.
+/// Returns a Kraken block of one quantum, whose chunks are `payload`.
 pub fn quantum(payload: &[u8]) -> Vec<u8> {
     quantum_of(KRAKEN, payload)
 }
 
-/// `payload`, the chunks of one quantum, as a block under a header that names `codec`.
+/// Returns a block of one quantum, whose header names `codec` and whose chunks are `payload`.
 pub fn quantum_of(codec: u8, payload: &[u8]) -> Vec<u8> {
     let v = payload.len() - 1;
     let mut out = vec![0x8c, codec, (v >> 16) as u8, (v >> 8) as u8, v as u8];
@@ -41,10 +41,10 @@ pub fn quantum_of(codec: u8, payload: &[u8]) -> Vec<u8> {
     out
 }
 
-/// How many bytes a chunk makes at most.
+/// The most bytes a chunk decodes to.
 pub const CHUNK: usize = 1 << 17;
 
-// An LZ chunk of `payload` as a block, after the eight bytes it opens with or a whole chunk of others, stored.
+// A block's first LZ chunk begins with eight stored bytes. Any other follows a whole chunk, stored here.
 fn block_of(codec: u8, before: &[u8], mode: u8, payload: &[u8]) -> Vec<u8> {
     let chunks = match before.len() {
         8 => chunk(mode, &[before, payload].concat()),
@@ -54,8 +54,8 @@ fn block_of(codec: u8, before: &[u8], mode: u8, payload: &[u8]) -> Vec<u8> {
     quantum_of(codec, &chunks)
 }
 
-/// An entropy stream of `kind` (0 stored, 1 tANS, 2 and 4 Huffman, 3 run lengths, 5 nested) decoding to `size` bytes,
-/// which a stored one takes from `packed`.
+/// Returns an entropy stream that holds `packed` and decodes to `size` bytes. `kind` is 0 for stored, 1 for tANS, 2 and
+/// 4 for Huffman, 3 for run lengths and 5 for nested streams. For kind 0, `size` is ignored.
 pub fn stream(kind: u8, packed: &[u8], size: usize) -> Vec<u8> {
     let mut out = if kind == 0 {
         vec![(packed.len() >> 16) as u8, (packed.len() >> 8) as u8, packed.len() as u8]
@@ -69,8 +69,9 @@ pub fn stream(kind: u8, packed: &[u8], size: usize) -> Vec<u8> {
     out
 }
 
-/// An LZ chunk of `payload`, whose literals are written as `mode` says: each added to the byte its last match stood back
-/// where it is 0, as they are where it is 1, and more ways in Leviathan. A stored chunk where `payload` is as long as what it decodes to.
+/// Returns an LZ chunk that holds `payload`. `mode` says how the literals are stored: 0 adds each to the byte at the
+/// last match's distance, and 1 stores them as they are. Leviathan has more modes, in the order of [`Written::ALL`]. A
+/// chunk whose `payload` is as long as what it decodes to is read as a stored chunk.
 pub fn chunk(mode: u8, payload: &[u8]) -> Vec<u8> {
     let used = payload.len();
     let mut out = vec![0x80 | mode << 3 | (used >> 16) as u8 & 7, (used >> 8) as u8, used as u8];

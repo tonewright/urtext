@@ -9,10 +9,9 @@ use urtext_index::{mount_point, Keep, Paths};
 const NONE: u32 = u32::MAX;
 const FOLDER: usize = 16;
 const FILE: usize = 12;
-// The engine's own ceiling on a path is 1,024 characters, each of up to three bytes here.
+// The engine's own limit on a path is 1,024 characters, each of up to three bytes here.
 const LONGEST: usize = 3 * 1024;
 
-/// The files a directory index lists and `keep` keeps: their paths, and the chunk each is.
 pub(crate) fn walk(bytes: &[u8], chunks: usize, keep: &dyn Keep) -> Result<(Paths, Vec<u32>), Refused> {
     let mut c = Cursor::new(bytes);
     let mount = c.named()?;
@@ -29,7 +28,6 @@ pub(crate) fn walk(bytes: &[u8], chunks: usize, keep: &dyn Keep) -> Result<(Path
 
     let (mut paths, mut places) = (Paths::of(bytes.len()), Vec::new());
     let (mut walked, mut listed) = (0, 0);
-    // Each folder waits by its number and by how much of the path before it is the folder it lies in.
     let mut waiting = vec![(0, folder.len())];
     while let Some((at, within)) = waiting.pop() {
         walked += 1;
@@ -74,8 +72,7 @@ pub(crate) fn walk(bytes: &[u8], chunks: usize, keep: &dyn Keep) -> Result<(Path
 }
 
 fn entries<'a, const N: usize>(c: &mut Cursor<'a>) -> Result<&'a [[u8; N]], Refused> {
-    let n = c.count()?;
-    Ok(c.take(n.checked_mul(N).ok_or(Refused::Short)?)?.as_chunks().0)
+    Ok(c.elements(N)?.1.as_chunks().0)
 }
 
 fn words<const N: usize, const W: usize>(entry: &[u8; N]) -> [u32; W] {

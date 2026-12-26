@@ -20,7 +20,7 @@ impl Stream {
     }
 }
 
-// The streams of a chunk one after another, each left in the input where it is stored and unpacked into `scratch` where not.
+// The streams of a chunk, one after another. A stored stream stays in the input; any other is decoded into `scratch`.
 pub(crate) struct Reading<'a, 's> {
     pub(crate) input: &'a [u8],
     pub(crate) src: usize,
@@ -34,8 +34,7 @@ impl<'a, 's> Reading<'a, 's> {
         Reading { input, src, end, scratch, used: 0 }
     }
 
-    // Where in `window` the chunk at `pos` goes on. A window opens with eight bytes as they are, so that a match has
-    // something to lie in.
+    // A window opens with eight bytes stored as they are, so that the first match has something to copy.
     pub(crate) fn begin(&mut self, window: &mut [u8], pos: usize) -> Res<usize> {
         if pos > 0 {
             return Ok(pos);
@@ -78,7 +77,6 @@ impl<'a, 's> Reading<'a, 's> {
         Ok(stream)
     }
 
-    // As many streams as `into` holds, gathered from interleaved ones, together no longer than `bound`.
     pub(crate) fn streams(&mut self, into: &mut [Stream], bound: usize) -> Res<()> {
         let rest = &mut self.scratch[self.used..];
         let (out, nested) = rest.split_at_mut(bound.min(rest.len()));

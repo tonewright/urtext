@@ -5,23 +5,26 @@ use std::collections::HashMap;
 
 use zlib_rs::{compress_bound, compress_slice, DeflateConfig, ReturnCode};
 
-/// A codec a fixture is packed by.
+/// A codec for compressed blocks.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Packing {
-    /// An Oodle block that stores its bytes.
+    /// Oodle, as a block that stores its bytes uncompressed.
     Oodle,
-    /// LZ4, a bare block.
+    /// LZ4, as a bare block.
     Lz4,
-    /// Deflate in Zlib's frame.
+    /// Deflate in a Zlib frame.
     Zlib,
-    /// Deflate in Gzip's frame.
+    /// Deflate in a Gzip frame.
     Gzip,
     /// Zstandard.
     Zstd,
 }
 
 impl Packing {
-    /// The name a container gives it.
+    /// Every codec.
+    pub const ALL: [Packing; 5] = [Packing::Oodle, Packing::Lz4, Packing::Zlib, Packing::Gzip, Packing::Zstd];
+
+    /// Returns the codec's name as a pak or a container states it.
     pub fn name(self) -> &'static str {
         match self {
             Packing::Oodle => "Oodle",
@@ -32,7 +35,7 @@ impl Packing {
         }
     }
 
-    /// `data` as one block.
+    /// Returns `data` as one block.
     pub fn pack(self, data: &[u8]) -> Vec<u8> {
         match self {
             Packing::Oodle => [&[0x4c, 0x06][..], data].concat(),
@@ -49,6 +52,12 @@ impl Packing {
     }
 }
 
+/// Returns `len` bytes that repeat after 251, so long runs compress, except as [`Packing::Oodle`]. Seeds below 251
+/// differ.
+pub fn patterned(len: usize, seed: usize) -> Vec<u8> {
+    (0..len).map(|n| ((n * 31 + seed * 7) % 251) as u8).collect()
+}
+
 fn deflated(data: &[u8], window_bits: i32) -> Vec<u8> {
     let mut out = vec![0; compress_bound(data.len()) + 32];
     let (made, end) = compress_slice(&mut out, data, DeflateConfig { window_bits, ..DeflateConfig::default() });
@@ -56,7 +65,7 @@ fn deflated(data: &[u8], window_bits: i32) -> Vec<u8> {
     made.to_vec()
 }
 
-// A block ends on literals, its last match twelve bytes or more before them.
+// LZ4 requires a block to end in at least 5 literals, and its last match to start at least 12 bytes before the end.
 fn lz4(data: &[u8]) -> Vec<u8> {
     let (mut out, mut seen) = (Vec::new(), HashMap::new());
     let (mut from, mut at) = (0, 0);

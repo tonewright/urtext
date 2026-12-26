@@ -6,8 +6,8 @@ use std::path::Path;
 
 use urtext_unreal::{archives, All, Departures, Game, Key, Keys, Mappings, Mounted, OnDisk, PakDepartures, Refused};
 
-/// The game whose paks and containers lie in `folder`. `URTEXT_KEYS` may hold its keys, a space between them, and
-/// `URTEXT_USMAP` the path of its mappings.
+/// Opens the game whose paks and IoStore containers are in `folder`. The environment variable `URTEXT_KEYS` may hold
+/// its keys, separated by spaces, and `URTEXT_USMAP` the path of its mappings.
 pub fn open(folder: &str) -> Result<Game<OnDisk>, Box<dyn Error>> {
     let keys: Keys = std::env::var("URTEXT_KEYS").unwrap_or_default().split_whitespace().map(str::parse::<Key>).collect::<Result<_, _>>()?;
     let mut files = Vec::new();
@@ -21,7 +21,7 @@ pub fn open(folder: &str) -> Result<Game<OnDisk>, Box<dyn Error>> {
     for archive in archives(files) {
         match archive.open(&keys, PakDepartures::STOCK, &All) {
             Ok(()) => mounted.mount(archive),
-            // A game may ship paks whose key is not out yet.
+            // A game may ship paks before it releases their key.
             Err(why @ Refused::NoKey(_)) => eprintln!("{} is left out: {why}", archive.name()),
             Err(why) => return Err(format!("{}: {why}", archive.name()).into()),
         }

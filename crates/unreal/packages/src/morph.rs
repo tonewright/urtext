@@ -8,22 +8,22 @@ use crate::versions::Versions;
 use crate::{property, Buffers, Export, Header, Package, Reference, SkeletalMesh};
 use urtext_cursor::{Cursor, Refused};
 
-// Unreal 5.5, the first to name the file each level was made from, and 5.7, the first that may be packed.
+// Unreal 5.5 is the first to name the file each level was made from, and 5.7 the first that may pack the movement.
 const SOURCED: i32 = 1013;
 const PACKED: i32 = 1018;
 
-/// A shape a mesh's vertices move to: its name, and what it moves at each level.
+/// A morph target of a skeletal mesh: a shape that its vertices move to.
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 pub struct MorphTarget<'a> {
-    /// Its name (`E_Close`).
+    /// The morph target's name (`E_Close`).
     pub name: String,
-    /// How many vertices it moves at each level it holds, the first level first.
+    /// The number of vertices it moves at each level of detail that it has, most detailed level first.
     pub entries: Vec<u32>,
-    /// The first level's sections it moves, by place; one the level does not hold moves nothing drawn.
+    /// The indices of the first level's sections that it moves. One past the last section moves nothing.
     pub sections: Vec<i32>,
-    /// How far it moves each vertex of the level the walk was asked to keep; none where it was asked for none, and where the
-    /// cook kept none, or packed it in a way not known.
+    /// How far it moves the vertices of the level whose buffers were given to [`SkeletalMesh::morphs`]. `None` if no
+    /// buffers were given, if the cook kept no movement, or if it packed the movement in an unknown way.
     pub moved: Option<Movement<'a>>,
 }
 
@@ -31,19 +31,20 @@ pub struct MorphTarget<'a> {
 #[derive(Clone, Debug, Default, PartialEq)]
 #[non_exhaustive]
 pub struct Morphs<'a> {
-    /// How many of them move each section of its first level, in section order; one the level does not hold counts nowhere.
+    /// The number of morph targets that move each section of the first level, in section order.
     pub moving: Vec<u32>,
-    /// Each, in the order the mesh lists them, which the engine's morph pass holds them in: none where the list, or a listed
-    /// target past its first level, does not read.
+    /// The morph targets, in the order the mesh lists them, which is also their order in the engine's morph pass. Empty
+    /// if the list does not read, or if a listed target does not read past its first level.
     pub targets: Vec<MorphTarget<'a>>,
 }
 
 impl SkeletalMesh {
-    /// Its morph targets, which lie in it in `package`, its own. Given the buffers of one of its levels, each keeps how far it
-    /// moves each vertex of that level: as it says itself, or where the cook packed it for the graphics card, as the buffers
-    /// do, a little rounded. It is then refused, all
-    /// of it, where what is packed does not read, moves more vertices than its target says or one the level does not hold:
-    /// asked without buffers, the rest is given still.
+    /// Reads the mesh's morph targets from `package`, the package the mesh was read from.
+    ///
+    /// If `moved`, the buffers of one of the mesh's levels, is given, [`MorphTarget::moved`] is read for that level.
+    /// The movement comes from the target or, if the cook packed it for the GPU, from the buffers, slightly rounded.
+    /// The call then fails if packed movement does not read, moves more vertices than its target states, or moves one
+    /// that the level does not have. Without buffers the rest still reads.
     pub fn morphs<'a>(&self, package: &Package<'a>, moved: Option<&Buffers<'a>>) -> Result<Morphs<'a>, Refused> {
         let (mesh, uexp) = (package.object(self.number).ok_or(Refused::Layout("a skeletal mesh of another package"))?, package.bytes());
         let package = package.header();
@@ -72,7 +73,7 @@ impl SkeletalMesh {
         if let Some(buffers) = moved {
             from_card(&mut targets, buffers)?;
         }
-        // The cook leaves out what rounds to nothing, and adds none.
+        // Packing leaves out what rounds to zero and adds nothing.
         let more = |target: &MorphTarget, level: usize| target.moved.is_some_and(|moved| moved.len() > target.entries.get(level).map_or(0, |&moves| moves as usize));
         if asked.is_some_and(|(level, _)| targets.iter().any(|target| more(target, level))) {
             return Err(Refused::Layout("a morph target's vertices"));
@@ -81,7 +82,6 @@ impl SkeletalMesh {
     }
 }
 
-// Gives each of `targets` that kept none of its own how far `buffers`, their level's, say it moves their vertices.
 fn from_card<'a>(targets: &mut [MorphTarget<'a>], buffers: &Buffers<'a>) -> Result<(), Refused> {
     if targets.iter().all(|target| target.moved.is_some()) {
         return Ok(());
@@ -93,8 +93,8 @@ fn from_card<'a>(targets: &mut [MorphTarget<'a>], buffers: &Buffers<'a>) -> Resu
     Ok(())
 }
 
-// How an engine writes a morph target: Unreal 5's own way, the file it was made from after each level, and its movement
-// packed after them all.
+// How an engine writes a morph target: in Unreal 5's layout, with the source file after each level, and with the
+// movement packed after all levels.
 #[derive(Clone, Copy)]
 struct Form {
     five: bool,
@@ -102,13 +102,12 @@ struct Form {
     packed: bool,
 }
 
-// The forms a package may write one in.
 fn forms(versions: Versions) -> &'static [Form] {
     const FORMS: [Form; 4] = [Form { five: false, sourced: false, packed: false }, Form { five: true, sourced: false, packed: false }, Form { five: true, sourced: true, packed: false }, Form { five: true, sourced: true, packed: true }];
     &FORMS[versions.passed(&[Versions::FIVE, SOURCED, PACKED])]
 }
 
-// `asked` is the level whose movement is kept, and how many vertices it has.
+// `asked` is the level whose movement is kept, and its vertex count.
 fn morph_target<'a>(package: &Header, export: &Export, uexp: &'a [u8], asked: Option<(usize, u32)>) -> Result<(MorphTarget<'a>, bool), Refused> {
     let mut c = Cursor::new(package.data(export, uexp)?);
     property::object(&mut c, package, export)?;
@@ -116,8 +115,8 @@ fn morph_target<'a>(package: &Header, export: &Export, uexp: &'a [u8], asked: Op
     let name = package.spelled(export.name).into_owned();
     match forms(package.versions) {
         &[form] => levels(&mut c, name, form, asked),
-        // It ends where its object does in its own form alone, but for one of no levels, alike in several. Where it is spoilt
-        // past its first level it ends so in none, and that level stands if every form reads it alike.
+        // Only the right form ends where the object does, but a target without levels reads alike in several. A damaged
+        // one ends there in none: its first level is taken if every form reads the same sections from it.
         forms => {
             let read: Vec<_> = forms.iter().filter_map(|&form| {
                 let mut c = c.clone();
@@ -133,12 +132,11 @@ fn morph_target<'a>(package: &Header, export: &Export, uexp: &'a [u8], asked: Op
     }
 }
 
-// The target, and whether every level past its first reads.
+// Also returns whether every level past the first reads.
 fn levels<'a>(c: &mut Cursor<'a>, name: String, form: Form, asked: Option<(usize, u32)>) -> Result<(MorphTarget<'a>, bool), Refused> {
     let cooked = form.packed && c.bool()?;
     let count = c.count()?;
     let mut target = MorphTarget { name, entries: Vec::new(), sections: Vec::new(), moved: None };
-    // Of a level it does not hold it moves nothing.
     target.moved = asked.filter(|asked| asked.0 >= count).map(|_| Movement::NONE);
     let kept = |level: usize| asked.filter(|asked| asked.0 == level).map(|asked| asked.1);
     if count != 0 {
@@ -169,16 +167,15 @@ fn levels<'a>(c: &mut Cursor<'a>, name: String, form: Form, asked: Option<(usize
     Ok((target, further))
 }
 
-// What a target says of a level: how many vertices it moves, in which sections, and where asked and kept, how far.
 struct Level<'a> {
     moves: u32,
     sections: Vec<i32>,
     moved: Option<Movement<'a>>,
 }
 
-// `kept` is how many vertices it has, where its movement is asked for.
+// `kept` is the level's vertex count, if its movement is asked for.
 fn level<'a>(c: &mut Cursor<'a>, form: Form, kept: Option<u32>) -> Result<Level<'a>, Refused> {
-    // Whether the cook kept no more than how many it moves.
+    // The cook may keep only the number of vertices moved.
     let stripped = form.five && c.bool()?;
     let moves = c.u32()?;
     let moved = Movement::whole(c, if stripped { 0 } else { moves as usize }, kept)?;

@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! What every reader of Unreal's files stands on: how the engine writes a number, a string and a count, a file read by
-//! range, and why a file is not read.
+//! What all readers of Unreal's files share: a [`Cursor`] that reads numbers and strings as the engine writes them,
+//! [`Ranges`] for files read a part at a time, and [`Refused`], the reasons a file is not read.
 
 #![warn(missing_debug_implementations)]
 
@@ -15,13 +15,13 @@ pub use ranges::Ranges;
 use std::borrow::Cow;
 use std::fmt;
 
-/// A GUID, as the engine writes one: an object's own, or what a pak or a container names its key by, all zero where that is
-/// its game's main key.
+/// A GUID, as the engine writes one. Paks and containers name their encryption key by a GUID, which is all zeros for
+/// the game's main key.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub struct Guid(pub [u8; 16]);
 
 impl Guid {
-    /// Spelled as key lists name it: its four little-endian words in upper-case hex.
+    /// Returns the GUID as lists of keys write it: its four little-endian words in upper-case hexadecimal.
     pub fn spelled(&self) -> String {
         self.0.as_chunks::<4>().0.iter().map(|word| format!("{:08X}", u32::from_le_bytes(*word))).collect()
     }
@@ -39,38 +39,39 @@ impl fmt::Debug for Guid {
     }
 }
 
-/// Why a file is not read.
+/// The reason a file was not read.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum Refused {
-    /// It ends before what it states does.
+    /// The file ends before the data it states.
     Short,
-    /// It is not the kind of file it was read as.
+    /// The file is not of the kind it was read as.
     Magic,
-    /// A version this reader does not know, of a pak, a container or a package.
+    /// The pak, container or package is of a version that this library does not know.
     Version(u32),
-    /// None of the keys brought opens the pak or container that names its key by this GUID.
+    /// No key of the caller's opens the pak or container. The GUID is its name for the key it needs.
     NoKey(Guid),
-    /// The key that opened an index's first block does not open the rest.
+    /// The key that opened the first block of an index does not open the rest.
     WrongKey,
-    /// A compression this reader does not decode, by the name its container gives it.
+    /// A compression that this library does not decode, by the name its container gives it.
     Compression(String),
-    /// A compressed block that does not decode.
+    /// A compressed block does not decode.
     Corrupt,
-    /// A field that cannot hold what it states, by what it is: the file is damaged, or its engine writes it another way.
+    /// The field that the text names is malformed: the file is damaged, or its engine writes the field another way.
     Layout(&'static str),
-    /// Something this reader knows of and does not read, by what it is.
+    /// Something this library recognises but does not read, named by the text.
     Unsupported(Cow<'static, str>),
-    /// A class or a struct the game's mappings do not hold, by its name.
+    /// The game's mappings lack the class or struct of this name.
     Unmapped(String),
-    /// A container's package, whose classes only the game's global container (`global.utoc`) names, where none is mounted.
+    /// The game's global container (`global.utoc`), which names the classes of all containers' packages, is not
+    /// mounted.
     NoScripts,
-    /// A package whose properties need the game's mappings to read.
+    /// The package was cooked without property names, and no mappings were given.
     Unversioned,
-    /// What the releases that could have cooked its package write differently, where nothing says which did: stating the
-    /// engine's version may settle it.
+    /// The engine releases that could have cooked the package write this data differently, and nothing in it tells them
+    /// apart. Stating the engine's version may help.
     Unsure,
-    /// A virtual texture, whose tiles this reader does not read.
+    /// The texture is a virtual texture, whose tiles are not read.
     Virtual,
     /// The source failed to read.
     Io(std::io::ErrorKind),
@@ -79,20 +80,20 @@ pub enum Refused {
 impl fmt::Display for Refused {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Refused::Short => f.write_str("it ends before what it states"),
-            Refused::Magic => f.write_str("it is not an Unreal file of this kind"),
-            Refused::Version(version) => write!(f, "version {version} is not read"),
-            Refused::NoKey(guid) => write!(f, "none of the keys opens it; it names its key {guid}"),
-            Refused::WrongKey => f.write_str("the key does not open it"),
-            Refused::Compression(name) => write!(f, "{name} compression is not read"),
-            Refused::Corrupt => f.write_str("a block does not decompress"),
+            Refused::Short => f.write_str("the file ends too early"),
+            Refused::Magic => f.write_str("this is not an Unreal file of the expected kind"),
+            Refused::Version(version) => write!(f, "version {version} is not supported"),
+            Refused::NoKey(guid) => write!(f, "no key fits; the file asks for the key named {guid}"),
+            Refused::WrongKey => f.write_str("the key opens only part of the index"),
+            Refused::Compression(name) => write!(f, "{name} compression is not supported"),
+            Refused::Corrupt => f.write_str("a compressed block is damaged"),
             Refused::Layout(what) => write!(f, "{what} is malformed"),
-            Refused::Unsupported(what) => write!(f, "{what} is not read yet"),
-            Refused::Unmapped(name) => write!(f, "the mappings do not hold {name}"),
-            Refused::NoScripts => f.write_str("the game's global container, global.utoc, is not mounted, and it alone names the classes"),
-            Refused::Unversioned => f.write_str("its properties need the game's mappings"),
-            Refused::Unsure => f.write_str("releases that could have written it write this differently, and nothing says which did"),
-            Refused::Virtual => f.write_str("a virtual texture is not read"),
+            Refused::Unsupported(what) => write!(f, "{what} is not supported"),
+            Refused::Unmapped(name) => write!(f, "the mappings do not contain {name}"),
+            Refused::NoScripts => f.write_str("the game's global container (global.utoc) is not mounted, so classes have no names"),
+            Refused::Unversioned => f.write_str("the game's mappings are needed to read this package's properties"),
+            Refused::Unsure => f.write_str("the engine version is needed: several versions fit this package, and they store this data differently"),
+            Refused::Virtual => f.write_str("virtual textures are not supported"),
             Refused::Io(kind) => write!(f, "{kind}"),
         }
     }
@@ -101,7 +102,7 @@ impl fmt::Display for Refused {
 impl std::error::Error for Refused {}
 
 impl Refused {
-    /// [`Refused::Unsupported`], of `what`.
+    /// Creates a [`Refused::Unsupported`] that names `what`.
     pub const fn unsupported(what: &'static str) -> Refused {
         Refused::Unsupported(Cow::Borrowed(what))
     }

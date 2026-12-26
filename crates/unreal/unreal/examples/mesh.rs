@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Writes a skeletal or static mesh's first level to an OBJ file, a group for each section:
+//! Writes the first level of a skeletal or static mesh to an OBJ file, with a group for each section:
 //! `cargo run --example mesh -- <folder of paks> /Game/Body/SK_Body body.obj`
 
 mod folder;
@@ -27,7 +27,8 @@ fn main() -> Result<(), Box<dyn Error>> {
     for vertex in 0..buffers.vertex_count() {
         let ([x, y, z], [nx, ny, nz, _]) = (buffers.position(vertex).unwrap_or_default(), buffers.normal(vertex).unwrap_or_default());
         let [u, v] = buffers.uv(vertex, 0).unwrap_or_default();
-        // The engine's space is left-handed with Z up, and OBJ's right-handed with Y up; its pictures are upside down.
+        // The engine's space is left-handed with Z up, and OBJ's is right-handed with Y up. V runs down in the engine
+        // and up in OBJ.
         writeln!(out, "v {x} {z} {y}\nvn {nx} {nz} {ny}\nvt {u} {}", 1.0 - v)?;
     }
     for (n, section) in first.sections.iter().enumerate() {

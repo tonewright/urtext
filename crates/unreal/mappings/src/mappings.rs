@@ -8,11 +8,11 @@ use std::ops::Range;
 use urtext_names::folded;
 
 pub(crate) const NONE: u32 = u32::MAX;
-// The classes one descends from, deeper than any; those that name each other as parents end here.
+// More ancestors than any class has. Classes that name each other as parents stop here.
 const DEEPEST: usize = 256;
 
-/// The properties of every class and struct of a game, and the values of its enumerations, as one `.usmap` file states
-/// them.
+/// A game's classes and structs with their properties, and its enumerations with their values, read from one `.usmap`
+/// file.
 #[derive(Default)]
 pub struct Mappings {
     pub(crate) names: Names,
@@ -20,13 +20,13 @@ pub struct Mappings {
     pub(crate) fields: Vec<Stored>,
     pub(crate) types: Vec<Type>,
     pub(crate) values: Vec<(i64, u32)>,
-    // By a name's number: the struct and the enumeration it names.
+    // Both are indexed by the number of a name: the struct, and the enumeration's values, that it names.
     pub(crate) struct_of: Vec<u32>,
     pub(crate) enum_of: Vec<Range<u32>>,
     pub(crate) version: Option<i32>,
 }
 
-// Every name end to end, and for each text the engine takes for one the first number that has it.
+// All names in one string. `first` maps a name, ASCII case ignored, to the first number that has it.
 #[derive(Default)]
 pub(crate) struct Names {
     pub(crate) text: String,
@@ -72,8 +72,8 @@ impl Names {
 }
 
 impl Mappings {
-    /// The class or struct named `name`, whatever its case, without the `U`, `A` or `F` the engine's code writes before it
-    /// (`Texture2D`).
+    /// Returns the class or struct called `name`, ignoring ASCII case. The name has no `U`, `A` or `F` before it,
+    /// unlike in the engine's code: `Texture2D`.
     pub fn schema(&self, name: &str) -> Option<Schema<'_>> {
         self.schema_of(self.names.find(name)?)
     }
@@ -83,8 +83,8 @@ impl Mappings {
         Some(Schema { mappings: self, held: self.structs.get(at as usize)? })
     }
 
-    /// The name of `value` in the enumeration named `name`, without the enumeration's: the first, where it has several, as
-    /// the engine writes it.
+    /// Returns the name of `value` in the enumeration called `name`, without the enumeration's own name before it. If
+    /// several names have that value, returns the first, as the engine does.
     pub fn enumerated(&self, name: &str, value: i64) -> Option<&str> {
         self.value_of(self.names.find(name)?, value)
     }
@@ -95,17 +95,17 @@ impl Mappings {
         (held == value).then(|| self.names.get(name))
     }
 
-    /// The engine's file version the game was made at, where the file states it: Unreal 5's from 1000 on.
+    /// The engine's file version that the mappings were made for, if stated. Versions of Unreal 5 begin at 1000.
     pub fn version(&self) -> Option<i32> {
         self.version
     }
 
-    /// How many classes and structs it holds.
+    /// The number of classes and structs.
     pub fn len(&self) -> usize {
         self.structs.len()
     }
 
-    /// Whether it holds none.
+    /// Whether there are no classes or structs.
     pub fn is_empty(&self) -> bool {
         self.structs.is_empty()
     }
@@ -121,7 +121,7 @@ fn to_usize(range: &Range<u32>) -> Range<usize> {
     range.start as usize..range.end as usize
 }
 
-/// A class's or a struct's properties, by the number the engine gives each: its own first, then its parent's.
+/// The properties of a class or a struct, by the number the engine gives each: its own first, then its parent's.
 #[derive(Clone, Copy)]
 pub struct Schema<'m> {
     mappings: &'m Mappings,
@@ -134,18 +134,18 @@ impl fmt::Debug for Schema<'_> {
     }
 }
 
-/// A property a [`Schema`] numbers.
+/// A property of a [`Schema`].
 #[derive(Clone, Copy, Debug)]
 pub struct Field<'m> {
-    /// Its name.
+    /// The property's name.
     pub name: &'m str,
-    /// Its place in a fixed array of its class (`Layers[4]`), 0 where it is none.
+    /// The element's index if the property is a fixed array (`Layers[4]`), whose elements each have a number, else 0.
     pub index: u8,
-    /// Its type.
+    /// The property's type.
     pub kind: Kind<'m>,
 }
 
-/// A property's type.
+/// The type of a property. [`Kind::shape`] says which it is.
 #[derive(Clone, Copy)]
 pub struct Kind<'m> {
     mappings: &'m Mappings,
@@ -155,34 +155,34 @@ pub struct Kind<'m> {
 /// What a [`Kind`] is.
 #[derive(Clone, Copy, Debug)]
 pub enum Shape<'m> {
-    /// A type of its own, as the engine names it (`IntProperty`, `ObjectProperty`).
+    /// A type without parts, by the engine's name for it (`IntProperty`, `ObjectProperty`).
     Plain(&'static str),
-    /// A struct, by its name.
+    /// A struct, by name.
     Struct(&'m str),
-    /// An enumeration: the number it is written as, and its name.
+    /// An enumeration: the number type it is stored as, and its name.
     Enum(Kind<'m>, &'m str),
-    /// An array of these.
+    /// An array of this type.
     Array(Kind<'m>),
-    /// A set of these.
+    /// A set of this type.
     Set(Kind<'m>),
-    /// One of these, or none.
+    /// An optional value of this type.
     Optional(Kind<'m>),
-    /// A map from the first to the second.
+    /// A map from the first type to the second.
     Map(Kind<'m>, Kind<'m>),
 }
 
 impl<'m> Schema<'m> {
-    /// Its name.
+    /// The name of the class or struct.
     pub fn name(&self) -> &'m str {
         self.mappings.names.get(self.held.name)
     }
 
-    /// The class or struct it adds its properties to, where the file holds it.
+    /// Returns the parent class or struct, if there is one and the mappings hold it.
     pub fn parent(&self) -> Option<Schema<'m>> {
         self.mappings.schema_of(self.held.parent)
     }
 
-    /// The property numbered `slot`; none where no property a package could hold has that number.
+    /// Returns the property numbered `slot`. Returns `None` if the mappings state no property of that number.
     pub fn field(&self, slot: u32) -> Option<Field<'m>> {
         let (mut schema, mut slot) = (*self, slot);
         for _ in 0..DEEPEST {
@@ -203,7 +203,7 @@ impl<'m> Schema<'m> {
 }
 
 impl<'m> Kind<'m> {
-    /// What it is.
+    /// Returns what the type is.
     pub fn shape(&self) -> Shape<'m> {
         let kind = |of| Kind { mappings: self.mappings, of };
         let name = |n| if n == NONE { "" } else { self.mappings.names.get(n) };
@@ -218,7 +218,7 @@ impl<'m> Kind<'m> {
         }
     }
 
-    /// The properties of the struct it is, where it is one the file holds.
+    /// Returns the properties of the struct. Returns `None` if the type is not a struct, or if the mappings lack it.
     pub fn schema(&self) -> Option<Schema<'m>> {
         match self.mappings.types[self.of as usize] {
             Type::Struct(name) => self.mappings.schema_of(name),
@@ -226,7 +226,7 @@ impl<'m> Kind<'m> {
         }
     }
 
-    /// The name of `value` where it is an enumeration, as [`Mappings::enumerated`] gives it.
+    /// Returns the name of `value`, as [`Mappings::enumerated`] does. Returns `None` if the type is not an enumeration.
     pub fn enumerated(&self, value: i64) -> Option<&'m str> {
         match self.mappings.types[self.of as usize] {
             Type::Enum(_, name) => self.mappings.value_of(name, value),

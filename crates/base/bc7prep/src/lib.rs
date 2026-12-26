@@ -2,55 +2,57 @@
 // SPDX-FileCopyrightText: 2026 stringwright, changed
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Oodle Texture's BC7Prep undone. BC7Prep stores a level's BC7 blocks grouped by mode, each mode's fields split into
-//! runs that compress better, and a nibble a block saying its mode; undoing it gives the blocks exactly. A port of
-//! CUE4Parse's decoder (Apache-2.0, `LICENSE-APACHE`), rewritten in Rust and checked against it on synthetic payloads
-//! but for mode 7's p-bits in the switched colour space, which it truncates.
+//! Undoes Oodle Texture's BC7Prep, which rearranges a texture level's BC7 blocks so that they compress better.
+//!
+//! BC7Prep groups the blocks by BC7 mode, splits the fields of each mode into runs, and stores the mode of every block
+//! in four bits. This is a port to Rust of CUE4Parse's decoder (Apache-2.0, `LICENSE-APACHE`), checked against it on
+//! synthetic payloads. They differ in mode 7 with the switched colour space, where CUE4Parse loses two of the p-bits.
 
 #![warn(missing_debug_implementations)]
 
 mod bits;
 mod modes;
 
-/// The ten modes a payload's header counts: BC7's eight, a block copied whole, and a solid colour.
+/// The number of modes a [`Header`] counts: the eight of BC7, blocks copied whole, and blocks of one colour.
 pub const MODES: usize = 10;
 
 const SIZES: [usize; MODES] = [16, 16, 16, 16, 16, 16, 16, 16, 16, 4];
 const SPLIT: [usize; MODES] = [8, 8, 12, 12, 6, 8, 8, 12, 0, 0];
 const SWITCH_COLOURSPACE: u32 = 1 << 16;
 
-/// What a level's header states: the blocks of each mode, and the flags Oodle Texture encoded it with.
+/// The BC7Prep header of a texture level.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Header {
-    /// The blocks of each mode, in mode order.
+    /// The number of blocks of each mode.
     pub modes: [u32; MODES],
-    /// Oodle Texture's flags: a bit a mode whose fields are split into two runs, and the colour space switched.
+    /// Oodle Texture's flags: bit `n` if the fields of mode `n` are split into two runs, bit 16 if the colour space is
+    /// switched.
     pub flags: u32,
 }
 
 impl Header {
-    /// The blocks the level holds.
+    /// The number of blocks in the level.
     pub fn blocks(&self) -> usize {
         self.modes.iter().map(|&n| n as usize).sum()
     }
 
-    /// The bytes its payload holds: each mode's blocks, then a nibble a block.
+    /// The size of the payload in bytes: the blocks of each mode, then four bits for each block.
     pub fn payload_len(&self) -> usize {
         self.modes.iter().zip(SIZES).map(|(&n, size)| n as usize * size).sum::<usize>() + self.blocks().div_ceil(2)
     }
 
-    /// Whether the header stores any block rearranged; a level without is stored as its blocks.
+    /// Whether the header counts any blocks. If it counts none, the level is stored as plain BC7 blocks.
     pub fn rearranged(&self) -> bool {
         self.modes.iter().any(|&n| n != 0)
     }
 }
 
-/// Why a payload was not undone.
+/// The reason a payload was not decoded.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Refused {
-    /// The payload is shorter than its header says.
+    /// The payload is shorter than its header states.
     Short,
-    /// The nibbles name a mode a different number of times than the header counts.
+    /// The modes stored in the payload do not match the counts in the header.
     Counts,
 }
 
@@ -65,14 +67,14 @@ impl std::fmt::Display for Refused {
 
 impl std::error::Error for Refused {}
 
-/// Undoes payloads, its lists of block numbers by mode kept from one level to the next.
+/// Decodes payloads. It keeps its buffers, so reuse one for every level.
 #[derive(Debug, Default)]
 pub struct Decoder {
     lists: [Vec<u32>; MODES],
 }
 
 impl Decoder {
-    /// The BC7 blocks `payload` holds under `header`, written to `out`, which is cleared first.
+    /// Restores the BC7 blocks of `payload` into `out`, replacing what it held. `out` is unchanged if this fails.
     pub fn decode(&mut self, header: &Header, payload: &[u8], out: &mut Vec<u8>) -> Result<(), Refused> {
         if payload.len() < header.payload_len() {
             return Err(Refused::Short);
@@ -95,10 +97,7 @@ impl Decoder {
         if self.lists.iter().zip(header.modes).any(|(list, n)| list.len() != n as usize) {
             return Err(Refused::Counts);
         }
-        if out.len() < blocks * 16 {
-            out.resize(blocks * 16, 0);
-        }
-        out.truncate(blocks * 16);
+        out.resize(blocks * 16, 0);
         let switched = header.flags & SWITCH_COLOURSPACE != 0;
         for mode in 0..MODES {
             let (first, n) = (at[mode], header.modes[mode] as usize);

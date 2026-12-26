@@ -6,19 +6,19 @@
 use crate::{check, Res};
 use std::ptr::{read_unaligned, write_unaligned};
 
-// How far past its count a quick copy may read and write.
+// How far past its end a quick copy may read and write.
 const SLACK: usize = 32;
-// Eight bytes are copied at once, so a match nearer than that and longer than it is far would read what is not yet written.
+// Eight bytes are copied at once, so a match nearer than that and longer than its distance would read unwritten bytes.
 pub(crate) const NEAREST: usize = 8;
 const _: () = assert!(usize::BITS >= 64);
 
-// A block's bytes as they are made, in order: what lies past the last byte made may be written over at any time. A codec's
-// loop holds it by value and no call that is not inlined takes it, so that its fields stay in registers.
+// A block's output, written in order: anything past the last byte written may be overwritten at any time. A codec's
+// loop holds it by value and passes it to inlined calls only, which keeps its fields in registers.
 pub(crate) struct Window<'a> {
     bytes: &'a mut [u8],
-    // Where the chunk being made ends.
+    // The end of the chunk being decoded.
     pub(crate) end: usize,
-    // One past the last end a quick copy may have, zero where there is none.
+    // A quick copy must end before this. Zero allows none.
     room: usize,
 }
 
@@ -29,7 +29,7 @@ impl<'a> Window<'a> {
         Ok(Window { bytes, end, room })
     }
 
-    // Puts at `d` the `n` bytes `made` gives, each from its place and the byte `last` before it.
+    // `made` gets the index of each byte and the byte `last` before it.
     #[inline(always)]
     pub(crate) fn each(&mut self, d: usize, n: usize, last: usize, mut made: impl FnMut(usize, u8) -> Res<u8>) -> Res<()> {
         check(d <= self.end && n <= self.end - d, "LZ commands")?;
@@ -40,13 +40,12 @@ impl<'a> Window<'a> {
         Ok(())
     }
 
-    // Puts at `d` the next `n` of `literals`, each added to the byte `last` before it where `DELTA`.
     #[inline(always)]
     pub(crate) fn literals<const DELTA: bool>(&mut self, d: usize, literals: &mut &[u8], n: usize, last: usize) -> Res<()> {
         let lit = *literals;
         if n <= 16 && d + n < self.room && lit.len() >= 16 && (!DELTA || reaches(d, last, n)) {
-            // SAFETY: `d + n` is before `room`, so the bytes hold `SLACK` past it and 16 at `d`, and the literals hold 16;
-            // `last` is no more than `d`, so what is read behind lies in the bytes too.
+            // SAFETY: `d + n` is before `room`, so the bytes hold `SLACK` past it and 16 at `d`, and the literals hold
+            // 16. `last` is no more than `d`, so what is read behind `d` lies in the bytes too.
             unsafe {
                 let to = self.bytes.as_mut_ptr().add(d);
                 if DELTA {
@@ -66,15 +65,14 @@ impl<'a> Window<'a> {
         Ok(())
     }
 
-    // Puts at `d` the next `n` of `literals`, then `matched` bytes from `back` before them, as the two above do: at once where
-    // both are short.
     #[inline(always)]
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn both<const DELTA: bool>(&mut self, d: usize, literals: &mut &[u8], n: usize, last: usize, back: usize, matched: usize) -> Res<()> {
         let lit = *literals;
         if n <= 8 && matched <= 16 && d + n + matched < self.room && lit.len() >= 8 && (!DELTA || reaches(d, last, n)) && reaches(d + n, back, matched) {
-            // SAFETY: `d + n + matched` is before `room`, so the bytes hold `SLACK` past it, and the literals hold 8; `last` is no
-            // more than `d`, nor `back` than `d + n`, so what is read behind lies in the bytes too.
+            // SAFETY: `d + n + matched` is before `room`, so the bytes hold `SLACK` past it, and the literals hold 8.
+            // `last` is no more than `d`, and `back` no more than `d + n`, so what is read behind them lies in the
+            // bytes too.
             unsafe {
                 let to = self.bytes.as_mut_ptr().add(d);
                 if DELTA {
@@ -94,13 +92,12 @@ impl<'a> Window<'a> {
         self.matched::<16>(d + n, back, matched)
     }
 
-    // Puts at `d` the `n` bytes from `back` before it on, those it makes among them; `AT_ONCE` are copied before `n` is
-    // looked at, 16 or 32 as most of a codec's matches fit in.
+    // `AT_ONCE` bytes are copied before `n` is looked at: 16 or 32, whichever most matches of the codec fit in.
     #[inline(always)]
     pub(crate) fn matched<const AT_ONCE: usize>(&mut self, d: usize, back: usize, n: usize) -> Res<()> {
         const { assert!(AT_ONCE == 16 || AT_ONCE == SLACK) };
         check(reaches(d, back, n), "LZ offsets")?;
-        // A length is below 2^33, so the sum does not wrap; and `d` may lie past `room` with nothing left to make.
+        // `n` is below 2^33, so the sum does not wrap. `d` may already be past `room` when nothing is left to write.
         if d + n >= self.room {
             return long_match(self.bytes, self.end, d, back, n);
         }
@@ -129,7 +126,7 @@ fn long_literals<const DELTA: bool>(bytes: &mut [u8], end: usize, d: usize, lit:
     check(n <= lit.len(), "LZ literals")?;
     check(d <= end && n <= end - d, "LZ commands")?;
     check(!DELTA || reaches(d, last, n), "LZ offsets")?;
-    copy_literals::<DELTA>(bytes, lit, d, 0, n, last);
+    copy_literals::<DELTA>(bytes, lit, d, n, last);
     Ok(())
 }
 
@@ -140,14 +137,14 @@ fn long_match(bytes: &mut [u8], end: usize, d: usize, back: usize, n: usize) -> 
     Ok(())
 }
 
-// Whether the bytes `back` before `d` are all made when `n` are copied from them, eight at a time.
+// Whether every byte that the copy reads is already written, as eight are copied at a time.
 #[inline(always)]
 fn reaches(d: usize, back: usize, n: usize) -> bool {
     n.min(NEAREST) <= back && back <= d
 }
 
-fn copy_literals<const DELTA: bool>(window: &mut [u8], lit: &[u8], d: usize, l: usize, n: usize, last: usize) {
-    let lit = &lit[l..l + n];
+fn copy_literals<const DELTA: bool>(window: &mut [u8], lit: &[u8], d: usize, n: usize, last: usize) {
+    let lit = &lit[..n];
     if !DELTA {
         window[d..d + n].copy_from_slice(lit);
     } else {

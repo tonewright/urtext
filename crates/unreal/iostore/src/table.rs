@@ -16,7 +16,7 @@ const DIRECTORY_INDEX: u8 = 2;
 const PARTITION_SIZE: u8 = 3;
 const PERFECT_HASH: u8 = 4;
 const OVERFLOW: u8 = 5;
-// A block states its codec in a byte.
+// A block states its codec in one byte.
 const CODECS: u32 = 255;
 const VERSIONS: std::ops::RangeInclusive<u8> = 1..=9;
 const ENCRYPTED: u8 = 1 << 1;
@@ -30,7 +30,6 @@ pub(crate) struct Block {
     pub(crate) method: u32,
 }
 
-/// A table of contents as its file states it, its entries read where they lie.
 pub(crate) struct Table {
     pub(crate) id: u64,
     pub(crate) guid: Guid,
@@ -45,7 +44,7 @@ pub(crate) struct Table {
     seeds: Range<usize>,
     blocks: Range<usize>,
     chunks: usize,
-    // The chunks its hash does not lead to, by their id.
+    // The chunks that the table's hash does not find, sorted by id: all of them before version 4, which has no hash.
     sorted: Vec<u32>,
 }
 
@@ -112,7 +111,7 @@ impl Table {
         self.chunks
     }
 
-    /// Whether it numbers what a chunk holds as Unreal 5 does.
+    // Whether chunk kinds are numbered as in Unreal 5.
     pub(crate) fn renumbered(&self) -> bool {
         self.version >= OVERFLOW
     }
@@ -129,7 +128,7 @@ impl Table {
         self.array(chunk * ID)
     }
 
-    /// Where a chunk begins among the bytes all the blocks hold, and how many are its.
+    // A chunk's offset and size in the container's uncompressed data, each stored as five big-endian bytes.
     pub(crate) fn extent(&self, chunk: usize) -> (u64, u64) {
         let [a, b, c, d, e, f, g, h, i, j] = self.array::<EXTENT>(self.chunks * ID + chunk * EXTENT);
         (u64::from_be_bytes([0, 0, 0, a, b, c, d, e]), u64::from_be_bytes([0, 0, 0, f, g, h, i, j]))

@@ -60,7 +60,7 @@ pub(crate) fn chunk(chunk: &Chunk, window: &mut [u8], room: &mut Room) -> Res<()
 }
 
 struct Runs<'a> {
-    // Each command lies in the stream of the place its literals begin, where they lie apart.
+    // If the commands are in several streams, each is in the one chosen by the position where its literals begin.
     commands: [&'a [u8]; COMMAND_STREAMS],
     apart: usize,
     offsets: &'a [i32],
@@ -68,14 +68,15 @@ struct Runs<'a> {
     begin: usize,
 }
 
-// The last distances stated, the latest first: `order` holds their places in `offsets`, four bits each, so that none moves.
+// `order` holds the indices in `offsets` of the last distances, four bits each and the latest first, so that none is
+// moved.
 struct Recent {
     offsets: [i32; RECENT + 1],
     order: u32,
 }
 
 impl Recent {
-    // The distance of number `which`, or `new` where that is `RECENT`, moved to the front.
+    // Returns the distance `which`, or `new` if `which` is `RECENT`, and makes it the latest.
     #[inline(always)]
     fn take(&mut self, which: usize, new: i32) -> i32 {
         let bits = 4 * (which as u32 & 7);

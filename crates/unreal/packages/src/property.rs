@@ -1,34 +1,32 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use crate::stated::{each, head, Held, Of, Word};
+use crate::stated::{each, element_tag, Held, Of, Word};
 use crate::typed::{Kind, Nodes, Shape};
 use crate::value::Walk;
 use crate::{Export, Header, Value};
 use urtext_cursor::{Cursor, Refused};
 use urtext_names::one_name;
 
-/// A property an object states, its bytes found and not read.
+// A stated property whose bytes are found but not read.
 pub(crate) struct Tag<'t, 'p> {
     name: Word<'p>,
     kind: Kind<'t, 'p>,
     flag: bool,
-    // None where every byte of it is zero and none is written.
+    // `None` if the value is all zeros, and no bytes are written for it.
     value: Option<&'t [u8]>,
 }
 
-/// What `export` states its properties as.
 pub(crate) fn of<'p>(package: &'p Header, export: &Export) -> Of<'p> {
     let named = package.class(export).unwrap_or_default();
     Of { schema: package.mappings.filter(|_| package.unversioned).and_then(|mappings| mappings.schema(named)), object: true, named }
 }
 
-/// Passes over `export`'s properties and the mark that ends them, to what its class writes after them.
+// Passes over the properties and the object GUID that may follow them, to what the class writes itself.
 pub(crate) fn object(c: &mut Cursor, package: &Header, export: &Export) -> Result<(), Refused> {
     tagged(c, package, export, |_| Ok(()))
 }
 
-/// [`object`], giving `seen` each property.
 pub(crate) fn tagged<'p>(c: &mut Cursor, package: &'p Header, export: &Export, seen: impl FnMut(Tag<'_, 'p>) -> Result<(), Refused>) -> Result<(), Refused> {
     stated(c, package, of(package, export), seen)?;
     if !export.is_default() && c.bool()? {
@@ -78,7 +76,6 @@ impl<'p> Tag<'_, 'p> {
         }
     }
 
-    /// It, read whole; none where every byte of it is zero.
     pub(crate) fn value(&self, package: &'p Header) -> Result<Option<Value<'p>>, Refused> {
         let Some(value) = self.value else { return Ok(None) };
         Walk::new(package, value.len()).read(&mut Cursor::new(value), self.kind, 0).map(Some)
@@ -110,7 +107,6 @@ impl<'p> Tag<'_, 'p> {
         if c.left() == 0 { Ok(objects) } else { Err(Refused::Layout("an array's elements")) }
     }
 
-    /// Gives `seen` each element of an array of structs, as a property of that struct.
     pub(crate) fn elements(&self, package: &'p Header, mut seen: impl FnMut(Tag<'_, 'p>) -> Result<(), Refused>) -> Result<(), Refused> {
         let of = match self.kind.shape() {
             Shape::Array(of) if matches!(of.shape(), Shape::Struct(_)) => of,
@@ -118,13 +114,9 @@ impl<'p> Tag<'_, 'p> {
         };
         let mut c = Cursor::new(self.value.unwrap_or(&[0; 4]));
         let (count, mut nodes) = (c.count()?, Nodes::default());
-        // What struct they are is said once, in a tag of its own before the first.
         let kind = match of.shape() {
             Shape::Struct(None) if !package.unversioned => {
-                package.name(&mut c)?;
-                if head(&mut c, package, &mut nodes)?.size != c.left() {
-                    return Err(Refused::Layout("an array's size"));
-                }
+                element_tag(&mut c, package, &mut nodes)?;
                 Kind::Named(package, &nodes)
             }
             _ => of,

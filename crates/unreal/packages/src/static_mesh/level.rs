@@ -3,7 +3,7 @@
 
 use super::Reader;
 use crate::bulk::{self, Place};
-use crate::mesh::{Layout, Lod, Section};
+use crate::mesh::{Layout, Lod, Section, RAYS_HEADER};
 use crate::{stripped, vertices};
 use urtext_cursor::{Cursor, Refused};
 
@@ -34,18 +34,17 @@ impl Reader<'_> {
         let first = c.u32()?;
         let count = c.u32()?.checked_mul(3).ok_or(Refused::Layout("a section's triangles"))?;
         let (base_vertex, last) = (c.u32()?, c.u32()?);
-        // One of no triangle names a first and a last vertex, and draws none.
+        // A section without triangles still states a first and a last vertex.
         let vertices = if count == 0 { Some(0) } else { last.checked_sub(base_vertex).and_then(|past| past.checked_add(1)) };
         let vertices = vertices.ok_or(Refused::Layout("a section's vertices"))?;
         c.skip(3 * 4)?;
-        if self.package.departures().listed_sections {
+        if self.package.departures.listed_sections {
             c.list(4)?;
         }
         c.skip(if self.since(1) { 4 + 4 } else { 4 })?;
         Ok(Section { slot, first, count, base_vertex, vertices, bones: Vec::new() })
     }
 
-    // Passes over the buffers of a level of so many sections, and says where they lie.
     fn inlined(&self, c: &mut Cursor, sections: usize) -> Result<Place, Refused> {
         let from = c.at();
         let stripped = stripped::read(c)?;
@@ -57,10 +56,10 @@ impl Reader<'_> {
             vertices::indices(c)?;
         }
         if holds(NO_RAYS) {
-            c.skip(if self.since(6) { 6 * 4 } else { 0 })?;
+            c.skip(if self.since(6) { RAYS_HEADER } else { 0 })?;
             vertices::array(c, 0)?;
         }
-        // How often each triangle is picked at random, in each section and in all of them.
+        // The tables that the engine picks random triangles by: one for each section and one for the whole level.
         for _ in 0..=sections {
             c.list(4)?;
             c.list(4)?;
@@ -69,12 +68,12 @@ impl Reader<'_> {
         Ok(Place::Uexp(self.at + from as u64, (c.at() - from) as u64))
     }
 
-    // Where the buffers of a level streamed apart lie. Beside it are each one's element size, count and flags.
+    // The element size, count and flags of each buffer follow the place.
     fn streamed(&self, c: &mut Cursor) -> Result<Place, Refused> {
         let place = bulk::bulk(c, self.package, self.at)?;
         let (triangles, vertices, positions, colours) = (2 * 4, 4 * 4, 2 * 4, 2 * 4);
         let indices = 2 * 4 * if self.release.is_none() { 6 } else { 5 };
-        c.skip(triangles + vertices + positions + colours + indices + if self.since(6) { 6 * 4 } else { 0 })?;
+        c.skip(triangles + vertices + positions + colours + indices + if self.since(6) { RAYS_HEADER } else { 0 })?;
         Ok(place)
     }
 }

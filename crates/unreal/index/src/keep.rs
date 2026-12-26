@@ -1,14 +1,17 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-/// What decides each name of a folder a `Keep` keeps.
+/// Decides for each file name in one folder whether [`Keep`] keeps the file.
 pub type KeptNames<'k> = Box<dyn Fn(&str) -> bool + 'k>;
 
-/// What a walk of an index keeps, asked once of each folder and then of each name in it, and again where an index that
-/// lists whole paths, a pak's before version 10, comes back to a folder; any `Fn(&str) -> bool` over a file's whole
-/// path is one.
+/// Selects the files to keep while an index is read. Any `Fn(&str) -> bool` that takes a file's whole path implements
+/// this.
+///
+/// [`Keep::folder`] is called for a folder, then the function it returns for each file name in that folder. Paks before
+/// version 10 list whole paths, so the same folder may be asked for more than once.
 pub trait Keep: Sync {
-    /// What decides the names of `folder`, the mount point and the folder with its `/`; none where it keeps none.
+    /// Returns the function that decides the names in `folder`, or `None` to keep nothing in it. `folder` begins with
+    /// the mount point and ends with `/`.
     fn folder<'k>(&'k self, folder: &'k str) -> Option<KeptNames<'k>>;
 }
 

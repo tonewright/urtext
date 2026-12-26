@@ -7,39 +7,38 @@ use crate::numbers::Numbers;
 use crate::numbers::Width::{self, *};
 use Native::*;
 
-// The version Unreal 5.2 and 5.3 both state, which write one struct each its own way.
+// Unreal 5.2 and 5.3 both state this version, and write `InstancedStruct` differently.
 const UNTOLD: i32 = 1009;
 
-/// How the engine writes a struct it does not write by its properties.
+// How the engine writes a struct that has its own serializer, rather than as properties.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Native {
-    // Numbers of eight bytes from Unreal 5 on and of four before, then bytes.
+    // So many reals (eight bytes each in Unreal 5, four before), then so many bytes.
     Reals(usize, usize),
-    // A few numbers, each with a name.
     Few(Width, &'static [&'static str]),
     // A GUID.
     Named,
-    // A time or a span of it, in ten-millionths of a second.
+    // A time or a duration, in units of 100 nanoseconds.
     Ticks,
     Bytes(usize),
-    // A path of an object, not imported.
+    // The path of an object that is not imported.
     Soft,
-    // Names after their count.
+    // A counted list of names.
     Names,
     // Whether it is cooked, then a value of so many bytes.
     Platform(usize),
-    // The same, and a value for each quality level after their count.
+    // The same, then a counted list with a value for each quality level.
     Quality(usize),
-    // So many lists of numbers of four bytes, one number, then so many lists.
+    // So many lists of four-byte numbers, one such number, then so many lists.
     Lists(usize, usize),
-    // The struct it holds, how many bytes it takes, then those.
+    // The struct it holds, the size of that struct in bytes, then its bytes.
     Instanced,
-    // A curve of values of so many bytes over a sequence's frames.
+    // A curve over the frames of a sequence, with values of so many bytes.
     Channel(usize),
     Font,
-    // How fast a sequence plays: a number, or a struct of its own that is not read.
+    // How fast a sequence plays: a number, or a struct that is not read.
     Warp,
-    // Its own way, which this reader does not know.
+    // A layout this reader does not know.
     Unread,
 }
 
@@ -50,7 +49,7 @@ const TURN: &[&str] = &["Pitch", "Yaw", "Roll"];
 const RGBA: &[&str] = &["R", "G", "B", "A"];
 const BGRA: &[&str] = &["B", "G", "R", "A"];
 
-// In the order of their names, whatever their case.
+// Sorted by name, ignoring case, for the binary search.
 const NATIVE: [(&str, Native); 152] = [
     ("AnimationAttributeIdentifier", Unread), ("AttributeCurve", Unread), ("Box", Reals(6, 1)), ("Box2D", Reals(4, 1)), ("Box2f", Bytes(17)),
     ("Box3f", Bytes(25)), ("CacheEventTrack", Unread), ("CapsuleShape", Unread), ("ChaosClothSimulationLodModel", Unread), ("ClothLODData", Unread),
@@ -97,10 +96,9 @@ pub(crate) fn native(name: &str) -> Option<Native> {
 }
 
 impl Native {
-    /// Passes over one in `c`, as a package of `versions` writes it.
     pub(crate) fn pass(self, c: &mut Cursor, versions: Versions) -> Result<(), Refused> {
         match self {
-            Reals(reals, bytes) => c.skip(if versions.five() { 8 } else { 4 } * reals + bytes)?,
+            Reals(reals, bytes) => { versions.pass_reals(c, reals)?; c.skip(bytes)? },
             Few(width, names) => _ = Numbers::read(c, names, width, versions.five())?,
             Named => c.skip(16)?,
             Ticks => c.skip(8)?,
@@ -125,8 +123,7 @@ impl Native {
                     _ => return Err(Refused::Unsure),
                 };
                 c.skip(if bare { 4 } else { 1 + 4 })?;
-                let bytes = c.count()?;
-                c.skip(bytes)?;
+                c.list(1)?;
             }
             Channel(bytes) => {
                 c.skip(2)?;
@@ -150,7 +147,7 @@ impl Native {
             }
             Font => {}
             Warp if c.bool()? => c.skip(8)?,
-            Platform(_) | Warp | Soft | Unread => return Err(Refused::unsupported("a struct written its own way")),
+            Platform(_) | Warp | Soft | Unread => return Err(Refused::unsupported("a struct with a binary format of its own")),
         }
         Ok(())
     }

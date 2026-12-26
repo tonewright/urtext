@@ -87,9 +87,13 @@ fn a_data_tables_rows_read_after_its_own_properties_each_its_name_and_the_asset_
     let soft = |path: &'static str| Value::Soft(path.into());
     assert_eq!(held, [("101", Some(&soft("/Game/Body/SK_Hat.SK_Hat"))), ("102", Some(&soft("/Game/Body/SK_Cap.SK_Cap")))]);
     assert_eq!(table(&uexp[..uexp.len() - 30]).find(DataTable::read), Err(Refused::Short));
+}
+
+#[test]
+fn a_mesh_is_neither_a_data_table_nor_a_materials_shader_maps() {
     let (uasset, uexp) = package(&[Export { class: -3, outer: 0, name: "SkeletalMesh", flags: 0, data: vec![0; 40] }], 1, 0, None);
     let other = Package::new(Header::read(&uasset, &super::DEPARTING).expect("reads"), &uexp);
-    assert_eq!((other.find(DataTable::read), other.find(InlineMap::read)), (Ok(None), Ok(None)), "an object of another class is neither");
+    assert_eq!((other.find(DataTable::read), other.find(InlineMap::read)), (Ok(None), Ok(None)));
 }
 
 #[test]

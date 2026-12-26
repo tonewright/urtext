@@ -3,8 +3,8 @@
 
 use urtext_cursor::{Cursor, Refused};
 
-/// A struct that is a few numbers, as a vector, a rotation or a colour is: each by its name, in the order the engine writes
-/// them. A colour of bytes is written blue first.
+/// A struct of one to four named numbers, such as a vector, a rotation or a colour. The numbers are in the order the
+/// engine writes them, so a colour of bytes has blue first.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Numbers {
     pub(crate) names: &'static [&'static str],
@@ -12,10 +12,9 @@ pub struct Numbers {
     pub(crate) single: bool,
 }
 
-/// How each number of such a struct is written.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Width {
-    // Eight bytes from Unreal 5 on and four before.
+    // Eight bytes in Unreal 5, four before.
     Real,
     Float,
     Double,
@@ -25,17 +24,17 @@ pub(crate) enum Width {
 }
 
 impl Numbers {
-    /// Each number, by its name.
+    /// Returns each number with its name, in order.
     pub fn iter(&self) -> impl ExactSizeIterator<Item = (&'static str, f64)> + '_ {
         self.names.iter().zip(self.held).map(|(name, number)| (*name, number))
     }
 
-    /// The number named `name` (`X`, `Yaw`, `R`).
+    /// Returns the number named `name` (`X`, `Yaw`, `R`), or `None` if the struct has no such number.
     pub fn get(&self, name: &str) -> Option<f64> {
         self.iter().find(|(held, _)| *held == name).map(|(_, number)| number)
     }
 
-    /// Whether each was written as a float of four bytes, and so says no more than an `f32` does.
+    /// Returns whether the numbers were stored as four-byte floats, so that an `f32` holds each exactly.
     pub fn single(&self) -> bool {
         self.single
     }

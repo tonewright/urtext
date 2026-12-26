@@ -5,19 +5,13 @@ use std::path::PathBuf;
 
 use given::{number, Given};
 
-/// What a run does with a game's files.
 pub enum Work {
-    /// Opens the paks and containers they lie in.
     Open,
-    /// Reads every file of the packages asked for.
     Extract,
-    /// Takes each texture's levels out as the GPU reads them, over the packages that hold one.
     Textures,
-    /// Reads both once, and prints a digest of what it got.
     Digest,
 }
 
-/// A run over a game's files, as the command line asks for it.
 pub struct Asked {
     pub work: Work,
     pub given: Given,
@@ -27,7 +21,6 @@ pub struct Asked {
 }
 
 impl Asked {
-    /// The run `words` ask for.
     pub fn of(words: Vec<String>) -> Result<Asked, String> {
         let mut words = words.into_iter();
         let work = match words.next().as_deref() {
@@ -35,7 +28,7 @@ impl Asked {
             Some("extract") => Work::Extract,
             Some("textures") => Work::Textures,
             Some("digest") => Work::Digest,
-            _ => return Err("say what to measure".into()),
+            _ => return Err("give a command: open, extract, textures or digest".into()),
         };
         let mut asked = Asked { work, given: Given::default(), every: 1, passes: 5, list: None };
         asked.given.threads = 1;

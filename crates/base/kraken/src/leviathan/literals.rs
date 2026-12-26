@@ -8,9 +8,9 @@ use crate::{Corrupt, Res};
 
 const SPENT: Corrupt = Corrupt("LZ literals");
 
-// A way a chunk writes its literals.
+// The ways in which a chunk stores its literals.
 pub(super) trait Literals {
-    // Puts the next `n` at `d`, `last` how far back the match before them lay.
+    // `last` is the distance of the match before these literals.
     fn put(&mut self, window: &mut Window, d: usize, n: usize, last: usize) -> Res<()>;
 
     fn spent(&self) -> bool;
@@ -22,7 +22,7 @@ fn next(stream: &mut &[u8]) -> Res<u8> {
     Ok(literal)
 }
 
-// One after another, each added to the byte its last match stood back where `DELTA`.
+// One stream. With `DELTA`, each literal is added to the byte at the last match's distance.
 pub(super) struct Plain<'a, const DELTA: bool>(pub(super) &'a [u8]);
 
 impl<const DELTA: bool> Literals for Plain<'_, DELTA> {
@@ -36,7 +36,7 @@ impl<const DELTA: bool> Literals for Plain<'_, DELTA> {
     }
 }
 
-// The first after a match in a stream of its own.
+// The first literal after each match lies in a stream of its own.
 pub(super) struct Leading<'a> {
     pub(super) first: &'a [u8],
     pub(super) rest: &'a [u8],
@@ -57,7 +57,7 @@ impl Literals for Leading<'_> {
     }
 }
 
-// Each in the stream of its place, `N` of them in turn; a chunk begins at a multiple of `N`.
+// `N` streams, chosen by the literal's position modulo `N`. A chunk begins at a multiple of `N`.
 pub(super) struct Placed<'a, const N: usize>(pub(super) [&'a [u8]; 16]);
 
 impl<const N: usize> Literals for Placed<'_, N> {
@@ -71,7 +71,7 @@ impl<const N: usize> Literals for Placed<'_, N> {
     }
 }
 
-// Each in the stream of the high four bits of the byte before it.
+// Sixteen streams, chosen by the high four bits of the byte before the literal.
 pub(super) struct Predicted<'a>(pub(super) [&'a [u8]; 16]);
 
 impl Literals for Predicted<'_> {

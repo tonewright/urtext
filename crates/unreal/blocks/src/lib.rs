@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The compressed blocks Unreal Engine cuts a file into, decoded by the codec their container names.
+//! Decodes the compressed blocks that Unreal Engine cuts a file into, with the codec that their pak or container names.
 
 #![warn(missing_debug_implementations)]
 
@@ -16,29 +16,30 @@ use zstd_safe::DCtx;
 const WINDOW: u8 = 15;
 const GZIP: i32 = 16;
 
-/// A codec a container's blocks are in.
+/// The compression of a pak's or container's blocks.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Codec {
-    /// Oodle's: Kraken, Mermaid, Selkie or Leviathan, as the block itself says.
+    /// Oodle: Kraken, Mermaid, Selkie or Leviathan. The block says which.
     Oodle,
-    /// LZ4, a bare block.
+    /// LZ4, as a bare block without a frame.
     Lz4,
-    /// Deflate in Zlib's frame.
+    /// Deflate in a Zlib frame.
     Zlib,
-    /// Deflate in Gzip's frame.
+    /// Deflate in a Gzip frame.
     Gzip,
     /// Zstandard.
     Zstd,
 }
 
 impl Codec {
-    /// The codec a container names `name`, whatever its case; none for one this crate does not know.
+    /// Returns the codec called `name`, ignoring case. Returns `None` if this crate does not know it.
     pub fn named(name: &str) -> Option<Codec> {
         let codecs = [("Oodle", Codec::Oodle), ("LZ4", Codec::Lz4), ("Zlib", Codec::Zlib), ("Gzip", Codec::Gzip), ("Zstd", Codec::Zstd)];
         codecs.into_iter().find(|(known, _)| known.eq_ignore_ascii_case(name)).map(|(_, codec)| codec)
     }
 
-    /// The codec whose mark `packed` begins with, where its container names none; LZ4 has none, and may begin as another does.
+    /// Returns the codec whose mark `packed` begins with. LZ4 has no mark, so its blocks give `None`, or another codec
+    /// if they happen to begin like one.
     pub fn marked(packed: &[u8]) -> Option<Codec> {
         match *packed {
             [first, second, ..] if first & 0x8f == 8 && u16::from_be_bytes([first, second]) % 31 == 0 => Some(Codec::Zlib),
@@ -48,20 +49,22 @@ impl Codec {
         }
     }
 
-    /// The most bytes a block of `packed` bytes could hold, so no room is made for more.
+    /// Returns the most bytes a block of `packed` bytes could decode to. Check a stated size against it before
+    /// allocating.
     pub fn most(self, packed: u64) -> u64 {
         match self {
             Codec::Oodle => kraken::most(packed),
             Codec::Lz4 => lz4_block::most(packed),
-            // A match of 258 bytes takes two bits at the least.
+            // Deflate codes a match of 258 bytes in two bits at least.
             Codec::Zlib | Codec::Gzip => packed.saturating_mul(1032),
-            // A block of 128 KB of one byte takes four.
+            // Zstandard codes 128 KB of one repeated byte in four bytes at least.
             Codec::Zstd => (packed / 4).saturating_mul(1 << 17),
         }
     }
 }
 
-/// The codecs a container names, by the number its entries state one with: 0 for none, then each name in turn.
+/// The codecs that a pak or container names, by the number its entries use: 0 for no compression, then each name from
+/// 1.
 pub struct Codecs(Vec<(String, Option<Codec>)>);
 
 impl fmt::Debug for Codecs {
@@ -71,13 +74,14 @@ impl fmt::Debug for Codecs {
 }
 
 impl Codecs {
-    /// Those `names` gives, from number 1.
+    /// Creates the list from `names`, the first of which gets number 1.
     pub fn new<N: AsRef<str>>(names: impl IntoIterator<Item = N>) -> Codecs {
         Codecs(names.into_iter().map(|name| (name.as_ref().to_string(), Codec::named(name.as_ref()))).collect())
     }
 
 
-    /// The codec of number `n`, refused by its name where this crate does not know it.
+    /// Returns codec `n`. Fails with [`Refused::Compression`] if no name has that number or this crate does not know
+    /// it.
     pub fn get(&self, n: u32) -> Result<Codec, Refused> {
         let unread = |name: &str| Refused::Compression(name.to_string());
         let (name, codec) = (n as usize).checked_sub(1).and_then(|n| self.0.get(n)).filter(|(name, _)| !name.is_empty()).ok_or_else(|| unread("unnamed"))?;
@@ -85,12 +89,12 @@ impl Codecs {
     }
 }
 
-/// The names in `bytes`, each in `width` of them with zeros after it, an empty one too.
+/// Returns the names in `bytes`, each padded with zeros to `width` bytes. A name may be empty.
 pub fn names(bytes: &[u8], width: usize) -> impl Iterator<Item = Cow<'_, str>> {
     bytes.chunks_exact(width.max(1)).map(|name| String::from_utf8_lossy(name.split(|&b| b == 0).next().unwrap_or_default()))
 }
 
-/// What decodes blocks, keeping each codec's state from one to the next: one a worker.
+/// Decodes blocks. Keep one per thread, as it reuses its decoders.
 #[derive(Default)]
 pub struct Blocks {
     kraken: Option<kraken::Decoder>,
@@ -106,9 +110,11 @@ impl fmt::Debug for Blocks {
 }
 
 impl Blocks {
-    /// Puts the bytes `part` of the `size` that `packed` holds at `at` in `out`, over what is there, and answers where they
-    /// end. `out` grows a block at a time, and by no more than its codec could pack, as a size is the file's word until
-    /// its block decodes; what it holds from another file is written over, not cleared first.
+    /// Decodes the block `packed` and writes the bytes `part` of it to `out` at offset `at`. Returns the offset where
+    /// they end. `out` grows if it is too short, and its bytes past the end are left as they are.
+    ///
+    /// `size` is the block's decoded size. Fails with [`Refused::Corrupt`] if the codec could not pack that many bytes
+    /// into `packed`, or if the block does not decode.
     pub fn put(&mut self, codec: Codec, packed: &[u8], size: u64, part: Range<u64>, out: &mut Vec<u8>, at: usize) -> Result<usize, Refused> {
         if size > codec.most(packed.len() as u64) || part.start > part.end || part.end > size {
             return Err(Refused::Corrupt);
@@ -128,8 +134,8 @@ impl Blocks {
         decoded.map(|()| end)
     }
 
-    /// Decodes `packed` into the whole of `out`, refused where it holds fewer bytes or, in any codec but Oodle's,
-    /// more.
+    /// Decodes `packed` into the whole of `out`. Fails with [`Refused::Corrupt`] if the block holds fewer bytes than
+    /// that, or more; a longer Oodle block may pass.
     pub fn decode(&mut self, codec: Codec, packed: &[u8], out: &mut [u8]) -> Result<(), Refused> {
         let filled = match codec {
             Codec::Oodle => self.kraken.get_or_insert_default().decode(packed, out).is_ok_and(|made| made == out.len()),
@@ -150,7 +156,7 @@ impl Blocks {
     }
 }
 
-/// Makes `out` hold `len` bytes or more, refused where there is no memory for them.
+/// Grows `out` to at least `len` bytes. Fails with [`Refused::Layout`] if there is no memory for them.
 pub fn room(out: &mut Vec<u8>, len: usize) -> Result<(), Refused> {
     if let Some(more) = len.checked_sub(out.len()) {
         out.try_reserve(more).map_err(|_| Refused::Layout("a block's size"))?;
@@ -164,16 +170,13 @@ mod tests {
     use super::*;
     use urtext_unreal_fixtures::Packing;
 
-    const PACKINGS: [Packing; 5] = [Packing::Oodle, Packing::Lz4, Packing::Zlib, Packing::Gzip, Packing::Zstd];
-
     #[test]
     fn a_block_of_each_codec_fills_the_room_it_was_said_to_and_no_larger() {
         let data: Vec<u8> = (0..70_000u32).map(|n| (n % 7_919 * (n / 97) % 61) as u8).collect();
         let mut blocks = Blocks::default();
-        for packing in PACKINGS.into_iter().chain(PACKINGS) {
+        for packing in Packing::ALL.into_iter().chain(Packing::ALL) {
             let codec = Codec::named(&packing.name().to_ascii_uppercase()).expect("a codec");
             let packed = packing.pack(&data);
-            assert!(codec.most(packed.len() as u64) >= data.len() as u64);
             assert_eq!(Codec::marked(&packed), (codec != Codec::Lz4).then_some(codec));
             let under = if codec == Codec::Oodle { Ok(()) } else { Err(Refused::Corrupt) };
             for (size, read) in [(data.len(), Ok(())), (data.len() + 1, Err(Refused::Corrupt)), (data.len() - 1, under)] {
@@ -206,7 +209,7 @@ mod tests {
     #[test]
     fn the_most_a_block_could_hold_is_never_under_what_one_byte_over_and_over_packs_to() {
         let data = vec![7; 1 << 20];
-        for packing in PACKINGS {
+        for packing in Packing::ALL {
             let codec = Codec::named(packing.name()).expect("a codec");
             assert!(codec.most(packing.pack(&data).len() as u64) >= data.len() as u64, "{codec:?}");
         }

@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! What Urtext's readers cost. With no folder it measures files it makes in memory; with a folder of paks it opens them,
-//! reads them or takes their textures out, as `docs/BENCHMARKS.md` says.
+//! Measures what Urtext's readers cost. Without arguments it reads files made in memory. With folders of paks or
+//! containers it opens them, reads their files or takes out their textures, as `docs/BENCHMARKS.md` describes.
 
 #![allow(unsafe_code)]
 
@@ -16,14 +16,19 @@ use asked::{Asked, Work};
 const USAGE: &str = "usage: bench
        bench open|extract|textures|digest [options] <folder or @file>...
 
-  --every <n>              one package in n, in the order of their paths
-  --passes <n>             how many times the work is done: 5
-  --list <file>            where the packages read are written, a path a line";
+Without arguments it times files made in memory. With a folder it uses one thread unless `--threads` says more.
+
+  --every <n>              read every nth package, sorted by path
+  --passes <n>             how many times to repeat the work; default: 5
+  --list <file>            write the paths of the packages read to this file, one per line";
 
 fn main() {
     let words: Vec<String> = std::env::args().skip(1).collect();
     if words.is_empty() {
         return made::measure();
+    }
+    if matches!(&words[0][..], "help" | "--help" | "-h") {
+        return println!("{USAGE}\n{}", given::OPTIONS);
     }
     let done = Asked::of(words).and_then(|asked| match asked.work {
         Work::Open => folder::open(&asked),

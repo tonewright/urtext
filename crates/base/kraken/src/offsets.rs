@@ -7,8 +7,8 @@ use crate::fetch::Bits;
 use crate::stream::{Reading, Stream};
 use crate::{check, Corrupt, Res};
 
-// How far back a chunk's matches lie, as its streams state it: a byte each and, where `scale` is neither 0 nor 1, another for
-// what is over.
+// The distances of a chunk's matches: a stream of one byte each and, if `scale` is neither 0 nor 1, a second stream
+// with the remainders.
 pub(crate) struct Distances {
     offsets: Stream,
     extra: Option<Stream>,
@@ -27,8 +27,8 @@ impl Distances {
         Ok(Distances { offsets, extra, scale })
     }
 
-    // Puts each distance in `offs`, below zero, and each of `lengths` in `lens`, from the bits both leave over, which are the
-    // rest of the chunk.
+    // Distances are written to `offs` as negative numbers. The extra bits of the distances and lengths are the rest of
+    // the chunk.
     pub(crate) fn unpack(&self, reading: &Reading, lengths: Stream, offs: &mut Vec<i32>, lens: &mut Vec<i32>) -> Res<()> {
         let (input, scratch) = (reading.input, &*reading.scratch);
         let packed = Packed { offsets: self.offsets.bytes(input, scratch), extra: self.extra.map(|extra| extra.bytes(input, scratch)), scale: self.scale, lengths: lengths.bytes(input, scratch) };
@@ -87,6 +87,11 @@ fn distance<S: Side>(bits: &mut Bits, v: i32) -> i32 {
     rv as i32
 }
 
+fn scaled<S: Side>(bits: &mut Bits, v: i32) -> Res<i32> {
+    check(v >> 3 <= 26, "LZ offsets")?;
+    Ok(((8 + (v & 7)) << (v >> 3)) | wide::<S>(bits, v >> 3))
+}
+
 fn wide<S: Side>(bits: &mut Bits, n: i32) -> i32 {
     let rv = if n <= 24 {
         bits.take(n)
@@ -138,15 +143,9 @@ fn unpack(input: &[u8], src: usize, end: usize, packed: &Packed, offs: &mut Vec<
         }
     } else {
         for pair in packed.offsets.chunks(2) {
-            let cmd = pair[0] as i32;
-            check(cmd >> 3 <= 26, "LZ offsets")?;
-            let o = ((8 + (cmd & 7)) << (cmd >> 3)) | wide::<Ahead>(&mut a, cmd >> 3);
-            offs.push(8 - o);
+            offs.push(8 - scaled::<Ahead>(&mut a, pair[0] as i32)?);
             if let Some(&v) = pair.get(1) {
-                let cmd = v as i32;
-                check(cmd >> 3 <= 26, "LZ offsets")?;
-                let o = ((8 + (cmd & 7)) << (cmd >> 3)) | wide::<Behind>(&mut b, cmd >> 3);
-                offs.push(8 - o);
+                offs.push(8 - scaled::<Behind>(&mut b, v as i32)?);
             }
         }
         if packed.scale != 1 {

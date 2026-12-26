@@ -8,7 +8,7 @@ use read_at::ReadAt;
 use urtext_blocks::{room, Blocks};
 use urtext_cursor::Refused;
 
-/// What reads a pak's entries, keeping its buffers and its decoders from one entry to the next: one a worker.
+/// Reads the entries of a pak. Keep one per thread, as it reuses its buffers and decoders.
 #[derive(Default)]
 pub struct Extractor {
     stored: Vec<u8>,
@@ -22,15 +22,13 @@ impl fmt::Debug for Extractor {
 }
 
 impl Extractor {
-    /// `entry`'s bytes, of `pak` read from `source`, into `out`: its stored bytes read in one call, decrypted where
-    /// they are encrypted and decompressed block by block.
+    /// Reads the whole of `entry` into `out`, replacing its content. `source` holds `pak`.
     pub fn read(&mut self, pak: &Pak, source: &dyn ReadAt, entry: &Entry, out: &mut Vec<u8>) -> Result<(), Refused> {
         self.read_range(pak, source, entry, 0, entry.size, out)
     }
 
-    /// The `len` bytes of `entry` from `from`, into `out`: only the blocks that hold them are read and decoded, so a
-    /// shader of a library of gigabytes costs a few blocks.
-    /// `out` is left empty where it is refused.
+    /// Reads `len` bytes of `entry` from offset `from` into `out`, replacing its content. Only the blocks that hold
+    /// them are read and decoded. `out` is left empty if this fails.
     pub fn read_range(&mut self, pak: &Pak, source: &dyn ReadAt, entry: &Entry, from: u64, len: u64, out: &mut Vec<u8>) -> Result<(), Refused> {
         let made = self.fill(pak, source, entry, from, len, out);
         out.truncate(if made.is_ok() { len as usize } else { 0 });

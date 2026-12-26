@@ -5,11 +5,11 @@ use std::fmt;
 use urtext_cursor::Refused;
 
 const ROOT: &str = "../../../";
-// A folder is told once and joined to each of its files, so an index makes more text than it holds. Real ones stay under
-// ten times; without a bound a small file could ask for gigabytes.
+// A folder's name is stated once and repeated in the path of each of its files, so the paths take more text than the
+// index. Real indexes stay under ten times their size; without a limit a small file could ask for gigabytes.
 const MOST: usize = 32;
 
-/// Paths end to end in one string, each known by where it ends: a large game's index is mostly text.
+/// A list of paths, kept end to end in one string to save memory.
 #[derive(Default)]
 pub struct Paths {
     text: String,
@@ -24,12 +24,12 @@ impl fmt::Debug for Paths {
 }
 
 impl Paths {
-    /// None yet, of an index of `size` bytes.
+    /// Creates an empty list for an index of `size` bytes, which limits how much text [`Paths::push`] accepts.
     pub fn of(size: usize) -> Paths {
         Paths { most: size.saturating_mul(MOST), ..Paths::default() }
     }
 
-    /// Adds the path `folder` and `name` make; refused past 4 GB of text, or 32 times what its index is.
+    /// Adds the path `folder` and `name` make. Fails with [`Refused::Layout`] past 32 times the index's size, or 4 GB.
     pub fn push(&mut self, folder: &str, name: &str) -> Result<(), Refused> {
         if self.text.len() + folder.len() + name.len() > self.most {
             return Err(Refused::Layout("an index's paths"));
@@ -40,36 +40,37 @@ impl Paths {
         Ok(())
     }
 
-    /// Path `n`; empty for a number past them.
+    /// Returns path `n`, or an empty string if there is no such path.
     pub fn get(&self, n: usize) -> &str {
         let end = |n: usize| self.ends.get(n).map_or(self.text.len(), |&end| end as usize);
         &self.text[if n == 0 { 0 } else { end(n - 1) }..end(n)]
     }
 
-    /// Every path, in the order they were added.
+    /// Returns every path, in the order they were added.
     pub fn iter(&self) -> impl Iterator<Item = &str> + '_ {
         (0..self.ends.len()).map(|n| self.get(n))
     }
 
-    /// How many are held.
+    /// The number of paths.
     pub fn len(&self) -> usize {
         self.ends.len()
     }
 
-    /// Whether none is.
+    /// Whether there are no paths.
     pub fn is_empty(&self) -> bool {
         self.ends.is_empty()
     }
 
-    /// Gives back the room no path takes.
+    /// Frees the memory that no path uses.
     pub fn shrink(&mut self) {
         self.text.shrink_to_fit();
         self.ends.shrink_to_fit();
     }
 }
 
-/// The folder an index's paths lie under, its `/` ending it, from the root every container mounts at; none where `stated`
-/// is no mount point, as a wrong key leaves it.
+/// Returns the folder that an index's paths lie under, ending in `/`, from the mount point `stated` in the index. The
+/// leading `../../../`, the root every archive mounts at, is removed. Returns `None` if `stated` does not begin with
+/// `../`, as when the index was decrypted with a wrong key.
 pub fn mount_point(stated: &str) -> Option<String> {
     if !stated.starts_with("../") {
         return None;

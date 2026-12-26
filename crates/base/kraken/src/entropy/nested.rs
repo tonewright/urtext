@@ -84,7 +84,7 @@ fn mask(n: u32) -> u32 {
     }
 }
 
-// Gathers as many streams as `into` holds into `dst`, one after another, their lengths put in `into`; the bytes read.
+// Decodes a stream for each place in `into`, which gets its length. Returns the number of bytes read.
 pub(crate) fn arrays(input: &[u8], src: usize, end: usize, dst: &mut [u8], into: &mut [usize], scratch: &mut [u8], depth: u32) -> Res<usize> {
     check(end - src >= 4, "multi-array")?;
     let files = (input[src] & 0x3f) as usize;
@@ -120,19 +120,16 @@ pub(crate) fn arrays(input: &[u8], src: usize, end: usize, dst: &mut [u8], into:
     let (arrays, rest) = scratch.split_at_mut(total);
     let (lenlog2, rest) = rest.split_at_mut(indexes);
     let (index, nested) = rest.split_at_mut(indexes);
+    let (used, made) = super::bytes(input, at, end, index, nested, depth)?;
+    check(made == indexes, "multi-array")?;
+    at += used;
     let lens = if q & 0x8000 != 0 {
-        let (used, made) = super::bytes(input, at, end, index, nested, depth)?;
-        check(made == indexes, "multi-array")?;
-        at += used;
         for (t, l) in index.iter_mut().zip(lenlog2.iter_mut()) {
             *l = *t >> 4;
             *t &= 0xF;
         }
         indexes
     } else {
-        let (used, made) = super::bytes(input, at, end, index, nested, depth)?;
-        check(made == indexes, "multi-array")?;
-        at += used;
         let chunk = indexes - into.len();
         let (used, made) = super::bytes(input, at, end, &mut lenlog2[..chunk], nested, depth)?;
         check(made == chunk, "multi-array")?;

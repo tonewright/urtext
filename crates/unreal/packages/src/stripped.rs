@@ -6,7 +6,7 @@ use urtext_cursor::{Cursor, Refused};
 const EDITOR: u8 = 1;
 const RENDERING: u8 = 2;
 
-// What the cook left out of what follows: what the editor needs, what is drawn, and bits of the class that wrote it.
+// `FStripDataFlags`: whether editor data and render data were left out, then bits of the class that wrote it.
 pub(crate) struct Stripped {
     pub(crate) editor: bool,
     pub(crate) rendering: bool,

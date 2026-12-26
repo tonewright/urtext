@@ -6,14 +6,14 @@ use super::unpacked::Unpacked;
 use super::{Listed, ShaderCode};
 use urtext_cursor::{Cursor, Ranges, Refused};
 
-/// The version a library of a file of its own states.
+// The version stated by a library that is a file of its own.
 pub(super) const VERSION: u32 = 2;
-// Its maps, its shaders' places, what to read ahead for a map, and the maps' shaders.
+// The size of an element of each array: maps, places of shaders, ranges to preload, and the shaders of the maps.
 const SIZES: [usize; 4] = [16, 17, 16, 4];
 const GAP: u64 = 64 * 1024;
 const BATCH: u64 = 4 * 1024 * 1024;
 
-/// Shaders that each lie in the library's own file, after its list.
+// The code of each shader lies in the library's own file, after its arrays.
 pub(super) struct Filed {
     codes: Vec<Code>,
     from: u64,
@@ -62,8 +62,8 @@ impl Filed {
         self.codes[shader as usize].offset
     }
 
-    /// Each of `order`, in the order of their places: nearby shaders are read together, so a block of the file is decoded
-    /// once for all that lie in it.
+    // Shaders that lie near each other are read together, so that a compressed block of the file is decoded once for
+    // all of them.
     pub(super) fn fetch(&self, code: &mut dyn ShaderCode, order: &[u32], each: &mut dyn FnMut(u32, &[u8])) -> Result<(), Refused> {
         let (mut stored, mut unpacked) = (Vec::new(), Unpacked::default());
         let mut at = 0;

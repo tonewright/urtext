@@ -3,7 +3,7 @@
 
 use std::io::Write;
 
-use given::in_turn;
+use given::{in_turn, stem};
 use urtext_unreal::assets::{Lod, Place, Slot};
 use urtext_unreal::names::game_path;
 use urtext_unreal::{DataTable, Game, Header, Material, Object, Package, Property, ReadAt, Reference, Refused, SkeletalMesh, StaticMesh, Texture, Value, Worker};
@@ -11,7 +11,6 @@ use urtext_unreal::{DataTable, Game, Header, Material, Object, Package, Property
 use crate::json::Json;
 use crate::Done;
 
-/// Writes what each package of `game` holds, an object of JSON a line, in the order of their paths.
 pub fn packages<S: ReadAt>(game: &Game<S>, threads: usize, out: &mut impl Write) -> std::io::Result<Done> {
     let mut paths = game.files().packages();
     paths.sort_unstable();
@@ -23,7 +22,7 @@ pub fn packages<S: ReadAt>(game: &Game<S>, threads: usize, out: &mut impl Write)
     Ok(Done { found: paths.len(), refused })
 }
 
-// The package at `path`, and whether something of it was refused.
+// Returns the line, and whether part of the package was refused.
 fn package<S: ReadAt>(game: &Game<S>, path: &str, worker: &mut Worker, json: &mut Json) -> (String, bool) {
     let read = game.package(path, worker).and_then(|opened| opened.ok_or(Refused::Short)?.load());
     let mut refused = false;
@@ -38,7 +37,7 @@ fn package<S: ReadAt>(game: &Game<S>, path: &str, worker: &mut Worker, json: &mu
         json.take();
         json.object(|json| {
             json.name("file").text(path);
-            json.name("refused").text("it is more than a line may take");
+            json.name("refused").text("too large for one line of JSON");
         });
         refused = true;
     }
@@ -48,8 +47,7 @@ fn package<S: ReadAt>(game: &Game<S>, path: &str, worker: &mut Worker, json: &mu
 fn held(json: &mut Json, path: &str, package: &Package) -> bool {
     let header = package.header();
     let mut refused = false;
-    let stem = &path[..path.rfind('.').unwrap_or(path.len())];
-    if let Some(name) = header.path().map(String::from).or_else(|| game_path(stem)) {
+    if let Some(name) = header.path().map(String::from).or_else(|| game_path(stem(path))) {
         json.name("package").text(&name);
     }
     json.name("imports").array(|json| header.imports().for_each(|import| reference(json, header, &import)));
@@ -71,7 +69,6 @@ fn held(json: &mut Json, path: &str, package: &Package) -> bool {
     refused
 }
 
-// The asset `object` is, where it is one that is read.
 fn asset(json: &mut Json, object: Object) -> bool {
     let header = object.header();
     let mut refused = seen(json, "texture", Texture::read(object), texture);
@@ -123,7 +120,6 @@ fn seen<T>(json: &mut Json, name: &str, read: Result<Option<T>, Refused>, write:
     }
 }
 
-// What `object` states of itself.
 fn stated(json: &mut Json, object: Object) -> bool {
     match object.properties() {
         Ok(held) => fields(json.name("properties"), object.header(), &held),
@@ -276,7 +272,7 @@ mod tests {
         assert!(table.ends_with(r#""class":"DataTable","properties":{"RowStruct":null},"rows":{"101":{"Count":1,"Hat":"/Game/Body/SK_Hat.SK_Hat"}}}]}"#), "{table}");
         assert!(hair.contains(r#""material":{"parent":{"package":"/Game/Body/MI_Base","name":"MI_Base","class":"MaterialInstanceConstant"},"#), "{hair}");
         assert!(hair.ends_with(r#""textures":[{"name":"BaseColor","texture":{"package":"/Game/Body/T_Hair_D","name":"T_Hair_D","class":"Texture2D"}},{"name":"NormalMap"}],"switches":{"NormalMap":true}}}]}"#), "{hair}");
-        assert_eq!(lone, r#"{"file":"Client/Content/Lone.uasset","refused":"it ends before what it states"}"#);
+        assert_eq!(lone, r#"{"file":"Client/Content/Lone.uasset","refused":"the file ends too early"}"#);
         assert!(texture.starts_with(r#"{"file":"Client/Content/T.uasset","package":"/Game/T","imports":["#), "{texture}");
         assert!(texture.ends_with(r#""texture":{"format":"PF_BC7","srgb":true,"levels":[{"width":64,"height":64,"held":".ubulk","bytes":90},{"width":32,"height":32,"held":null}]}}]}"#), "{texture}");
     }

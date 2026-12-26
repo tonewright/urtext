@@ -86,14 +86,14 @@ fn a_payload_is_found_by_its_place_in_the_header_or_where_its_object_states_it()
     let stated = |flags: u32, offset: i64| [&flags.to_le_bytes()[..], &[4, 0, 0, 0, 4, 0, 0, 0], &offset.to_le_bytes()].concat();
     for engine in Engine::ALL {
         let tabled = engine >= Engine::Five2;
-        // The cook's header is of 1,000 bytes and its one export of these, which a payload's offset may be counted from.
+        // An offset may count from the end of the cooked exports: the header is 1,000 bytes and the one export 60.
         let of = if tabled { [1i32, 0, 2, 3, -1].map(|n| n.to_le_bytes().to_vec()).concat() } else { [stated(0x1_0100, 64), stated(0x100, 64 - 1_060), stated(0x1, 0)].concat() };
         let bytes = Bundle { engine, exports: vec![shown("Top", Held::Nothing, Held::Nothing, of.clone())], payloads: vec![(64, 4, 0x1_0100, 0), (64, 4, 0x1_0100, 0), (8, 4, 0x1_0100, 3)], ..Bundle::default() }.bytes();
         let package = read(&bytes, &scripts, &[]);
         let mut c = urtext_cursor::Cursor::new(&of);
         let mut place = || crate::bulk::bulk(&mut c, &package, 0);
         assert_eq!([place(), place()], [Ok(Place::Ubulk(64, 4)), Ok(Place::Ubulk(64, 4))], "{engine:?}");
-        assert_eq!(place(), Err(if tabled { Refused::unsupported("a payload in a numbered file") } else { Refused::Layout("a payload's place") }), "{engine:?}");
+        assert_eq!(place(), Err(if tabled { Refused::unsupported("a payload in a numbered bulk data file") } else { Refused::Layout("a payload's place") }), "{engine:?}");
         if tabled {
             assert_eq!([place(), place()], [Err(Refused::Layout("a payload's number")), Ok(Place::Absent)], "{engine:?}");
         }
@@ -127,6 +127,10 @@ fn a_containers_package_cut_anywhere_or_naming_what_it_does_not_hold_is_refused(
         named[if engine == Engine::Four { 0 } else { 8 }] = 9;
         assert_eq!(Header::in_container(&named, Shared::default(), &Departures::STOCK).err(), Some(Refused::Layout("a name")), "{engine:?}");
     }
+}
+
+#[test]
+fn a_list_of_the_engines_objects_that_counts_more_than_it_holds_is_refused() {
     assert_eq!(Scripts::read(&[0, 0, 0, 0, 9, 0, 0, 0]).err(), Some(Refused::Layout("a count")));
 }
 
@@ -165,7 +169,7 @@ fn a_header_of_the_next_engine_is_refused_however_it_tells() {
     newer[52] = 4;
     assert_eq!((open(&bytes), open(&newer)), (None, Some(Refused::Version(4))));
     let untabled = Bundle { engine: Engine::Five6, tabled: false, ..Bundle::default() }.bytes();
-    assert_eq!(open(&untabled), Some(Refused::unsupported("a package's payloads, listed after its exports")));
+    assert_eq!(open(&untabled), Some(Refused::unsupported("a package that lists its payloads after its exports")));
 }
 
 #[test]
@@ -178,5 +182,5 @@ fn names_spelled_over_and_over_by_a_files_objects_are_refused_before_they_multip
     }
     let (_, names, _) = scripts(&[&paths[0]]);
     let load = [&400i32.to_le_bytes()[..], &objects].concat();
-    assert_eq!(Scripts::read_apart(&names, &load).err(), Some(Refused::Layout("the names an object spells")));
+    assert_eq!(Scripts::read_apart(&names, &load).err(), Some(Refused::Layout("the total size of an object's names")));
 }

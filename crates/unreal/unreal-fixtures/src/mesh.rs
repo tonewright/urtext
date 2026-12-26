@@ -1,61 +1,56 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use crate::{name, object, W, MATERIAL};
+use crate::{name, object, Tagged, W, MATERIAL, NAMES};
 
-/// One section of a fixture mesh's level.
+/// A section of a [`FixtureLod`].
 pub struct FixtureSection {
-    /// Its material slot.
+    /// The index of its material slot.
     pub slot: i16,
-    /// Its first index.
+    /// The first of its indices.
     pub first: u32,
-    /// Its triangles.
+    /// The number of triangles.
     pub triangles: u32,
-    /// Its first vertex.
+    /// The first of its vertices.
     pub base_vertex: u32,
-    /// Its vertices.
+    /// The number of vertices.
     pub vertices: u32,
-    /// The skeleton's bones it names.
+    /// The bone map: the skeleton's bones that its vertices refer to.
     pub bones: Vec<u16>,
 }
 
-/// One level of a fixture mesh: its sections, kept inline or, where not, stated streamed apart.
+/// A level (LOD) of a skeletal mesh.
 pub struct FixtureLod {
-    /// Its sections.
+    /// The sections.
     pub sections: Vec<FixtureSection>,
-    /// Whether its buffers lie inline.
+    /// Whether its buffers lie in the export. If not, only their size is stated.
     pub inline: bool,
 }
 
-/// A `USkeletalMesh` export's bytes: slots `MI_Hair`, drawn in the material of `/Game/Body/MI_Hair`, and `MI_Face`, in
-/// none; a skeleton of `Root`, turned a quarter about x and scaled twice, `Head` 10 along z under it and turned a quarter
-/// about z, and `Tip` 10 along x under that; and `lods`, each with buffers of `indices` 16-bit indices and `vertices` vertices of one
-/// influence, each section four bytes longer where `departing`; a second map of bones follows the skeleton always.
+/// Returns a `USkeletalMesh` export's bytes as Unreal 4 cooks it. Each level has `indices` 16-bit indices and
+/// `vertices` vertices of one influence. `departing` makes sections four bytes longer.
+///
+/// The slots are `MI_Hair`, whose material is `/Game/Body/MI_Hair`, and `MI_Face`, which has none. `Root` is rotated 90
+/// degrees about x and scaled by 2. Its child `Head` lies 10 along z, rotated 90 degrees about z, and `Tip` 10 along x
+/// from there. A second map of bones always follows the skeleton, which the engine does not write.
 pub fn skeletal_mesh(lods: &[FixtureLod], departing: bool, indices: u32, vertices: u32) -> Vec<u8> {
     skeletal_mesh_listing(&[], lods, departing, indices, vertices)
 }
 
-/// [`skeletal_mesh`], listing `morphs` as its morph targets, each an export from one, where it lists any.
+/// Returns a [`skeletal_mesh`] with `morphs` as its morph targets, given as export references from 1.
 pub fn skeletal_mesh_listing(morphs: &[i32], lods: &[FixtureLod], departing: bool, indices: u32, vertices: u32) -> Vec<u8> {
     let drawn: Vec<u16> = (0..indices).map(|k| (k % vertices.max(1)) as u16).collect();
     let placed: Vec<[f32; 3]> = (0..vertices).map(|k| [k as f32, 0.0, 1.0]).collect();
     skeletal_mesh_holding(morphs, lods, departing, &drawn, &placed)
 }
 
-/// [`skeletal_mesh_listing`], each level's buffers holding `indices` and a vertex at each of `positions`.
+/// Returns a [`skeletal_mesh_listing`] whose levels hold `indices` and a vertex at each of `positions`.
 pub fn skeletal_mesh_holding(morphs: &[i32], lods: &[FixtureLod], departing: bool, indices: &[u16], positions: &[[f32; 3]]) -> Vec<u8> {
     let mut w = W::default();
     match morphs {
         [] => object(&mut w),
         _ => {
-            name(&mut w, "MorphTargets");
-            name(&mut w, "ArrayProperty");
-            w.i32(4 + 4 * morphs.len() as i32).i32(0);
-            name(&mut w, "ObjectProperty");
-            w.u8(0).i32(morphs.len() as i32);
-            for &morph in morphs {
-                w.i32(morph);
-            }
+            Tagged(&NAMES).array(&mut w, "MorphTargets", "ObjectProperty", morphs.len(), &morphs.iter().flat_map(|morph| morph.to_le_bytes()).collect::<Vec<_>>());
             name(&mut w, "None");
             w.i32(0);
         }
@@ -121,34 +116,36 @@ fn buffers(indices: &[u16], positions: &[[f32; 3]]) -> Vec<u8> {
     w.0
 }
 
-/// A `UMorphTarget` export's bytes moving two vertices of the first level's sections `sections`.
+/// Returns a `UMorphTarget` export's bytes with one level, which moves vertex 0 twice, by nothing, and names
+/// `sections`.
 pub fn morph_target(sections: &[i32]) -> Vec<u8> {
     morph_target_of(&[(2, sections)])
 }
 
-/// A `UMorphTarget` export's bytes of one level moving each vertex of `moved` that far, in the sections `sections`.
+/// Returns a `UMorphTarget` export's bytes with one level, which moves the vertices of `moved` and names `sections`.
 pub fn morph_target_moving(moved: &[(u32, [f32; 3])], sections: &[i32]) -> Vec<u8> {
-    let mut w = W::default();
-    object(&mut w);
-    w.u8(1).u8(0).i32(1).u32(moved.len() as u32);
-    for (vertex, by) in moved {
-        w.f32(by[0]).f32(by[1]).f32(by[2]).zeros(12).u32(*vertex);
-    }
-    w.i32(4).i32(sections.len() as i32);
-    for &s in sections {
-        w.i32(s);
-    }
-    w.i32(0);
-    w.0
+    morph_target_levels(&[(moved, sections)])
 }
 
-/// A `UMorphTarget` export's bytes holding `levels`, each how many vertices it moves and the sections it moves.
+/// Returns a `UMorphTarget` export's bytes. Each of `levels` is how many times it moves vertex 0, by nothing, and the
+/// sections it names.
 pub fn morph_target_of(levels: &[(u32, &[i32])]) -> Vec<u8> {
+    let moved: Vec<_> = levels.iter().map(|&(deltas, _)| vec![(0, [0.0; 3]); deltas as usize]).collect();
+    morph_target_levels(&moved.iter().zip(levels).map(|(moved, &(_, sections))| (&moved[..], sections)).collect::<Vec<_>>())
+}
+
+type Morphed<'a> = (&'a [(u32, [f32; 3])], &'a [i32]);
+
+fn morph_target_levels(levels: &[Morphed]) -> Vec<u8> {
     let mut w = W::default();
     object(&mut w);
     w.u8(1).u8(0).i32(levels.len() as i32);
-    for &(deltas, sections) in levels {
-        w.u32(deltas).zeros(deltas as usize * 28).i32(4).i32(sections.len() as i32);
+    for &(moved, sections) in levels {
+        w.u32(moved.len() as u32);
+        for (vertex, by) in moved {
+            w.f32(by[0]).f32(by[1]).f32(by[2]).zeros(12).u32(*vertex);
+        }
+        w.i32(4).i32(sections.len() as i32);
         for &s in sections {
             w.i32(s);
         }

@@ -4,8 +4,8 @@
 use crate::package::{package_of, Export, Import};
 use crate::{Tagged, W};
 
-/// A fixture data table package whose rows each hold a count and, in `field`, an asset named without importing it: each
-/// of `rows` its name and that asset's object path.
+/// Returns the `.uasset` and the `.uexp` of a data table. Each of `rows` is a row's name and the path of an asset,
+/// which `field` holds as a soft reference beside a `Count` of 1.
 pub fn data_table(field: &'static str, rows: &[(&'static str, &'static str)]) -> (Vec<u8>, Vec<u8>) {
     let mut names = vec!["None", "Package", "DataTable", "DT_Fixture", "RowStruct", "ObjectProperty", "Count", "IntProperty", "SoftObjectProperty", field];
     names.extend(rows.iter().flat_map(|(name, asset)| [*name, *asset]));
@@ -28,7 +28,8 @@ pub fn data_table(field: &'static str, rows: &[(&'static str, &'static str)]) ->
     package_of(&names, &imports, &[Export { class: -2, outer: 0, name: "DT_Fixture", flags: 0, data: w.0 }], 1, 522, None)
 }
 
-/// A fixture package exporting nothing and importing an object of the class `class` from each package of `paths`.
+/// Returns the `.uasset` and the `.uexp` of a package without exports, which imports an object of `class` from each
+/// package of `paths`.
 pub fn importing(class: &'static str, paths: &[&'static str]) -> (Vec<u8>, Vec<u8>) {
     let leaf = |path: &'static str| path.rsplit('/').next().unwrap_or(path);
     let mut names = vec!["None", "Package"];

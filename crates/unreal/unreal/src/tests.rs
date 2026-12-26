@@ -9,7 +9,7 @@ use crate::files::PackageId;
 use crate::shaders::ShaderLibrary;
 use crate::{archives, All, Departures, Game, Keys, Mappings, Mounted, PakDepartures, ReadAt, Reference, Refused, StaticMesh, Texture, Worker};
 use urtext_unreal_fixtures::{
-    container, five_mappings, header_len, listing, package, pak, scripts, texture, Bulk, Bundle, Cooked, Engine, Export, File, Filed, Held, Packing, Shelved, Shelving, Shown, StillBuffers, StillMesh, BULK_START, FIVE_NAMES,
+    container, five_mappings, header_len, package, pak, scripts, shown, still_chunks, still_package, texture, Bulk, Bundle, Cooked, Engine, Export, File, Filed, Held, Packing, Shelved, Shelving, BULK_START, STILL_CLASS, STILL_MATERIAL,
 };
 
 #[derive(Clone)]
@@ -102,50 +102,12 @@ fn a_paks_package_with_no_objects_beside_it_is_refused_once_they_are_asked_for_a
     assert_eq!(opened.load().err(), Some(Refused::Short));
 }
 
-const MESH: &str = "/Script/Engine/StaticMesh";
-const HAIR: &str = "/Game/Body/MI_Hair";
-
-fn shown(name: &'static str, class: &'static str, data: Vec<u8>) -> Shown {
-    Shown { name, outer: Held::Nothing, class: Held::Script(class), public: Some(name), flags: 0, data }
-}
-
-// A mesh whose second level lies apart, `filler` bytes after it, and that level.
-fn mesh(engine: Engine, release: Option<u8>, filler: usize) -> (Bundle, Vec<u8>) {
-    let mesh = StillMesh::plain(release, &[StillBuffers::Inline, StillBuffers::Apart(0)]);
-    let level = mesh.level_buffers();
-    let top = Bundle {
-        engine,
-        path: "/Game/Body/Top",
-        names: FIVE_NAMES.to_vec(),
-        flags: 0x2000,
-        packages: vec![HAIR],
-        imports: vec![Held::Package(0, "Lace")],
-        exports: vec![shown("Top", MESH, mesh.bytes()), shown("Rest", "/Script/Engine", vec![0; filler])],
-        payloads: if engine < Engine::Five2 { vec![] } else { vec![(0, level.len() as u64, 0x1_0100, 0)] },
-        ..Bundle::default()
-    };
-    (top, level)
-}
-
-// A container of a mesh and of the material it draws in.
 fn shelf(engine: Engine, release: Option<u8>, filler: usize) -> [(String, Disk); 2] {
-    let (top, level) = mesh(engine, release, filler);
-    let hair = Bundle { engine, path: HAIR, exports: vec![shown("Lace", MESH, vec![])], ..Bundle::default() };
-    let (five, names, load) = scripts(&["/Script/Engine", MESH]);
-    let (kinds, version) = if engine == Engine::Four { ([2, 3, 10], 3) } else { ([1, 2, 6], 5) };
-    let cooked = |id: u64, kind: u8, path, data| Cooked { id: [&id.to_le_bytes()[..], &[0, 0, 0, kind]].concat().try_into().expect("twelve"), path, data, compressed: true };
-    let [top_id, hair_id] = ["/Game/Body/Top", HAIR].map(|path| PackageId::of(path).0);
-    let mut chunks = vec![
-        cooked(top_id, kinds[0], Some("Client/Content/Body/Top.uasset"), top.bytes()),
-        cooked(top_id, kinds[1], Some("Client/Content/Body/Top.ubulk"), level),
-        cooked(hair_id, kinds[0], Some("Client/Content/Body/MI_Hair.uasset"), hair.bytes()),
-        cooked(77, kinds[2], None, listing(2, &[(top_id, &[hair_id])])),
-    ];
-    match engine {
-        Engine::Four => chunks.extend([cooked(0, 7, None, load), cooked(0, 8, None, names)]),
-        _ => chunks.push(cooked(0, 5, None, five)),
-    }
-    let (toc, mut parts) = container(&chunks, &Shelving { version, ..Shelving::default() });
+    contained(&still_chunks(engine, release, filler), &Shelving { version: if engine == Engine::Four { 3 } else { 5 }, ..Shelving::default() })
+}
+
+fn contained(chunks: &[Cooked], shelving: &Shelving) -> [(String, Disk); 2] {
+    let (toc, mut parts) = container(chunks, shelving);
     [("a.utoc".into(), Disk::holding(toc)), ("a.ucas".into(), Disk::holding(parts.remove(0)))]
 }
 
@@ -166,7 +128,7 @@ fn a_containers_package_of_every_engine_reads_as_a_paks_does_its_classes_and_wha
                 assert_eq!(opened.header.exported(StaticMesh::CLASSES).map(|export| opened.header.spelled(export.name)).as_deref(), Some("Top"), "{engine:?}");
                 assert!(matches!(opened.header.reference(-1), Some(Reference::Unlinked)), "{engine:?} names nothing it did not read");
                 let mut loaded = opened.load().unwrap_or_else(|why| panic!("{engine:?} {filler}: {why}"));
-                assert!(matches!(loaded.package.header().reference(-1), Some(Reference::Imported { package, name, .. }) if (&package[..], &name[..]) == (HAIR, "Lace")), "{engine:?}");
+                assert!(matches!(loaded.package.header().reference(-1), Some(Reference::Imported { package, name, .. }) if (&package[..], &name[..]) == (STILL_MATERIAL, "Lace")), "{engine:?}");
                 let mesh = loaded.package.find(StaticMesh::read).unwrap_or_else(|why| panic!("{engine:?} {filler}: {why}")).expect("a mesh");
                 for lod in &mesh.lods {
                     assert_eq!(loaded.streams.buffers(lod).map(|read| read.map(|read| read.vertex_count())), Ok(Some(3)), "{engine:?} {filler}");
@@ -178,44 +140,42 @@ fn a_containers_package_of_every_engine_reads_as_a_paks_does_its_classes_and_wha
 
 #[test]
 fn a_containers_package_is_refused_where_the_container_that_names_its_classes_is_not_mounted() {
-    let packed = Bundle { engine: Engine::Five4, path: HAIR, exports: vec![shown("Lace", MESH, vec![])], ..Bundle::default() };
-    let id = [&PackageId::of(HAIR).0.to_le_bytes()[..], &[0, 0, 0, 1]].concat().try_into().expect("twelve");
-    let (toc, mut parts) = container(&[Cooked { id, path: Some("Client/Content/Body/MI_Hair.uasset"), data: packed.bytes(), compressed: false }], &Shelving::default());
-    let game = game([("a.utoc".into(), Disk::holding(toc)), ("a.ucas".into(), Disk::holding(parts.remove(0)))], Departures::STOCK);
-    assert_eq!(game.package(HAIR, &mut Worker::default()).err(), Some(Refused::NoScripts));
+    let packed = Bundle { engine: Engine::Five4, path: STILL_MATERIAL, exports: vec![shown("Lace", STILL_CLASS, vec![])], ..Bundle::default() };
+    let chunk = Cooked::of(PackageId::of(STILL_MATERIAL).0, 1, Some("Client/Content/Body/MI_Hair.uasset"), packed.bytes());
+    let game = game(contained(&[chunk], &Shelving::default()), Departures::STOCK);
+    assert_eq!(game.package(STILL_MATERIAL, &mut Worker::default()).err(), Some(Refused::NoScripts));
 }
 
 #[test]
 fn a_package_whose_imports_take_more_to_name_than_any_games_do_is_refused_and_its_header_still_reads() {
     const PATHS: [&str; 6] = ["/Game/A", "/Game/B", "/Game/C", "/Game/D", "/Game/E", "/Game/F"];
     let engine = Engine::Five4;
-    let cooked = |path: &'static str, file, data| Cooked { id: [&PackageId::of(path).0.to_le_bytes()[..], &[0, 0, 0, 1]].concat().try_into().expect("twelve"), path: Some(file), data, compressed: true };
-    let (five, ..) = scripts(&["/Script/Engine", MESH]);
+    let cooked = |path: &'static str, file, data| Cooked::of(PackageId::of(path).0, 1, Some(file), data);
+    let (five, ..) = scripts(&["/Script/Engine", STILL_CLASS]);
     for (imported, refused) in [(2, false), (6, true)] {
         let imports = (0..imported).map(|n| Held::Package(n, "Lace")).collect();
-        let top = Bundle { engine, path: HAIR, packages: PATHS[..imported].to_vec(), imports, exports: vec![shown("Lace", MESH, vec![])], ..Bundle::default() };
-        let mut chunks = vec![cooked(HAIR, "Client/Content/Body/MI_Hair.uasset", top.bytes()), Cooked { id: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5], path: None, data: five.clone(), compressed: true }];
+        let top = Bundle { engine, path: STILL_MATERIAL, packages: PATHS[..imported].to_vec(), imports, exports: vec![shown("Lace", STILL_CLASS, vec![])], ..Bundle::default() };
+        let mut chunks = vec![cooked(STILL_MATERIAL, "Client/Content/Body/MI_Hair.uasset", top.bytes()), Cooked::of(0, 5, None, five.clone())];
         for path in PATHS {
-            chunks.push(cooked(path, path, Bundle { engine, path, exports: vec![shown("Lace", MESH, vec![0; 100_000])], ..Bundle::default() }.bytes()));
+            chunks.push(cooked(path, path, Bundle { engine, path, exports: vec![shown("Lace", STILL_CLASS, vec![0; 100_000])], ..Bundle::default() }.bytes()));
         }
-        let (toc, mut parts) = container(&chunks, &Shelving { version: 5, apart: chunks.len(), ..Shelving::default() });
-        let game = game([("a.utoc".into(), Disk::holding(toc)), ("a.ucas".into(), Disk::holding(parts.remove(0)))], Departures::STOCK);
-        let loaded = game.package(HAIR, &mut Worker::default()).expect("reads").expect("held").load().map(|_| ());
-        assert_eq!(loaded, if refused { Err(Refused::Layout("the headers of what a package imports")) } else { Ok(()) });
+        let game = game(contained(&chunks, &Shelving { apart: chunks.len(), ..Shelving::default() }), Departures::STOCK);
+        let loaded = game.package(STILL_MATERIAL, &mut Worker::default()).expect("reads").expect("held").load().map(|_| ());
+        assert_eq!(loaded, if refused { Err(Refused::Layout("the size of the imported packages' headers")) } else { Ok(()) });
     }
 }
 
 #[test]
 fn a_package_unreal_5_cooked_reads_from_a_pak_as_from_a_container_and_names_what_it_imports_at_once() {
     for (engine, release, version) in RELEASES.into_iter().skip(1) {
-        let (top, level) = mesh(engine, release, 0);
+        let (top, level) = still_package(engine, release, 0);
         let (uasset, uexp) = top.filed(&Filed::of(version));
         let files = [("Client/Content/Body/Top.uasset", uasset), ("Client/Content/Body/Top.uexp", uexp), ("Client/Content/Body/Top.ubulk", level)];
         let disk = Disk::holding(pak(&files.map(|(path, data)| stored(path, data)), false, None).bytes);
         let game = game([("a.pak".into(), disk)], Departures::STOCK).with_mappings(Mappings::read(&five_mappings().bytes()).expect("reads"));
         let mut worker = Worker::default();
         let opened = game.package("Client/Content/Body/Top.uasset", &mut worker).expect("reads").expect("held");
-        assert!(matches!(opened.header.reference(-1), Some(Reference::Imported { package, name, .. }) if (&package[..], &name[..]) == (HAIR, "Lace")), "{engine:?}");
+        assert!(matches!(opened.header.reference(-1), Some(Reference::Imported { package, name, .. }) if (&package[..], &name[..]) == (STILL_MATERIAL, "Lace")), "{engine:?}");
         let mut loaded = opened.load().expect("reads");
         let mesh = loaded.package.find(StaticMesh::read).unwrap_or_else(|why| panic!("{engine:?}: {why}")).expect("a mesh");
         for lod in &mesh.lods {
@@ -248,10 +208,9 @@ fn a_shader_library_gives_a_maps_code_from_a_container_as_from_a_pak() {
     let library = |groups: Vec<([u8; 12], Vec<u8>)>| {
         let mut chunks = vec![chunk([[5; 11].as_slice(), &[8]].concat().try_into().expect("twelve"), Some(PATH), list.clone())];
         chunks.extend(groups.into_iter().map(|(id, data)| chunk(id, None, data)));
-        let (toc, mut parts) = container(&chunks, &Shelving::default());
-        game([("a.utoc".into(), Disk::holding(toc)), ("a.ucas".into(), Disk::holding(parts.remove(0)))], Departures::STOCK)
+        game(contained(&chunks, &Shelving::default()), Departures::STOCK)
     };
-    let packed = game([("a.pak".into(), Disk::holding(pak(&[stored(PATH, of.filed())], false, None).bytes))], Departures::STOCK);
+    let packed = game([("a.pak".into(), Disk::holding(pak(&[File { path: PATH, data: of.filed(), compressed: true, encrypted: None }], false, None).bytes))], Departures::STOCK);
     let mut worker = Worker::default();
     for game in [packed, library(groups.clone())] {
         let mut code = game.shaders(PATH, &mut worker).expect("reads").expect("held");
@@ -263,5 +222,5 @@ fn a_shader_library_gives_a_maps_code_from_a_container_as_from_a_pak() {
     let missing = library(groups[..1].to_vec());
     let mut code = missing.shaders(PATH, &mut worker).expect("reads").expect("held");
     let library = ShaderLibrary::read(&mut code).expect("reads");
-    assert_eq!(library.fetch(&mut code, &[3], &mut |_, _| ()), Err(Refused::Layout("a group of shaders no container holds")));
+    assert_eq!(library.fetch(&mut code, &[3], &mut |_, _| ()), Err(Refused::Layout("the chunk of a group of shaders, which no mounted container holds,")));
 }

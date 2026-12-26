@@ -1,15 +1,11 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use crate::{PakDepartures, Extractor, Guid, Keys, Pak, Refused};
+use crate::{All, PakDepartures, Extractor, Guid, Keys, Pak, Refused};
 use read_at::ReadAt;
-use urtext_unreal_fixtures::{pak, pak_as, pak_deleting, File, Layout, Packing, KEY, OTHER};
+use urtext_unreal_fixtures::{pak, pak_as, patterned, File, Layout, Packing, KEY, OTHER};
 
 const REORDERED: PakDepartures = PakDepartures { version: Some(12), bits_reordered: true, partly_encrypted: true, size_first: true };
-
-fn data(n: usize, seed: usize) -> Vec<u8> {
-    (0..n).map(|i| ((i * 31 + seed * 7) % 251) as u8).collect()
-}
 
 fn keys(keys: &[&[u8; 32]]) -> Keys {
     keys.iter().map(|key| **key).collect()
@@ -28,35 +24,19 @@ fn read_back(bytes: &dyn ReadAt, keys: &Keys, departures: PakDepartures, keep: &
 }
 
 #[test]
-fn a_stock_pak_gives_back_each_kept_file_stored_whole_or_in_blocks() {
-    let files = [
-        File { path: "Game/a.uasset", data: data(100, 1), compressed: false, encrypted: None },
-        File { path: "Game/b.uexp", data: data(4_097, 2), compressed: true, encrypted: None },
-        File { path: "Game/c.ubulk", data: data(50, 3), compressed: true, encrypted: None },
-    ];
-    let built = pak(&files, false, None);
-    let read = read_back(&built.bytes, &Keys::default(), PakDepartures::STOCK, &|path: &str| !path.ends_with(".ubulk"));
-    assert_eq!(read, vec![("Game/a.uasset".to_string(), files[0].data.clone()), ("Game/b.uexp".to_string(), files[1].data.clone())]);
-    let pak = Pak::open(&built.bytes, &Keys::default(), PakDepartures::STOCK, &|_: &str| true).expect("opens");
-    assert_eq!(pak.entry(1).expect("an entry").data(), built.data_at[1]);
-}
-
-const PACKINGS: [Packing; 5] = [Packing::Oodle, Packing::Lz4, Packing::Zlib, Packing::Gzip, Packing::Zstd];
-
-#[test]
 fn a_pak_of_every_version_gives_back_its_files_by_the_codec_it_names_encrypted_or_not() {
     let files = |encrypted| [
-        File { path: "Game/A/whole.uasset", data: data(6_000, 1), compressed: false, encrypted },
-        File { path: "Game/A/blocks.uexp", data: data(9_000, 2), compressed: true, encrypted },
-        File { path: "Game/B/one.uexp", data: data(300, 3), compressed: true, encrypted },
-        File { path: "Game/A/again.uexp", data: data(4_096, 4), compressed: true, encrypted },
+        File { path: "Game/A/whole.uasset", data: patterned(6_000, 1), compressed: false, encrypted },
+        File { path: "Game/A/blocks.uexp", data: patterned(9_000, 2), compressed: true, encrypted },
+        File { path: "Game/B/one.uexp", data: patterned(300, 3), compressed: true, encrypted },
+        File { path: "Game/A/again.uexp", data: patterned(4_096, 4), compressed: true, encrypted },
     ];
     for (version, names) in [(5, 0), (6, 0), (7, 0), (8, 4), (8, 5), (9, 5), (10, 5), (11, 5), (12, 5)] {
-        for (packing, key) in PACKINGS.into_iter().flat_map(|packing| [(packing, None), (packing, Some(&KEY))]) {
+        for (packing, key) in Packing::ALL.into_iter().flat_map(|packing| [(packing, None), (packing, Some(&KEY))]) {
             let files = files(key.map(|_| 0));
             let built = pak_as(&files, &["Game/A/gone.uasset"], &Layout { version, names, packing, key, ..Layout::default() });
             let keys = keys(&[&OTHER, &KEY]);
-            let pak = Pak::open(&built.bytes, &keys, PakDepartures::STOCK, &|path: &str| path != "Game/B/one.uexp").expect("opens");
+            let pak = Pak::open(&built.bytes, &keys, PakDepartures::STOCK, &|path: &str| !["Game/B/one.uexp", "Game/A/gone.uasset"].contains(&path)).expect("opens");
             let of = format!("{packing:?} in version {version} naming {names}, encrypted: {}", key.is_some());
             assert_eq!(pak.paths().map(|(_, path)| path).collect::<Vec<_>>(), ["Game/A/whole.uasset", "Game/A/blocks.uexp", "Game/A/again.uexp"], "{of}");
             assert_eq!(pak.deleted().collect::<Vec<_>>(), ["Game/A/gone.uasset"], "{of}");
@@ -91,37 +71,29 @@ fn a_folder_is_asked_of_once_for_the_files_that_follow_each_other_in_it() {
 }
 
 #[test]
-fn a_patch_paks_delete_records_are_held_apart_from_its_files_whatever_it_keeps() {
-    let built = pak_deleting(&[File { path: "Game/kept.uasset", data: data(10, 1), compressed: false, encrypted: None }], &["Other/gone.uasset"], true, None);
-    let pak = Pak::open(&built.bytes, &Keys::default(), REORDERED, &|path: &str| path.starts_with("Game/")).expect("opens");
-    assert_eq!(pak.paths().map(|(_, path)| path).collect::<Vec<_>>(), ["Game/kept.uasset"]);
-    assert_eq!(pak.deleted().collect::<Vec<_>>(), ["Other/gone.uasset"]);
-}
-
-#[test]
 fn a_pak_of_reordered_entries_opens_with_whichever_key_fits_and_decrypts_only_what_each_entry_says() {
     let files = [
-        File { path: "Game/whole.uasset", data: data(100, 1), compressed: false, encrypted: Some(0) },
-        File { path: "Game/head.uexp", data: data(6_000, 2), compressed: true, encrypted: Some(2) },
-        File { path: "Game/head.uasset", data: data(5_000, 3), compressed: false, encrypted: Some(2) },
-        File { path: "Game/none.ubulk", data: data(3_000, 4), compressed: true, encrypted: Some(4) },
-        File { path: "Game/all.ubulk", data: data(9_000, 5), compressed: true, encrypted: Some(0) },
+        File { path: "Game/whole.uasset", data: patterned(100, 1), compressed: false, encrypted: Some(0) },
+        File { path: "Game/head.uexp", data: patterned(6_000, 2), compressed: true, encrypted: Some(2) },
+        File { path: "Game/head.uasset", data: patterned(5_000, 3), compressed: false, encrypted: Some(2) },
+        File { path: "Game/none.ubulk", data: patterned(3_000, 4), compressed: true, encrypted: Some(4) },
+        File { path: "Game/all.ubulk", data: patterned(9_000, 5), compressed: true, encrypted: Some(0) },
     ];
     let built = pak(&files, true, Some(&KEY));
-    let read = read_back(&built.bytes, &keys(&[&OTHER, &KEY]), REORDERED, &|_: &str| true);
+    let read = read_back(&built.bytes, &keys(&[&OTHER, &KEY]), REORDERED, &All);
     let wanted: Vec<(String, Vec<u8>)> = files.iter().map(|file| (file.path.to_string(), file.data.clone())).collect();
     assert_eq!(read, wanted);
 }
 
 #[test]
 fn a_pak_none_of_the_keys_opens_is_refused_by_its_guid() {
-    let built = pak(&[File { path: "Game/a.uasset", data: data(10, 1), compressed: false, encrypted: None }], true, Some(&KEY));
-    assert_eq!(Pak::open(&built.bytes, &keys(&[&OTHER]), REORDERED, &|_: &str| true).err(), Some(Refused::NoKey(Guid::default())));
+    let built = pak(&[File { path: "Game/a.uasset", data: patterned(10, 1), compressed: false, encrypted: None }], true, Some(&KEY));
+    assert_eq!(Pak::open(&built.bytes, &keys(&[&OTHER]), REORDERED, &All).err(), Some(Refused::NoKey(Guid::default())));
 }
 
 #[test]
 fn a_file_that_is_no_pak_is_refused_for_what_it_lacks() {
-    let open = |bytes: &Vec<u8>| Pak::open(bytes, &Keys::default(), PakDepartures::STOCK, &|_: &str| true).err();
+    let open = |bytes: &Vec<u8>| Pak::open(bytes, &Keys::default(), PakDepartures::STOCK, &All).err();
     assert_eq!(open(&vec![0; 10]), Some(Refused::Short));
     assert_eq!(open(&vec![0; 300]), Some(Refused::Magic));
     let mut built = pak(&[], false, None).bytes;
@@ -136,8 +108,8 @@ fn a_file_that_is_no_pak_is_refused_for_what_it_lacks() {
 
 #[test]
 fn an_entry_claiming_more_than_a_block_holds_is_refused_before_it_is_made() {
-    let built = pak(&[File { path: "Game/a.uexp", data: data(100, 1), compressed: true, encrypted: None }], false, None);
-    let pak = Pak::open(&built.bytes, &Keys::default(), PakDepartures::STOCK, &|_: &str| true).expect("opens");
+    let built = pak(&[File { path: "Game/a.uexp", data: patterned(100, 1), compressed: true, encrypted: None }], false, None);
+    let pak = Pak::open(&built.bytes, &Keys::default(), PakDepartures::STOCK, &All).expect("opens");
     let mut entry = pak.entry(0).expect("an entry");
     for (size, refused) in [(1 << 45, Refused::Layout("a block's size")), (1 << 31, Refused::Corrupt)] {
         (entry.size, entry.block_size) = (size, size);
@@ -150,22 +122,25 @@ fn an_entry_claiming_more_than_a_block_holds_is_refused_before_it_is_made() {
 #[test]
 fn a_range_of_an_entry_is_the_bytes_of_the_whole_read_there_however_it_is_stored() {
     let files = [
-        File { path: "Game/blocks.uexp", data: data(10_000, 2), compressed: true, encrypted: None },
-        File { path: "Game/head.uexp", data: data(10_000, 3), compressed: true, encrypted: Some(2) },
-        File { path: "Game/stored.uasset", data: data(6_000, 4), compressed: false, encrypted: None },
-        File { path: "Game/sealed.uasset", data: data(6_000, 5), compressed: false, encrypted: Some(0) },
-        File { path: "Game/tail.uasset", data: data(6_000, 6), compressed: false, encrypted: Some(2) },
+        File { path: "Game/blocks.uexp", data: patterned(10_000, 2), compressed: true, encrypted: None },
+        File { path: "Game/head.uexp", data: patterned(10_000, 3), compressed: true, encrypted: Some(2) },
+        File { path: "Game/stored.uasset", data: patterned(6_000, 4), compressed: false, encrypted: None },
+        File { path: "Game/sealed.uasset", data: patterned(6_000, 5), compressed: false, encrypted: Some(0) },
+        File { path: "Game/tail.uasset", data: patterned(6_000, 6), compressed: false, encrypted: Some(2) },
     ];
     let built = pak(&files, true, Some(&KEY));
-    let pak = Pak::open(&built.bytes, &keys(&[&KEY]), REORDERED, &|_: &str| true).expect("opens");
+    let source = Largest(&built.bytes, 0.into());
+    let pak = Pak::open(&source, &keys(&[&KEY]), REORDERED, &All).expect("opens");
     let mut extractor = Extractor::default();
     for (n, file) in files.iter().enumerate() {
         let entry = pak.entry(n).expect("an entry");
         for (from, len) in [(0, 0), (5, 10), (4090, 12), (4096, 4096), (3000, 3000), (0, file.data.len()), (file.data.len() - 1, 1)] {
             let len = len.min(file.data.len() - from);
             let mut out = Vec::new();
-            extractor.read_range(&pak, &built.bytes, &entry, from as u64, len as u64, &mut out).expect("reads");
+            source.1.store(0, std::sync::atomic::Ordering::Relaxed);
+            extractor.read_range(&pak, &source, &entry, from as u64, len as u64, &mut out).expect("reads");
             assert_eq!(out, file.data[from..from + len], "{} at {from} for {len}", file.path);
+            assert!(file.compressed || source.1.load(std::sync::atomic::Ordering::Relaxed) <= len + 32, "{} at {from} for {len}", file.path);
         }
         let mut out = Vec::new();
         assert_eq!(extractor.read_range(&pak, &built.bytes, &entry, file.data.len() as u64, 1, &mut out), Err(Refused::Short));
@@ -185,19 +160,3 @@ impl ReadAt for Largest<'_> {
     }
 }
 
-#[test]
-fn a_range_of_an_uncompressed_entry_reads_only_the_bytes_it_names_and_the_encrypted_blocks_around_them() {
-    let data: Vec<u8> = (0..6_000).map(|i| (i * 7) as u8).collect();
-    let files = [File { path: "Game/tail.uasset", data: data.clone(), compressed: false, encrypted: Some(2) }, File { path: "Game/sealed.uasset", data: data.clone(), compressed: false, encrypted: Some(0) }];
-    let built = pak(&files, true, Some(&KEY));
-    let source = Largest(&built.bytes, 0.into());
-    let pak = Pak::open(&source, &keys(&[&KEY]), REORDERED, &|_: &str| true).expect("opens");
-    let mut extractor = Extractor::default();
-    for n in 0..files.len() {
-        let mut out = Vec::new();
-        source.1.store(0, std::sync::atomic::Ordering::Relaxed);
-        extractor.read_range(&pak, &source, &pak.entry(n).expect("an entry"), 5, 10, &mut out).expect("reads");
-        assert_eq!(out, data[5..15]);
-        assert!(source.1.load(std::sync::atomic::Ordering::Relaxed) <= 32);
-    }
-}

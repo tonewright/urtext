@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Unreal Engine's paks, from 4.20's on, read without the engine: a pak's index and entries, opened with keys the
-//! caller brings, and one entry read whole or a range of it.
+//! Reads Unreal Engine's paks, from Unreal 4.20 on, without the engine. [`Pak::open`] reads a pak's index with the
+//! caller's keys. An [`Extractor`] then reads its entries, whole or by range.
 
 #![warn(missing_debug_implementations)]
 

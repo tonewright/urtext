@@ -3,15 +3,15 @@
 
 use urtext_blocks::{Blocks, Codec};
 
-use kraken_fixtures::{huffman, stream, Back, Distances, Leviathan, Lz, Mermaid, Run, Step, Written};
+use kraken_fixtures::{coded, stream, Back, Distances, Leviathan, Lz, Mermaid, Run, Step, Written};
 
 const MOST_LZ: usize = 1 << 17;
 const MOST_MADE: usize = 3 << 18;
 const HALF: usize = 1 << 16;
 const FEW_MADE: usize = 1 << 12;
 
-/// The decoder of Kraken's family: three bytes of the size asked for, then the block. Its answer depends on neither what its buffers
-/// held before nor what the room it fills did. Few sizes are of more than one chunk, as those are the slow ones.
+/// Runs the decoder of Oodle's codecs. The input is 3 bytes for the decoded size, then the block. The answer must not
+/// depend on what the buffers held before. Few inputs ask for more than one chunk, as those are slow.
 pub fn kraken(input: &[u8]) -> bool {
     let Some((size, block)) = input.split_first_chunk::<3>() else { return false };
     let most = if size[2] < 0xf0 { FEW_MADE } else { MOST_MADE };
@@ -27,7 +27,6 @@ pub fn kraken(input: &[u8]) -> bool {
     made.is_ok()
 }
 
-// What `decoder` makes of a block in room of `size` bytes full of `held`, no byte past which it may touch.
 fn unpacked(decoder: &mut kraken::Decoder, block: &[u8], size: usize, held: u8) -> (Result<usize, kraken::Corrupt>, Vec<u8>) {
     let mut out = vec![held; size + 64];
     let made = decoder.decode(block, &mut out[..size]);
@@ -36,15 +35,15 @@ fn unpacked(decoder: &mut kraken::Decoder, block: &[u8], size: usize, held: u8) 
     (made, out)
 }
 
-/// Kraken's decoder over a block that is right: the runs and literals the bytes spell, written in the codec they name and
-/// decoded to what they say byte by byte.
+/// Runs the decoder of Oodle's codecs over a valid block. The input names a codec and spells matches and literals. The
+/// block written from them must decode to what they say.
 pub fn runs(input: &[u8]) -> bool {
     let Some((&[flags, scale, count], rest)) = input.split_first_chunk::<3>() else { return false };
     let Some((spelled, tail)) = rest.split_at_checked(usize::from(count) * 5) else { return false };
     let distances = if flags & 2 == 0 { Distances::Plain } else { Distances::Scaled(scale % 128 + 1) };
     let packed = |bytes: &[u8]| match flags >> 2 & 3 {
         0 => stream(0, bytes, 0),
-        halves => huffman(bytes, halves == 1).unwrap_or_else(|| stream(0, bytes, 0)),
+        halves => coded(bytes, halves == 1),
     };
     let literals = |many: usize| tail.iter().copied().cycle().take(if tail.is_empty() { 0 } else { many }).collect::<Vec<u8>>();
     let spelled = spelled.as_chunks().0;
@@ -59,7 +58,7 @@ pub fn runs(input: &[u8]) -> bool {
             lz.decoded().map(|want| (want, lz.packed(&packed)))
         }
         _ => {
-            // In the second half, after one match that makes the first, where the flags say so.
+            // With this flag the matches are in the block's second half, and one match fills the first.
             let second = flags & 0x80 != 0;
             let (steps, taken, size) = spelled_steps(spelled, if second { HALF } else { 0 });
             let halves = if second { [vec![Step::Near(8, HALF - 8)], steps] } else { [steps, Vec::new()] };
@@ -81,12 +80,11 @@ fn long(byte: u8) -> usize {
     usize::from(byte).max(usize::from(byte).saturating_sub(200) * 97)
 }
 
-// A distance of eight bytes or more that lies in the `made` bytes before it.
 fn within(bytes: [u8; 3], made: usize) -> usize {
     8 + u32::from_le_bytes([bytes[0], bytes[1], bytes[2], 0]) as usize % (made - 7)
 }
 
-// The runs spelled, of a codec that keeps its last `kept` distances, and how many literals they take.
+// `kept` is how many recent distances the codec remembers. The number of literals is returned too.
 fn spelled_runs(spelled: &[[u8; 5]], kept: u8) -> (Vec<Run>, usize) {
     let (mut at, mut taken) = (8, 0);
     let runs = spelled.iter().map(|&[literals, matched, back @ ..]| {
@@ -99,7 +97,7 @@ fn spelled_runs(spelled: &[[u8; 5]], kept: u8) -> (Vec<Run>, usize) {
     (runs.collect(), taken)
 }
 
-// The commands spelled for the half that begins at `begin`, how many literals they take, and where they end.
+// Returns the commands, how many literals they take and where they end.
 fn spelled_steps(spelled: &[[u8; 5]], begin: usize) -> (Vec<Step>, usize, usize) {
     let (mut at, mut taken) = (begin.max(8), 0);
     let steps = spelled.iter().map(|&[kind, many, back @ ..]| {
@@ -108,7 +106,7 @@ fn spelled_steps(spelled: &[[u8; 5]], begin: usize) -> (Vec<Step>, usize, usize)
         let step = match kind & 7 {
             0 => Step::Literals(long(many) + 64),
             1 => Step::Near(near(at), long(many) + 91),
-            // Nothing lies before the first half, so what it takes is the block's first bytes.
+            // Nothing precedes the first half, so its far matches copy from the start of the block.
             2 => Step::Far(if begin == 0 { 0 } else { within(back, begin) as u32 }, long(many) + 8),
             3 => Step::Short(literals, None, usize::from(many & 0xf)),
             _ => Step::Short(literals, Some(near(at + literals)), 3 + usize::from(many) % 13),
@@ -123,22 +121,8 @@ fn spelled_steps(spelled: &[[u8; 5]], begin: usize) -> (Vec<Step>, usize, usize)
     (steps.collect(), taken, at)
 }
 
-/// LZ4's decoder: three bytes of the size asked for, then the block.
-pub fn lz4(input: &[u8]) -> bool {
-    let Some((size, block)) = input.split_first_chunk::<3>() else { return false };
-    let size = u32::from_le_bytes([size[0], size[1], size[2], 0]) as usize;
-    if size as u64 > lz4_block::most(block.len() as u64) {
-        return false;
-    }
-    let (mut first, mut second) = (vec![0; size], vec![0xa5; size]);
-    let read = lz4_block::decode(block, &mut first);
-    assert_eq!(read, lz4_block::decode(block, &mut second));
-    assert!(read.is_err() || first == second);
-    read.is_ok()
-}
-
-/// The codecs a container may name beside Oodle: a byte choosing one, three of the size asked for, then the block. A
-/// decoder that a block has spoilt reads the next as a new one does.
+/// Runs the decoders of LZ4, Zlib, Gzip and Zstandard. The input is one byte for the codec, 3 bytes for the decoded
+/// size, then the block. A second run of the same decoder must give the same answer.
 pub fn blocks(input: &[u8]) -> bool {
     let Some((&[codec, low, high, higher], block)) = input.split_first_chunk::<4>() else { return false };
     let codec = [Codec::Lz4, Codec::Zlib, Codec::Gzip, Codec::Zstd][usize::from(codec % 4)];
@@ -154,7 +138,8 @@ pub fn blocks(input: &[u8]) -> bool {
     read.is_ok()
 }
 
-/// BC7Prep undone: a byte each mode's count is shifted by, the flags, a byte a mode, then the payload.
+/// Runs the decoder that undoes BC7Prep. The input is one byte by which every mode's count is shifted, 4 bytes of
+/// flags, a byte for each mode's count, then the payload.
 pub fn bc7(input: &[u8]) -> bool {
     let Some((head, payload)) = input.split_first_chunk::<{ 5 + bc7prep::MODES }>() else { return false };
     let flags = u32::from_le_bytes([head[1], head[2], head[3], head[4]]);

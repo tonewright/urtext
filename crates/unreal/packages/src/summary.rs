@@ -10,7 +10,7 @@ use urtext_cursor::{Cursor, Refused};
 
 const TAG: u32 = 0x9e2a_83c1;
 const FILTER_EDITOR_ONLY: u32 = 0x8000_0000;
-// The forms of a file: the two lowest numbers are Unreal 5's, and the lowest holds its hash.
+// The file versions that are read. The two lowest are Unreal 5's, and the lowest states a hash of the package.
 const FILES: RangeInclusive<i32> = -9..=-6;
 const FILE_OF_FIVE: i32 = -8;
 const FILE_HASHED: i32 = -9;
@@ -28,17 +28,16 @@ const CELLS: i32 = 1015;
 const HASHED: i32 = 1016;
 const TYPE_HIERARCHIES: i32 = 1018;
 
-// A payload a header lists, by the first form of its table, which every release up to 5.4 writes; 5.5 and those after write
-// the second.
+// The size of an entry in the first form of the payload table, which releases up to 5.4 write. 5.5 is the first to
+// write the second form.
 const PAYLOAD: usize = 44;
 const NUMBERED: i32 = 1013;
 
 const NAME: usize = 8;
-// An import to its name's end, and an export to its place's.
+// The size of an import up to the end of its name, and of an export up to the end of its offset.
 const IMPORT: usize = 3 * NAME + 4;
 const EXPORT: usize = 4 * 4 + NAME + 4 + 2 * 8;
 
-// A map of a package's header: how many it holds, and where it begins.
 #[derive(Clone, Copy)]
 struct Map {
     count: usize,
@@ -49,7 +48,6 @@ struct Summary<'a> {
     path: Cow<'a, str>,
     flags: u32,
     names: Map,
-    // Whether it lists the paths its objects name.
     paths: bool,
     exports: Map,
     imports: Map,
@@ -61,9 +59,9 @@ struct Summary<'a> {
 }
 
 impl<'a> Header<'a> {
-    /// Reads the summary and maps of a `.uasset` Unreal Engine 4.20 to 5.8 cooked, as `departures` says the game's engine
-    /// departs from it. An engine version it does not state is `departures`' or, of Unreal 5, what its header shows; refused
-    /// where neither says, or where its header is not of the version given.
+    /// Reads the header of a pak's package, a `.uasset` cooked by Unreal Engine 4.20 to 5.8. If it states no engine
+    /// version, the version is [`Departures::unstated`] or, for Unreal 5, what the header's layout allows. Fails with
+    /// [`Refused::Version`] if neither gives one, and with [`Refused::Layout`] if the header does not fit the version.
     pub fn read(uasset: &'a [u8], departures: &'a Departures) -> Result<Header<'a>, Refused> {
         let mut c = Cursor::new(uasset);
         if c.u32()? != TAG {
@@ -121,7 +119,7 @@ impl<'a> Header<'a> {
             longer: Default::default(),
         };
         package.listed(&mut c, &summary)?;
-        // Before Unreal 5 it is a folder no engine reads, `None` in most.
+        // Before Unreal 5 this is a folder that no engine reads, mostly `None`.
         package.path = five.then_some(summary.path);
         package.apart()
     }
@@ -167,7 +165,7 @@ impl<'a> Header<'a> {
         Ok(())
     }
 
-    // The payloads its header lists, whose table's form says more of its version.
+    // The form of the payload table narrows the package's version.
     fn payloads(&mut self, c: &mut Cursor) -> Result<(), Refused> {
         let numbered = match c.u32()? {
             1 => false,
@@ -191,14 +189,13 @@ impl<'a> Header<'a> {
 }
 
 impl<'a> Summary<'a> {
-    // The rest of a summary of `engine`'s, its versions read.
     fn read(c: &mut Cursor<'a>, file: i32, engine: i32) -> Result<Summary<'a>, Refused> {
         let five = engine >= Versions::FIVE;
         let path = if five { c.named()? } else { c.fstring()? };
         let flags = c.u32()?;
         let editor = flags & FILTER_EDITOR_ONLY == 0;
         if five && editor {
-            return Err(Refused::unsupported("a package Unreal 5 keeps for its editor"));
+            return Err(Refused::unsupported("an Unreal 5 package that was not cooked"));
         }
         let names = map(c)?;
         let paths = engine >= SOFT_PATHS && map(c)?.count != 0;
@@ -245,8 +242,8 @@ impl<'a> Summary<'a> {
         Ok(summary)
     }
 
-    // The summary of a package of Unreal 5 that states no version, and what it may be of: `given`, or each release, whose names
-    // follow its summary at once and whose exports fill their map.
+    // For an Unreal 5 package that states no version. Tries `given`, or every release if there is none. A version fits
+    // if the names follow the summary at once and the exports fill their map.
     fn fitting(c: &Cursor<'a>, file: i32, given: Option<Versions>) -> Result<(Summary<'a>, Versions), Refused> {
         let mut found: Option<(Summary, Versions)> = None;
         for versions in given.into_iter().chain(Versions::fives().filter(|_| given.is_none())) {
@@ -263,13 +260,12 @@ impl<'a> Summary<'a> {
         found.ok_or(Refused::Layout("a package's summary"))
     }
 
-    // What an import holds after its name.
     fn after_import(&self, engine: i32) -> Result<usize, Refused> {
         const OWN: usize = 4;
         if engine < Versions::FIVE {
             return Ok(if self.flags & FILTER_EDITOR_ONLY == 0 && engine >= NON_OUTER_PACKAGE_IMPORT { NAME } else { 0 });
         }
-        // From 5.8 on one names its package too, and shares its version with 5.7's, which does not.
+        // From 5.8 on an import also names its package. 5.8 shares its version with 5.7, which writes no such name.
         if engine < TYPE_HIERARCHIES || self.imports.count == 0 {
             return Ok(OWN);
         }
@@ -281,7 +277,6 @@ impl<'a> Summary<'a> {
     }
 }
 
-// What an export holds after its place.
 fn after_export(engine: i32, unversioned: bool) -> usize {
     let own = if engine >= Versions::FIVE { 4 } else { 0 };
     let guid = if engine < NO_EXPORT_GUID { 16 } else { 0 };
@@ -290,7 +285,7 @@ fn after_export(engine: i32, unversioned: bool) -> usize {
     4 * 3 + guid + inherited + 4 + 4 * 2 + own + 4 * 5 + offsets
 }
 
-// Room for what `map` lists, each of `size` bytes or more, and no more than the bytes left could fill.
+// The count is untrusted, so room is made for no more than the bytes left could hold.
 fn room(map: Map, c: &Cursor, size: usize) -> usize {
     map.count.min(c.left() / size)
 }

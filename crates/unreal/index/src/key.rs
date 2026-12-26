@@ -8,17 +8,17 @@ use aes::Aes256;
 use std::fmt;
 use std::str::FromStr;
 
-/// A container's AES-256 key, which its caller brings: never shown, logged or written by this crate.
+/// The AES-256 key of a pak or an IoStore container. The caller supplies it, and it is never printed or logged.
 #[derive(Clone)]
 pub struct Key(Aes256);
 
 impl Key {
-    /// The key of these 32 bytes.
+    /// Creates a key from its 32 bytes.
     pub fn new(key: [u8; 32]) -> Key {
         Key(Aes256::new(&key.into()))
     }
 
-    /// Decrypts the whole AES blocks of `bytes` in place, any bytes after the last left as they are.
+    /// Decrypts `bytes` in place. Bytes after the last whole 16-byte block are left as they are.
     pub fn decrypt(&self, bytes: &mut [u8]) {
         let (blocks, _) = InOutBuf::from(bytes).into_chunks::<U16>();
         self.0.decrypt_blocks_inout(blocks);
@@ -28,7 +28,7 @@ impl Key {
 impl FromStr for Key {
     type Err = NotAKey;
 
-    /// The key `text` spells in 64 hex digits, with or without `0x` before them.
+    /// Parses a key from 64 hexadecimal digits, with or without `0x` before them.
     fn from_str(text: &str) -> Result<Key, NotAKey> {
         let digits = text.strip_prefix("0x").or(text.strip_prefix("0X")).unwrap_or(text).as_bytes().as_chunks::<2>();
         let digit = |byte: u8| char::from(byte).to_digit(16);
@@ -38,7 +38,7 @@ impl FromStr for Key {
     }
 }
 
-/// What a text that is no key is refused with; it does not say the text.
+/// The error for a text that is not a key. It does not contain the text.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct NotAKey;
 
@@ -56,27 +56,27 @@ impl fmt::Debug for Key {
     }
 }
 
-/// The keys a caller brings, each tried on a container until one opens it.
+/// The caller's keys, tried in order on each encrypted pak or container.
 #[derive(Clone, Debug, Default)]
 pub struct Keys(Vec<Key>);
 
 impl Keys {
-    /// Adds `key` to those tried.
+    /// Adds `key` after those already held.
     pub fn add(&mut self, key: Key) {
         self.0.push(key);
     }
 
-    /// How many keys are held.
+    /// The number of keys.
     pub fn len(&self) -> usize {
         self.0.len()
     }
 
-    /// Whether no key is held.
+    /// Whether there are no keys.
     pub fn is_empty(&self) -> bool {
         self.0.is_empty()
     }
 
-    /// The first key that turns `first`, an index's first bytes, into the start of a mount point.
+    /// Returns the first key that decrypts `first`, the first 16 bytes of an index, to the start of a mount point.
     pub fn opening(&self, first: &[u8; 16]) -> Option<&Key> {
         self.0.iter().find(|key| {
             let mut block = *first;

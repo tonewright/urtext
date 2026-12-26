@@ -2,13 +2,23 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use urtext_unreal::names::game_path;
+use urtext_mounted::{Ranges, Reader};
 use urtext_unreal::{Game, Mounted, SkeletalMesh, StaticMesh, Texture, Worker};
 
 use crate::packages::{objects, mapped, DEPARTING};
 
-/// The first packages of what is mounted, read as a host reads them: each header, its objects, and what of them lies in
-/// another file.
+// Larger files are not read whole, to keep each run fast.
+pub(crate) const MOST_READ: u64 = 1 << 20;
+
+// Reads the first files and packages of `mounted` as a host does, with the levels of its textures and meshes.
 pub(crate) fn packages(mounted: Mounted<Vec<u8>>, departs: bool) {
+    let (mut reader, mut whole) = (Reader::default(), Vec::new());
+    for path in mounted.paths().take(8) {
+        assert!(mounted.holds(path));
+        if mounted.member(path, &mut reader).is_ok_and(|member| member.is_some_and(|member| member.len() <= MOST_READ)) {
+            _ = mounted.read(path, &mut reader, &mut whole);
+        }
+    }
     let departures = if departs { DEPARTING.clone() } else { Default::default() };
     let game = Game::new(mounted, departures).with_mappings(mapped());
     let mut worker = Worker::default();

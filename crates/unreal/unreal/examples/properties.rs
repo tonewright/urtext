@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Prints what every object of every package states, read on every core:
+//! Prints the properties of every object in every package, using every core:
 //! `cargo run --release --example properties -- <folder of paks>`
 
 mod folder;
@@ -18,7 +18,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     std::thread::scope(|threads| {
         for _ in 0..std::thread::available_parallelism().map_or(1, usize::from) {
             threads.spawn(|| {
-                let mut worker = Worker::default(); // one a thread, kept from one package to the next
+                let mut worker = Worker::default(); // one per thread, reused for every package
                 while let Some(path) = packages.get(next.fetch_add(1, Relaxed)) {
                     match told(&game, path, &mut worker) {
                         Ok(text) => print!("{text}"),
@@ -39,7 +39,7 @@ fn told(game: &Game<OnDisk>, path: &str, worker: &mut Worker) -> Result<String, 
         text += &format!("{path}: {} ({})\n", object.name(), object.class().unwrap_or("?"));
         match object.properties() {
             Ok(stated) => stated.iter().for_each(|property| text += &format!("  {} = {:?}\n", property.name, property.value)),
-            // One object that is not read says nothing of the next.
+            // Each object is read by itself, so one that fails does not stop the next.
             Err(why) => text += &format!("  {why}\n"),
         }
     }

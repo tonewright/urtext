@@ -2,78 +2,77 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use crate::native::{native, Native};
-use crate::stated::{each, head, Held, Marks, Of, Stated};
+use crate::stated::{each, element_tag, Held, Marks, Of, Stated};
 use crate::text::text;
 use crate::typed::{Kind, Nodes, Shape};
 use crate::{Header, Name, Numbers, Property, Reference};
 use std::borrow::Cow;
 use urtext_cursor::{Cursor, Guid, Refused};
 
-// Deeper than any object's, and shallow enough for a small thread's stack.
+// Deeper than any object nests values, and shallow enough for a small thread's stack.
 const DEEPEST: usize = 64;
-// What a value is read into is held to a bound, as a byte may state seven properties of zero, and a reference of four bytes
-// name a thousand characters: to so much for each byte of its object, and to a quarter of a gigabyte but for an object that
-// long that it could not fit.
+// Bounds on the memory that an object is read into: a byte may state seven properties of zero, and a reference of four
+// bytes may name a thousand characters. Each byte of the object allows `MOST_A_BYTE`, up to `MOST`. A long object may
+// pass `MOST`, by `MOST_A_BYTE_OF_LONG` for each byte.
 const MOST_A_BYTE: usize = 2048;
 const MOST: usize = 256 << 20;
 const MOST_A_BYTE_OF_LONG: usize = 64;
 const LEAST: usize = 1 << 20;
-// How many of a list's elements room is made for at first, at most.
+// The most elements that room is made for at first.
 const SOME: usize = 64;
-// What the system adds to each text it keeps.
+// What an allocation costs beyond the text in it.
 const KEPT: usize = 16;
 const PATHS_IN_TWO: i32 = 1007;
 const PATHS_IN_UTF8: i32 = 1018;
 
-/// A property's value, as its tag or its game's mappings say to read it.
+/// The value of a property.
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 pub enum Value<'p> {
     /// A boolean.
     Bool(bool),
-    /// An integer of any width, but an unsigned one of eight bytes; and a time (`DateTime`, `Timespan`), in ten-millionths of a
-    /// second.
+    /// An integer of any size, except an unsigned one of eight bytes. A time (`DateTime`, `Timespan`) is one too, in
+    /// units of 100 nanoseconds, and so is an enumeration's value that the game's mappings do not name.
     Int(i64),
     /// An unsigned integer of eight bytes.
     Unsigned(u64),
-    /// A float.
+    /// A float of four bytes.
     Float(f32),
     /// A float of eight bytes.
     Double(f64),
-    /// A name, or an enumeration's value by its name (`EBlendMode::BLEND_Masked`).
+    /// A name, or the name of an enumeration's value (`EBlendMode::BLEND_Masked`).
     Name(Cow<'p, str>),
-    /// A string, or a text as its author wrote it before any translation, or the pattern it is made by.
+    /// A string, or a text as its author wrote it, before any translation. For a formatted text it is the pattern.
     Text(Cow<'p, str>),
-    /// An object, none for null or one the package does not hold.
+    /// A reference to an object. `None` if it is null or names an object the package does not hold.
     Object(Option<Reference<'p>>),
-    /// An asset named without importing it, by the object's path (`/Game/…/SK_Hat.SK_Hat`).
+    /// The path of an asset named without being imported (`/Game/…/SK_Hat.SK_Hat`). Empty or `None` if it names none.
     Soft(Cow<'p, str>),
-    /// A struct of a few numbers: a vector, a rotation, a colour.
+    /// A struct of a few numbers, such as a vector, a rotation or a colour.
     Numbers(Numbers),
     /// A GUID.
     Guid(Guid),
-    /// A struct's own properties; none where a package that keeps no property's name says that all of it is zero.
+    /// The properties that a struct states. Empty for a struct that is all zeros in a package without property names.
     Struct(Vec<Property<'p>>),
-    /// An array's or a set's elements.
+    /// The elements of an array or a set.
     Array(Vec<Value<'p>>),
-    /// An array's elements where each is a byte.
+    /// The elements of an array of bytes. An empty array of bytes may be a [`Value::Array`] instead.
     Bytes(Vec<u8>),
-    /// A map's keys, each with its value.
+    /// The keys of a map, each with its value.
     Map(Vec<(Value<'p>, Value<'p>)>),
-    /// What may be there or not.
+    /// An optional value.
     Optional(Option<Box<Value<'p>>>),
-    /// A value of a kind this reader does not read, by its kind (`DelegateProperty`, `NiagaraVariable`).
+    /// A value that this reader does not read, by the name of its type (`DelegateProperty`, `NiagaraVariable`).
     Unread(Cow<'p, str>),
 }
 
-/// Reads values, or passes over them, and holds what they take to a bound.
 pub(crate) struct Walk<'p, 'a> {
     pub(crate) package: &'p Header<'a>,
     keep: bool,
     left: usize,
-    // The properties of the structs being read, each struct's after those of the one it lies in.
+    // A stack: the properties of each struct being read follow those of the struct it lies in.
     stated: Vec<Property<'p>>,
-    // How the structs seen last are written, each in the place its name's gives it.
+    // A cache of how the structs seen last are written, indexed by the address of the struct's name.
     natives: [(&'p str, Option<Native>); 16],
 }
 
@@ -82,13 +81,13 @@ impl<'p, 'a> Walk<'p, 'a> {
         Walk { package, keep: true, stated: Vec::new(), natives: [("", None); 16], left: len.saturating_mul(MOST_A_BYTE).saturating_add(LEAST).min(MOST.max(len.saturating_mul(MOST_A_BYTE_OF_LONG))) }
     }
 
-    /// What passes over values and makes none.
+    // Passes over values without building them.
     pub(crate) fn passing(package: &'p Header<'a>) -> Self {
         Walk { package, keep: false, stated: Vec::new(), natives: [("", None); 16], left: MOST }
     }
 
     fn took(&mut self, bytes: usize) -> Result<(), Refused> {
-        self.left = self.left.checked_sub(bytes).ok_or(Refused::Layout("what an object is read into"))?;
+        self.left = self.left.checked_sub(bytes).ok_or(Refused::Layout("the size of an object once read"))?;
         Ok(())
     }
 
@@ -96,7 +95,6 @@ impl<'p, 'a> Walk<'p, 'a> {
         if self.keep { value() } else { Value::Bool(false) }
     }
 
-    // `value` at the end of `held`, one of about `count`, the room it is given counted.
     fn add<T>(&mut self, held: &mut Vec<T>, value: T, count: usize) -> Result<(), Refused> {
         if !self.keep {
             return Ok(());
@@ -127,7 +125,6 @@ impl<'p, 'a> Walk<'p, 'a> {
     pub(crate) fn fields(&mut self, c: &mut Cursor, of: Of<'p>, depth: usize) -> Result<Vec<Property<'p>>, Refused> {
         let start = self.stated.len();
         let read = each(c, self.package, of, &mut |c, stated| {
-            // Its tag has said where it ends.
             if !self.keep && matches!(stated.held, Held::Whole(..)) {
                 return Ok(());
             }
@@ -143,7 +140,7 @@ impl<'p, 'a> Walk<'p, 'a> {
             }
             Ok(())
         });
-        // One struct refused is passed over where its tag says how long it is, and leaves none of its own.
+        // The caller may go on past a refused struct, so none of its properties may stay on the stack.
         if let Err(why) = read.and_then(|()| self.took((self.stated.len() - start) * size_of::<Property>())) {
             self.stated.truncate(start);
             return Err(why);
@@ -158,7 +155,7 @@ impl<'p, 'a> Walk<'p, 'a> {
             Held::Whole(_, Marks { truth, .. }) if matches!(stated.kind.shape(), Shape::Plain("BoolProperty")) => Ok(Value::Bool(truth)),
             Held::Whole(bytes, marks) => {
                 let mut own = Cursor::new(bytes);
-                // A tag says where its value ends: one not understood is left unread, and what follows it is not.
+                // The tag says where the value ends, so the next one still reads if this one does not.
                 match self.read(&mut own, stated.kind, depth) {
                     Ok(value) if own.left() == 0 && !untold(stated.kind, &value, marks.native) => Ok(value),
                     _ => self.unread(stated.kind),
@@ -167,12 +164,12 @@ impl<'p, 'a> Walk<'p, 'a> {
         }
     }
 
-    /// Reads a value of a property that no tag states: an enumeration's is the number it is there, and a name in any other.
+    // Reads a property's value without a tag: an enumeration is written as a number here, and elsewhere as a name.
     pub(crate) fn next(&mut self, c: &mut Cursor, kind: Kind<'_, 'p>, depth: usize) -> Result<Value<'p>, Refused> {
         match kind.shape() {
             Shape::Enum(Some(under), name) => match self.read(c, under, depth + 1)? {
                 Value::Int(value) => self.enumerated(kind, name, value),
-                // One of eight bytes, the mappings' numbers being signed.
+                // An enumeration of eight bytes is unsigned, but the mappings hold signed numbers.
                 Value::Unsigned(value) => self.enumerated(kind, name, value as i64),
                 other => Ok(other),
             },
@@ -218,11 +215,11 @@ impl<'p, 'a> Walk<'p, 'a> {
 
     pub(crate) fn read(&mut self, c: &mut Cursor, kind: Kind<'_, 'p>, depth: usize) -> Result<Value<'p>, Refused> {
         if depth > DEEPEST {
-            return Err(Refused::Layout("a value, one too deep in another"));
+            return Err(Refused::Layout("the nesting of a value"));
         }
         match kind.shape() {
             Shape::Plain(name) => self.plain(c, name),
-            // One of a tagged package is a byte where its tag has nothing to name it in.
+            // With a tag, an enumeration whose value is one byte is written as a number.
             Shape::Enum(None, _) if c.left() == 1 => self.plain(c, "ByteProperty"),
             Shape::Enum(..) => self.plain(c, "NameProperty"),
             Shape::Struct(_) => self.structure(c, kind, depth),
@@ -262,7 +259,7 @@ impl<'p, 'a> Walk<'p, 'a> {
                 self.took(if self.keep { count } else { 0 })?;
                 Ok(self.kept(|| Value::Bytes(bytes.to_vec())))
             }
-            // Its elements are an enumeration's, which its tag does not say.
+            // The elements are an enumeration's, written as names, which the tag does not say.
             Shape::Plain("ByteProperty") => {
                 c.skip(4)?;
                 let mut names = Vec::new();
@@ -272,15 +269,10 @@ impl<'p, 'a> Walk<'p, 'a> {
                 }
                 Ok(self.kept(|| Value::Array(names)))
             }
-            // What struct they are is said once, in a tag of its own before the first.
             Shape::Struct(None) if tagged => {
                 c.skip(4)?;
                 let (package, mut nodes) = (self.package, Nodes::default());
-                package.name(c)?;
-                let size = head(c, package, &mut nodes)?.size;
-                if size != c.left() {
-                    return Err(Refused::Layout("an array's size"));
-                }
+                element_tag(c, package, &mut nodes)?;
                 self.listed(c, count, Kind::Named(package, &nodes), depth)
             }
             _ => self.elements(c, of, depth),
@@ -301,13 +293,13 @@ impl<'p, 'a> Walk<'p, 'a> {
         Ok(self.kept(|| Value::Array(elements)))
     }
 
-    // How the engine writes the struct `kind` is, where not by its properties: none for an author's own, numbered `Color_1`.
+    // `None` for an author's own struct, whose name has a number (`Color_1`): it is not the engine's `Color`.
     fn native(&mut self, kind: Kind<'_, 'p>) -> Option<Native> {
         let Shape::Struct(Some(name)) = kind.shape() else { return None };
         if kind.numbered() {
             return None;
         }
-        // A name lies in one place, and most structs are of the few seen just before.
+        // A name lies at one address, which identifies it, and most structs are of the few types seen last.
         let seen = &mut self.natives[name.as_ptr() as usize / 8 % 16];
         if !std::ptr::eq(seen.0, name) {
             *seen = (name, native(name));
@@ -323,7 +315,7 @@ impl<'p, 'a> Walk<'p, 'a> {
             Some(Native::Ticks) => return c.i64().map(Value::Int),
             Some(native) => {
                 let passed = native.pass(c, self.package.versions);
-                // A tag says where one ends, and none is refused for it.
+                // With a tag this error is not reported: the struct is left unread.
                 passed.map_err(|why| if self.package.unversioned && matches!(why, Refused::Unsupported(_)) { Refused::Unsupported(format!("the struct {}", kind.called()).into()) } else { why })?;
                 return self.unread(kind);
             }
@@ -336,7 +328,7 @@ impl<'p, 'a> Walk<'p, 'a> {
     pub(crate) fn soft(&mut self, c: &mut Cursor) -> Result<Value<'p>, Refused> {
         let package = self.package;
         if package.paths_listed {
-            return Err(Refused::unsupported("a path its package lists in its header"));
+            return Err(Refused::unsupported("a path stored in its package's header"));
         }
         let in_two = package.versions.since(PATHS_IN_TWO)?;
         let mut path = self.named(c)?;
@@ -346,11 +338,10 @@ impl<'p, 'a> Walk<'p, 'a> {
                 path = self.worded([&path, ".", &package.spelled(object)].concat().into())?;
             }
         }
-        // The path of an object inside that one.
-        // As long either way, but where it is in UTF-16, which one that may be of both is taken for.
+        // The path of an object inside that one. If the version is uncertain, the older form is read. Both forms take
+        // as many bytes, except for UTF-16 text, which only the older one has.
         if package.versions.since(PATHS_IN_UTF8) == Ok(true) {
-            let count = c.count()?;
-            c.skip(count)?;
+            c.list(1)?;
         } else {
             c.fstring()?;
         }
@@ -388,8 +379,7 @@ impl<'p, 'a> Walk<'p, 'a> {
                 self.text(&text)?
             }
             "Utf8StrProperty" | "AnsiStrProperty" | "VerseStringProperty" => {
-                let count = c.count()?;
-                let text = String::from_utf8_lossy(c.take(count)?);
+                let text = String::from_utf8_lossy(c.elements(1)?.1);
                 self.text(&text)?
             }
             "TextProperty" => match text(c, self.package.versions)? {
@@ -400,12 +390,12 @@ impl<'p, 'a> Walk<'p, 'a> {
             "LazyObjectProperty" => self.passed(c, 16, kind)?,
             "DelegateProperty" | "VerseFunctionProperty" => self.passed(c, 4 + 8, kind)?,
             "MulticastDelegateProperty" | "MulticastInlineDelegateProperty" | "MulticastSparseDelegateProperty" => {
-                let count = c.count()?;
-                self.passed(c, count.checked_mul(4 + 8).ok_or(Refused::Short)?, kind)?
+                c.list(4 + 8)?;
+                self.passed(c, 0, kind)?
             }
             "FieldPathProperty" => {
-                let count = c.count()?;
-                self.passed(c, count.checked_mul(8).and_then(|names| names.checked_add(4)).ok_or(Refused::Short)?, kind)?
+                c.list(8)?;
+                self.passed(c, 4, kind)?
             }
             _ if object(kind) => {
                 let index = c.i32()?;
@@ -419,7 +409,7 @@ impl<'p, 'a> Walk<'p, 'a> {
                 }
                 Value::Object(held)
             }
-            _ => return Err(Refused::unsupported("a property of its kind")),
+            _ => return Err(Refused::unsupported("a property of an unknown type")),
         })
     }
 
@@ -429,8 +419,8 @@ impl<'p, 'a> Walk<'p, 'a> {
     }
 }
 
-// Whether structs that read as holding nothing may be written their own way instead, as the name that ends a struct's
-// properties may be numbers too: where a tag says so, and in an Unreal 4 map or set, whose tag says no struct's name.
+// Whether structs that read as empty may have their own serializer: the name that ends properties may be numbers. A tag
+// may say so. An Unreal 4 map's or set's tag names no struct, so there it is always possible.
 fn untold(kind: Kind, value: &Value, native: bool) -> bool {
     let empty = |held: &mut dyn Iterator<Item = &Value>| {
         let mut held = held.peekable();

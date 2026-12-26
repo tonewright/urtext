@@ -6,7 +6,7 @@ use crate::{Entry, Extractor, Pak};
 use read_at::ReadAt;
 use urtext_cursor::{Ranges, Refused};
 
-/// One entry of a pak, read by range through an extractor.
+/// An entry of a pak, read by range through [`Ranges`].
 pub struct Member<'a> {
     extractor: &'a mut Extractor,
     pak: &'a Pak,
@@ -21,7 +21,7 @@ impl fmt::Debug for Member<'_> {
 }
 
 impl<'a> Member<'a> {
-    /// `entry` of `pak`, which `source` holds, read through `extractor`.
+    /// Creates a reader of `entry`. `source` holds `pak`.
     pub fn new(extractor: &'a mut Extractor, pak: &'a Pak, source: &'a dyn ReadAt, entry: Entry) -> Self {
         Member { extractor, pak, source, entry }
     }

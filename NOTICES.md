@@ -1,44 +1,43 @@
 # Notices
 
-**Status:** built, 2026-12-24. The work of others that Urtext derives from or was checked against, and what a program that ships it must carry.
-
-Urtext itself is [GPL-3.0-or-later](LICENSE), Copyright 2026 stringwright. A program that ships it names the projects
-below and carries the licence texts linked here.
+Urtext is [GPL-3.0-or-later](LICENSE), Copyright 2026 stringwright. It derives from the projects below. A program that
+ships Urtext must name them and carry the licence texts linked here.
 
 ## Kraken
 
 [`crates/base/kraken`](crates/base/kraken) decodes Oodle's Kraken, Mermaid, Selkie and Leviathan. It is derived from
-those paths of [oozextract](https://crates.io/crates/oozextract) 0.5.7, offered under the [MIT licence](crates/base/kraken/LICENSE-MIT).
+[oozextract](https://crates.io/crates/oozextract) 0.5.7, under the [MIT licence](crates/base/kraken/LICENSE-MIT).
 oozextract is a Rust port of [ooz](https://github.com/powzix/ooz), whose `kraken.cpp` is "Copyright (C) 2016, Powzix"
-under the GNU General Public License, version 3 or any later. This crate is therefore under the GPL, as Urtext is.
+under the GNU General Public License, version 3 or later. This crate is therefore under the GPL.
 
 ## BC7Prep
 
-[`crates/base/bc7prep`](crates/base/bc7prep) undoes Oodle Texture's BC7Prep. It is a port of the decoder of
-[CUE4Parse](https://github.com/FabianFG/CUE4Parse), under the [Apache License
-2.0](crates/base/bc7prep/LICENSE-APACHE), rewritten in Rust and changed: mode 7's p-bits in the switched colour space
-are read whole. CUE4Parse's file says it is an independent reimplementation, with the source of Epic Games' Oodle SDK
-for its reference.
+[`crates/base/bc7prep`](crates/base/bc7prep) undoes Oodle Texture's BC7Prep. It is a Rust port of the decoder in
+[CUE4Parse](https://github.com/FabianFG/CUE4Parse), under the [Apache License 2.0](crates/base/bc7prep/LICENSE-APACHE),
+with one change: mode 7's p-bits in the switched colour space are read whole. CUE4Parse's file says it is an independent
+reimplementation that used the source of Epic Games' Oodle SDK as a reference.
 
 ## Pak entries
 
-[`crates/unreal/pak`](crates/unreal/pak)'s `src/entry.rs` reads two departures from the stock entry, its first word's bits
-in another order and a file encrypted in part, as CUE4Parse's pak reader does. The order of the bits is taken from it,
-under the same [Apache License 2.0](crates/unreal/pak/LICENSE-APACHE), rewritten in Rust.
+`src/entry.rs` in [`crates/unreal/pak`](crates/unreal/pak) reads two changes some games make to a pak entry: the bits of
+its first word in another order, and a file encrypted in part. The order of the bits is taken from CUE4Parse's pak
+reader, under the same [Apache License 2.0](crates/unreal/pak/LICENSE-APACHE), rewritten in Rust.
 
-## Learnt from
+## Formats learnt from other projects
 
-Where an engine's packages depart from the stock ones, which [`urtext-packages`](crates/unreal/packages) reads by its
-caller's word, was worked out beside CUE4Parse's readers and checked against a game's files. How an IoStore table, a
-header of its packages, a package in it, a shader library in one and Unreal 5's `.uasset` are laid
-out was learnt from CUE4Parse and from
-[retoc](https://github.com/trumank/retoc), under the MIT licence; how a `.usmap` file, Unreal 5's properties, textures, meshes and
-materials and the structs an engine writes its own way are, from CUE4Parse. No code of either is in their readers.
+The readers of these formats were written from what these projects show, and contain none of their code:
 
-## Built with
+- **CUE4Parse**: the changes games make to Unreal's packages; `.usmap` files; Unreal 5's properties, textures, meshes
+  and materials; and the structs the engine writes in a binary format of their own.
+- **CUE4Parse and [retoc](https://github.com/trumank/retoc)** (MIT licence): IoStore tables, the packages and shader
+  libraries inside them, and Unreal 5's `.uasset`.
 
-The crates Urtext links are under the MIT, Apache 2.0, Zlib or BSD licences. Two decode for it: `zlib-rs`, under the Zlib
-licence, and Meta's Zstandard, through `zstd-sys`, under the BSD licence, which a program that ships it names. `cargo deny --locked check licenses` holds the
-list. The benchmark's [other half](tools/bench/cue4parse) builds against a CUE4Parse its reader fetches; none is here.
+## Dependencies
 
-Oodle, Unreal Engine and Unity are their owners' trademarks. Urtext is not theirs, and none of them had a part in it.
+The crates Urtext links are under the MIT, Apache 2.0, Zlib or BSD licences, which `cargo deny --locked check licenses`
+enforces. Two of them are decoders that a program shipping Urtext must name: `zlib-rs`, under the Zlib licence, and
+Meta's Zstandard, through `zstd-sys`, under the BSD licence.
+
+The [CUE4Parse half of the benchmark](tools/bench/cue4parse) builds against a checkout of CUE4Parse that you supply.
+
+Oodle, Unreal Engine and Unity are trademarks of their owners, who have no part in Urtext.

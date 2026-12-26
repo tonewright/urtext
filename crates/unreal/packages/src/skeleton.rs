@@ -4,15 +4,14 @@
 use crate::Header;
 use urtext_cursor::{Cursor, Refused};
 
-/// A bone's rest transform, relative to its parent's, of floats whatever its engine keeps: a rotation as a quaternion `x, y, z, w`, a translation and a
-/// scale.
+/// A bone's rest transform, relative to its parent. The numbers are `f32` even if the engine stores them as doubles.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Pose {
-    /// Its rotation, `x, y, z, w`.
+    /// The rotation, as a quaternion `x, y, z, w`.
     pub rotation: [f32; 4],
-    /// Its translation.
+    /// The translation, in centimetres.
     pub translation: [f32; 3],
-    /// Its scale.
+    /// The scale along each axis.
     pub scale: [f32; 3],
 }
 
@@ -20,11 +19,11 @@ pub struct Pose {
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 pub struct Bone {
-    /// Its name.
+    /// The bone's name.
     pub name: String,
-    /// The bone it hangs from, by its place in the skeleton; none for the root.
+    /// The index of its parent in the skeleton, or `None` for the root.
     pub parent: Option<u16>,
-    /// Its rest transform.
+    /// The bone's rest transform.
     pub pose: Pose,
 }
 
@@ -49,11 +48,10 @@ pub(crate) fn read(c: &mut Cursor, package: &Header) -> Result<Vec<Bone>, Refuse
         }
         bone.pose = Pose { rotation: [floats[0], floats[1], floats[2], floats[3]], translation: [floats[4], floats[5], floats[6]], scale: [floats[7], floats[8], floats[9]] };
     }
-    let names = c.count()?;
-    c.skip(names.checked_mul(12).ok_or(Refused::Short)?)?;
-    if package.departures().longer_skeletons {
-        let more = c.count()?;
-        c.skip(more.checked_mul(12).ok_or(Refused::Short)?.checked_add(4).ok_or(Refused::Short)?)?;
+    c.list(12)?;
+    if package.departures.longer_skeletons {
+        c.list(12)?;
+        c.skip(4)?;
     }
     Ok(bones)
 }

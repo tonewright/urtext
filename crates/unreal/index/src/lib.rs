@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! What the index of every container of Unreal's shares, a pak's and an IoStore's alike: the keys a caller brings to
-//! open it, which of its files a walk keeps, and their paths held once.
+//! What the indexes of paks and IoStore containers have in common: the keys that open them, the choice of files to
+//! keep, and the paths of those files.
 
 #![warn(missing_debug_implementations)]
 
@@ -17,7 +17,8 @@ pub use paths::{mount_point, Paths};
 use read_at::ReadAt;
 use urtext_cursor::Refused;
 
-/// The `size` bytes of `source` from `offset`, decrypted with `key` where one is given; refused past its end.
+/// Reads the `size` bytes of `source` from `offset`, and decrypts them if a `key` is given. Fails with
+/// [`Refused::Layout`] if they end past the source, or if `key` is given and `size` is not a multiple of 16.
 pub fn region(source: &dyn ReadAt, (offset, size): (u64, u64), key: Option<&Key>) -> Result<Vec<u8>, Refused> {
     let fits = offset.checked_add(size).is_some_and(|end| end <= source.len());
     if !fits || key.is_some() && size % 16 != 0 {

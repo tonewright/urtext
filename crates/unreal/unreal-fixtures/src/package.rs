@@ -1,12 +1,12 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use crate::W;
+use crate::{Tagged, W};
 
-/// The name in [`NAMES`] that says a fixture mesh's sections are four bytes longer each.
+/// The name that marks a package whose mesh sections are four bytes longer.
 pub const LONGER_SECTIONS: &str = "LongerSections";
 
-/// The names every fixture package's name map holds, in order.
+/// The name map of every package that [`package`] makes.
 pub const NAMES: [&str; 20] = [
     "None",
     "Texture2D",
@@ -30,13 +30,13 @@ pub const NAMES: [&str; 20] = [
     "ObjectProperty",
 ];
 
-/// The classes every fixture package imports, `-1` the first.
+/// The classes that every package of [`package`] imports first, from reference -1 on.
 pub const CLASSES: [&str; 4] = ["Texture2D", "OodleTextureStorageProviderFactory", "SkeletalMesh", "MorphTarget"];
 
-/// The import of the material `MI_Hair`, after [`CLASSES`] and its package's import.
+/// The reference to the material `MI_Hair`, whose package is imported just before it.
 pub const MATERIAL: i32 = -(CLASSES.len() as i32) - 2;
 
-/// What every fixture package of [`package`] imports.
+/// The imports of every package that [`package`] makes.
 pub const IMPORTS: [Import; 6] = [
     Import { class: "None", outer: 0, name: CLASSES[0] },
     Import { class: "None", outer: 0, name: CLASSES[1] },
@@ -46,69 +46,72 @@ pub const IMPORTS: [Import; 6] = [
     Import { class: "None", outer: -(CLASSES.len() as i32) - 1, name: "MI_Hair" },
 ];
 
-/// Writes `name` as a name of [`NAMES`] with no number.
+/// Writes `name` as a reference into [`NAMES`].
 pub fn name(w: &mut W, name: &str) {
     numbered(w, &NAMES, name);
 }
 
-/// `name`'s place in [`NAMES`].
+/// Returns the index of `name` in [`NAMES`]. Panics if it is not there.
 pub fn named(name: &str) -> u32 {
     NAMES.iter().position(|n| *n == name).expect("a fixture name") as u32
 }
 
-/// Renames [`LONGER_SECTIONS`] in a fixture package's name map, so its sections read as the engine's own.
+/// Renames [`LONGER_SECTIONS`] in a `.uasset`, so that mesh sections are read as the engine writes them.
 pub fn without_longer_sections(uasset: &mut [u8]) {
     let at = uasset.windows(LONGER_SECTIONS.len()).position(|w| w == LONGER_SECTIONS.as_bytes()).expect("the fixture names it");
     uasset[at] = b'X';
 }
 
-/// Writes `name` as an entry of `names`, a name ending `_<n>` as its stem numbered `n + 1`.
+/// Writes `name` as a reference into `names`. A name that is not listed must end in `_<n>`. It is split as the engine
+/// does: the part before that, and the number `n + 1`.
 pub fn numbered(w: &mut W, names: &[&str], name: &str) {
-    let numbered = name.rsplit_once('_').and_then(|(text, n)| Some((text, n.parse::<u32>().ok()? + 1)));
-    let (text, number) = match names.contains(&name) {
-        true => (name, 0),
-        false => numbered.expect("a fixture name"),
-    };
+    let (text, number) = if names.contains(&name) { (name, 0) } else { parted(name) };
     let index = names.iter().position(|n| *n == text).expect("a fixture name");
     w.u32(index as u32).u32(number);
 }
 
-/// An object a fixture package imports.
+pub(crate) fn parted(name: &str) -> (&str, u32) {
+    name.rsplit_once('_').and_then(|(stem, n)| Some((stem, n.parse::<u32>().ok()? + 1))).unwrap_or((name, 0))
+}
+
+/// An import of a package.
 pub struct Import {
-    /// Its class's name.
+    /// The name of its class.
     pub class: &'static str,
-    /// The import it lies in, from -1; zero for a package.
+    /// The reference to the import it lies in, from -1, or zero for a package.
     pub outer: i32,
-    /// Its name.
+    /// The import's name.
     pub name: &'static str,
 }
 
-/// An object a fixture package exports.
+/// An export of a package.
 pub struct Export {
-    /// Its class: the import of [`CLASSES`] it is, from -1.
+    /// The reference to its class, an import from -1.
     pub class: i32,
-    /// The export it lies in, from one; zero for none.
+    /// The reference to the export it lies in, from 1, or zero for none.
     pub outer: i32,
-    /// Its name, one of [`NAMES`].
+    /// The export's name, one of the package's names.
     pub name: &'static str,
-    /// Its object flags.
+    /// The object flags.
     pub flags: u32,
-    /// Its serialized bytes.
+    /// The serialized bytes.
     pub data: Vec<u8>,
 }
 
-/// The length of the `.uasset` of a fixture package exporting `count` objects, where its exports' bytes begin.
+/// Returns the size of the `.uasset` of a [`package`] with `count` exports, which is the offset of their bytes.
 pub fn header_len(count: usize) -> u64 {
     let blank: Vec<Export> = (0..count).map(|_| Export { class: 0, outer: 0, name: "None", flags: 0, data: Vec::new() }).collect();
     package(&blank, count, 522, None).0.len() as u64
 }
 
-/// A cooked package's `.uasset` and `.uexp` exporting `exports` of `count` stated, at engine `version`, its bulk data starting at `bulk_start` or its end.
+/// Returns the `.uasset` and the `.uexp` of a package as Unreal 4 cooks it. `count` is the number of exports it states,
+/// and `version` the engine's file version, or zero if it states none. Its bulk data starts at `bulk_start`, or after
+/// the `.uexp`.
 pub fn package(exports: &[Export], count: usize, version: i32, bulk_start: Option<i64>) -> (Vec<u8>, Vec<u8>) {
     package_of(&NAMES, &IMPORTS, exports, count, version, bulk_start)
 }
 
-/// [`package`] of its own name map and imports.
+/// Returns a [`package`] with its own name map and imports.
 pub fn package_of(names: &[&str], imports: &[Import], exports: &[Export], count: usize, version: i32, bulk_start: Option<i64>) -> (Vec<u8>, Vec<u8>) {
     let mut w = W::default();
     w.u32(0x9e2a_83c1).i32(-7).i32(0).i32(version).i32(0).i32(0);
@@ -158,31 +161,32 @@ pub fn package_of(names: &[&str], imports: &[Import], exports: &[Export], count:
     (w.0, uexp.0)
 }
 
-/// The bulk start a texture fixture's package states.
+/// The start of the bulk data that a package with a `fixed` [`Bulk::Ubulk`] must state.
 pub const BULK_START: i64 = 1_000;
 
-/// Where a fixture level's bytes lie.
+/// Where the bytes of a texture's mip lie.
 pub enum Bulk {
-    /// Inline, these bytes.
+    /// In the export, after the bulk data header.
     Inline(Vec<u8>),
-    /// At the end of the export, this many bytes of 0xa7.
+    /// At the end of the export: this many bytes of `0xa7`.
     AtEnd(u32),
-    /// In the `.ubulk` at `at`, offset by the bulk start where `fixed`.
+    /// In the `.ubulk`.
     Ubulk {
-        /// Where in it.
+        /// The offset in the file.
         at: i64,
-        /// How many bytes.
+        /// The size in bytes.
         len: u32,
-        /// Whether the bulk start is taken off that place.
+        /// Whether the stored offset is counted from [`BULK_START`].
         fixed: bool,
     },
-    /// In the `.uptnl`.
+    /// At the start of the `.uptnl`, this many bytes.
     Optional(u32),
     /// Nowhere.
     Unused,
 }
 
-/// Writes a bulk data header for `bulk`, and its bytes where inline; the offset's place where it lies at the end.
+/// Writes the bulk data header of `bulk`, and its bytes if inline. For [`Bulk::AtEnd`], returns where the header's
+/// offset lies, which the caller must fill.
 pub fn bulk(w: &mut W, bulk: &Bulk) -> Option<usize> {
     let (flags, len, offset): (u32, u32, i64) = match bulk {
         Bulk::Inline(bytes) => (0, bytes.len() as u32, 0),
@@ -203,17 +207,16 @@ pub fn bulk(w: &mut W, bulk: &Bulk) -> Option<usize> {
     None
 }
 
-/// Writes an object's tagged properties, one boolean, and no GUID.
+/// Writes an object's tagged properties: `SRGB` set to true, and no GUID.
 pub fn object(w: &mut W) {
-    name(w, "SRGB");
-    name(w, "BoolProperty");
-    w.i32(0).i32(0).u8(1).u8(0);
+    Tagged(&NAMES).boolean(w, "SRGB", true);
     name(w, "None");
     w.i32(0);
 }
 
-/// Writes one pixel format's data, `body`, after its name and the offset past it, counted from itself where
-/// `departing`, from the package's start otherwise.
+/// Writes a texture's pixel format: its name, the offset past its data, the data that `body` writes, and `None`. The
+/// offset counts from itself if `departing`. Otherwise it counts from the package's start, for the first export of a
+/// package whose `.uasset` has the size `header`.
 pub fn formatted(w: &mut W, departing: bool, header: u64, body: impl FnOnce(&mut W)) {
     name(w, "PF_BC7");
     let here = w.0.len();
@@ -224,7 +227,9 @@ pub fn formatted(w: &mut W, departing: bool, header: u64, body: impl FnOnce(&mut
     name(w, "None");
 }
 
-/// A `UTexture2D` export's bytes: its levels by side, whether they hold their bytes before its format where given, virtual where asked.
+/// Returns a `UTexture2D` export's bytes as Unreal 4 cooks it. Each of `levels` is a mip's side in pixels and its
+/// bytes. `flag`, which only a modified engine writes, states whether the mips hold bytes; `false` leaves them out. See
+/// [`formatted`] for `departing` and `header`.
 pub fn texture(departing: bool, flag: Option<bool>, levels: &[(u32, Bulk)], virtual_: bool, header: u64) -> Vec<u8> {
     let mut w = W::default();
     object(&mut w);

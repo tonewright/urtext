@@ -3,23 +3,40 @@
 
 use crate::{Packing, W};
 
-/// A shader library holding `shaders` (their bytes and stage byte) and `maps` (each a hash and the shaders it holds, by
-/// their place in `shaders`), the code after a header of the layout Unreal writes, each shader a block of LZ4.
+/// Returns a shader library file, its code compressed with LZ4. Each of `maps` is a hash and the indices of its
+/// shaders, and each of `shaders` is the code and the stage.
 pub fn library(maps: &[([u8; 20], Vec<u32>)], shaders: &[(Vec<u8>, u8)]) -> Vec<u8> {
     Shelved { maps: maps.iter().map(|(hash, held)| (hash.to_vec(), held.clone())).collect(), shaders: shaders.to_vec(), packing: Some(Packing::Lz4) }.filed()
 }
 
-/// A group of shaders: the twelve bytes that name its chunk, and the chunk.
+/// Returns what surrounds a shader's compiled code: its resource tables, of which `textures` is the last, and the
+/// optional data that names its uniform buffers.
+pub fn shader(textures: &[u32], buffers: &[&str]) -> (Vec<u8>, Vec<u8>) {
+    let (mut head, mut tail, mut names) = (W::default(), W::default(), W::default());
+    head.u32(0x11);
+    for table in [&[0, 0, u32::MAX][..], &[2, 0, 0x100, u32::MAX], &[], &[0xaaaa_aaaa, 0xbbbb_bbbb], textures] {
+        head.u32(table.len() as u32);
+        table.iter().for_each(|&word| _ = head.u32(word));
+    }
+    names.u32(buffers.len() as u32);
+    buffers.iter().for_each(|name| _ = names.fstring(name));
+    tail.u8(b'p').u32(2).u8(7).u8(11).u8(b'u').u32(names.0.len() as u32).0.extend(names.0);
+    let whole = tail.0.len() as u32 + 4;
+    tail.u32(whole);
+    (head.0, tail.0)
+}
+
+/// A chunk that holds a group of shaders: its 12-byte id and its bytes.
 pub type Group = ([u8; 12], Vec<u8>);
 
-/// A fixture shader library, as either form keeps it.
+/// A shader library, as a file or as the chunks of an Unreal 5 container.
 #[derive(Clone)]
 pub struct Shelved {
-    /// Its maps: each one's hash, all of one length, and the shaders it holds.
+    /// The shader maps: the hash and the indices of the shaders of each. All hashes must have the same length.
     pub maps: Vec<(Vec<u8>, Vec<u32>)>,
-    /// Its shaders: each one's bytes and its stage.
+    /// The shaders: the code and the stage of each.
     pub shaders: Vec<(Vec<u8>, u8)>,
-    /// What its code is packed by, where it is.
+    /// The codec of the code, or `None` for uncompressed code.
     pub packing: Option<Packing>,
 }
 
@@ -36,7 +53,7 @@ impl Shelved {
         (0..self.shaders.len()).for_each(|n| w.0.extend(vec![n as u8; width]));
     }
 
-    /// It in a file of its own, its code after its list.
+    /// Returns the library as one file: the lists, then the code.
     pub fn filed(&self) -> Vec<u8> {
         let (mut code, mut entries) = (W::default(), W::default());
         for (bytes, stage) in &self.shaders {
@@ -60,8 +77,8 @@ impl Shelved {
         out.0
     }
 
-    /// It as an Unreal 5 container keeps it, its shaders in `groups`: its list, and each group's chunk with the twelve bytes
-    /// that name it.
+    /// Returns the library as an Unreal 5 container keeps it: the chunk of its lists, and a chunk for each of `groups`,
+    /// which holds these shaders.
     pub fn grouped(&self, groups: &[Vec<u32>]) -> (Vec<u8>, Vec<Group>) {
         let (mut spans, mut entries, mut indices) = (W::default(), W::default(), W::default());
         for (_, held) in &self.maps {

@@ -2,7 +2,7 @@
 name = "checks"
 version.workspace = true
 edition.workspace = true
-description = "The rules of CLAUDE.md a machine can hold, as Metronome's test"
+description = "Checks the rules of CLAUDE.md that a machine can check, with Metronome"
 license.workspace = true
 repository.workspace = true
 rust-version.workspace = true

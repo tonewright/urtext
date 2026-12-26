@@ -49,7 +49,7 @@ fn a_path_is_the_last_paks_that_holds_it_gone_where_a_later_one_deletes_it_whate
 
 #[test]
 fn a_container_mounts_beside_paks_its_files_read_and_deleted_as_theirs() {
-    let cooked = |path, byte: u8| Cooked { id: [byte, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1], path: Some(path), data: vec![byte; 20], compressed: true };
+    let cooked = |path, byte: u8| Cooked::of(byte.into(), 1, Some(path), vec![byte; 20]);
     let base = pak(&[holding("Game/a.uasset", 1), holding("Game/c.ini", 2)], false, None);
     let shelf = shelved("a", &[cooked("Game/b.uasset", 3), cooked("Game/A.uasset", 4), cooked("Game/gone.uasset", 5)], &Shelving::default());
     let patch = pak_deleting(&[], &["Game/gone.uasset"], false, None);
@@ -69,7 +69,7 @@ fn a_container_mounts_beside_paks_its_files_read_and_deleted_as_theirs() {
 
 #[test]
 fn a_container_is_opened_with_every_file_of_its_chunks_and_refused_where_one_is_not_there() {
-    let cooked = |path, byte: u8| Cooked { id: [byte, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1], path: Some(path), data: vec![byte; 70_000], compressed: false };
+    let cooked = |path, byte: u8| Cooked::of(byte.into(), 1, Some(path), vec![byte; 70_000]);
     let files = shelved("pakchunk0", &[cooked("Game/a.uasset", 1), cooked("Game/b.uasset", 2)], &Shelving { part: 1 << 17, ..Shelving::default() });
     assert_eq!(files.len(), 3);
     let (mut reader, mut out) = (Reader::default(), Vec::new());
@@ -83,7 +83,7 @@ fn a_container_is_opened_with_every_file_of_its_chunks_and_refused_where_one_is_
 
 #[test]
 fn a_container_named_as_anothers_second_part_keeps_its_own_file() {
-    let cooked = |path, byte: u8| [Cooked { id: [byte, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1], path: Some(path), data: vec![byte; 20], compressed: false }];
+    let cooked = |path, byte: u8| [Cooked::of(byte.into(), 1, Some(path), vec![byte; 20])];
     let files = [shelved("a", &cooked("Game/a.uasset", 1), &Shelving::default()), shelved("a_s1", &cooked("Game/b.uasset", 2), &Shelving::default())].concat();
     let (mounted, mut out) = (mounted(vec![files]), Vec::new());
     assert_eq!((mounted.read("Game/b.uasset", &mut Reader::default(), &mut out), out), (Ok(true), vec![2; 20]));
@@ -92,7 +92,7 @@ fn a_container_named_as_anothers_second_part_keeps_its_own_file() {
 #[test]
 fn a_chunk_is_the_last_containers_that_holds_it_and_what_a_package_imports_from_is_that_containers_word() {
     let holding = |byte: u8, imported: &[u64], listed: bool| {
-        let chunk = |number: u8, kind: u8, data| Cooked { id: [number, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, kind], path: None, data, compressed: true };
+        let chunk = |number: u8, kind: u8, data| Cooked::of(number.into(), kind, None, data);
         let header = if listed { listing(2, &[(4, imported)]) } else { vec![0; 40] };
         shelved("a", &[chunk(4, 2, vec![byte; 20]), chunk(77, 10, header)], &Shelving { version: 3, ..Shelving::default() })
     };
@@ -111,6 +111,18 @@ fn a_chunk_is_the_last_containers_that_holds_it_and_what_a_package_imports_from_
     mounted.chunk_member(&package, &mut reader).expect("held").range(3, 2, &mut out).expect("reads");
     assert_eq!((&out[..], mounted.chunk_member(&ChunkId::new(5, 0, ChunkKind::Package), &mut reader).is_none()), (&[3; 2][..], true));
     assert_eq!((mounted.chunk(&ChunkId::new(5, 0, ChunkKind::Package), &mut reader, &mut out), out.len()), (Ok(false), 0));
+}
+
+#[test]
+fn what_is_read_once_is_kept_an_error_too_but_not_a_source_that_failed() {
+    let lock = std::sync::OnceLock::new();
+    let failed = Refused::Io(std::io::ErrorKind::ResourceBusy);
+    assert_eq!(crate::read_once(&lock, || Err(failed.clone())), Err(failed));
+    assert_eq!(crate::read_once(&lock, || Ok(Some(1))), Ok(Some(&1)));
+    assert_eq!(crate::read_once(&lock, || panic!("read twice")), Ok(Some(&1)));
+    let lock = std::sync::OnceLock::<Result<Option<u8>, _>>::new();
+    assert_eq!(crate::read_once(&lock, || Err(Refused::Magic)), Err(Refused::Magic));
+    assert_eq!(crate::read_once(&lock, || panic!("read twice")), Err(Refused::Magic));
 }
 
 #[test]

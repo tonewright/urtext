@@ -138,7 +138,7 @@ fn mode6(p: &[u8], a: usize, b: usize, switched: bool) -> (u64, u64) {
 fn mode7(p: &[u8], a: usize, b: usize, switched: bool) -> (u64, u64) {
     let prgbs = u64_at(p, a);
     let rest = u32_at(p, a + 8) as u64 | (u32_at(p, b) as u64) << 32;
-    // CUE4Parse shifts the switched path's four p-bits as 32 bits and loses two.
+    // CUE4Parse shifts the four p-bits of the switched path in 32 bits, which loses two of them.
     let (lo, hi) = if switched {
         let (mut r, mut g, mut bl) = (compact16_5x4(prgbs >> 1), compact16_5x4(prgbs >> 6), compact16_5x4(prgbs >> 11));
         to_rgb_msb(&mut r, &mut g, &mut bl, 0x8_4210);

@@ -4,43 +4,43 @@
 use crate::stated::{Distances, Stated};
 use crate::{stream, KRAKEN};
 
-/// How far back a match lies.
+/// The distance of a match.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Back {
-    /// As far as one of the last did, 0 the last: of three in Kraken, of seven in Leviathan.
+    /// One of the last distances, 0 being the latest. Kraken remembers three of them, and Leviathan seven.
     Recent(usize),
-    /// This many bytes, eight or more but where Leviathan's is no longer than it is far.
+    /// This many bytes. It must be at least 8, or at least the match's length if [`Distances::Scaled`] stores it.
     Stated(u32),
 }
 
-/// Literals, then a match.
+/// A run of literals, then a match.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Run {
-    /// How many literals.
+    /// The number of literals.
     pub literals: usize,
-    /// How far back the match lies.
+    /// The distance of the match.
     pub back: Back,
-    /// How long the match is, two or more.
+    /// The length of the match, at least 2.
     pub matched: usize,
 }
 
-/// The LZ runs of one chunk of a block.
+/// One LZ chunk of a Kraken block.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Lz {
-    /// What comes before: the eight bytes a block opens with, or a whole chunk.
+    /// The data before it: the eight bytes a block begins with, or a whole chunk.
     pub before: Vec<u8>,
-    /// Every run's literals, then those after the last.
+    /// The stored literals of every run, then those after the last run.
     pub literals: Vec<u8>,
-    /// Its runs.
+    /// The runs of the chunk.
     pub runs: Vec<Run>,
-    /// Whether each literal is added to the byte its last match stood back.
+    /// Whether each literal is added to the byte at the last match's distance.
     pub delta: bool,
-    /// How its distances are written.
+    /// How the distances are stored.
     pub distances: Distances,
 }
 
 impl Lz {
-    /// What it decodes to, byte by byte; none where a match lies before the block, or the literals run out.
+    /// Returns the decoded bytes, or `None` if a match reaches back before the block or there are too few literals.
     pub fn decoded(&self) -> Option<Vec<u8>> {
         let (mut out, mut literals, mut recent) = (self.before.clone(), self.literals.iter(), [8usize; 3]);
         let mut literal = |out: &mut Vec<u8>, last: usize| {
@@ -67,7 +67,7 @@ impl Lz {
         Some(out)
     }
 
-    /// The whole block, its streams written by `pack`.
+    /// Returns the whole block, whose streams `pack` writes.
     pub fn packed(&self, pack: &dyn Fn(&[u8]) -> Vec<u8>) -> Vec<u8> {
         let (mut commands, mut stated, mut lengths) = (Vec::new(), Vec::new(), Vec::new());
         for run in &self.runs {
@@ -91,7 +91,7 @@ impl Lz {
         crate::block_of(KRAKEN, &self.before, u8::from(!self.delta), &out)
     }
 
-    /// The whole block, its streams stored.
+    /// Returns the whole block, with its streams stored.
     pub fn block(&self) -> Vec<u8> {
         self.packed(&|bytes| stream(0, bytes, 0))
     }

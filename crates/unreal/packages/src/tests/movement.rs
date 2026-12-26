@@ -9,8 +9,8 @@ use urtext_unreal_fixtures::W;
 
 const REFUSED: Refused = Refused::Layout("a morph target's packed movement");
 
-// A batch of so many vertices from `first` on, its bits from byte `from`, each number as wide as `widths` say: a vertex's, a
-// movement's three and a normal's.
+// The batch's bits start at byte `from`. `widths` are the bits of a vertex index, of a position offset's three numbers
+// and of a normal offset's three.
 fn carded(from: u32, count: u32, first: u32, widths: [u32; 7], least: [i32; 6]) -> [u8; 40] {
     let [index, x, y, z, i, j, k] = widths;
     let mut w = W::default();
@@ -74,7 +74,7 @@ fn a_batch_longer_than_any_engine_makes_or_past_its_words_is_refused() {
 fn a_levels_packed_targets_are_as_many_in_each_of_its_lists_and_share_no_batch() {
     let read = |bounds: [u32; 2], first: &[u32], count: &[u32]| {
         let mut w = W::default();
-        // Three batches, of which the level says it has two.
+        // Three batches, though the level states two.
         w.u32(30).0.extend([1, 2, 0].map(|count| carded(120, count, 0, [0; 7], [0; 6])).concat());
         bounds.iter().for_each(|&bound| _ = w.u32(bound).zeros(16 * bound as usize));
         for list in [first, count] {

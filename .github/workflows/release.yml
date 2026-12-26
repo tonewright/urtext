@@ -22,14 +22,14 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - uses: ./.github/actions/sisters
         with:
           client-id: ${{ vars.DEPENDENCIES_APP_CLIENT_ID }}
           private-key: ${{ secrets.DEPENDENCIES_APP_PRIVATE_KEY }}
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
       - run: cargo build --locked --release -p urtext
@@ -40,7 +40,7 @@ jobs:
           cp "target/release/${{ matrix.program }}" LICENSE NOTICES.md "urtext-${{ matrix.target }}/"
           python .github/licences.py ${{ matrix.target }} "urtext-${{ matrix.target }}/licences"
           tar -czf "urtext-${{ matrix.target }}.tar.gz" "urtext-${{ matrix.target }}"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: urtext-${{ matrix.target }}
           path: urtext-${{ matrix.target }}.tar.gz
@@ -52,7 +52,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           merge-multiple: true
       - env:

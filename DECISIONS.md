@@ -2,7 +2,7 @@
 
 Search this index before you change an interface or rely on a rule.
 
-- [BAR](docs/BAR.md), design: what must be true before Urtext is public, and what is missing today.
+- [BAR](docs/BAR.md), design: what must be true before version 1.0, and what is missing today.
 - [BENCHMARKS](docs/BENCHMARKS.md), record: speed and memory beside other tools, the method, and the commands to repeat
   it.
 - [BOUNDARIES](docs/BOUNDARIES.md), built: what Urtext does and what the program using it does.

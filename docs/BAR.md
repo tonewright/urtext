@@ -1,6 +1,6 @@
-# The bar for going public
+# The bar for version 1.0
 
-**Status:** design, 2026-12-26. What must be true before Urtext is public, and what is missing today.
+**Status:** design, 2026-12-26. What must be true before version 1.0, and what is missing today.
 
 Every row must hold.
 
@@ -28,15 +28,14 @@ kinds of asset. Unity, sound, animation, writing, export, Unreal 3 and Unreal 6 
 - **Containers**: an encrypted IoStore container that lists no paths, because nothing in it shows whether a key is
   right.
 - **Games**: only one real game has been read, a 4.26 game that changed the formats.
-- **Correctness**: the game's skeletal meshes, morph targets, materials and shader libraries have not been compared with
-  another tool.
-- **Speed**: meshes, Oodle's library, `unrealfs` and a second machine have not been timed, and memory was not compared
-  with `repak`'s.
+- **Correctness**: the game's morph targets, materials and shader libraries, and the tangents and bone weights of its
+  skeletal meshes, have not been compared with another tool.
+- **Speed**: meshes with an empty cache, Oodle's library, `unrealfs` and a second machine have not been timed, and
+  memory was not compared with `repak`'s.
 - **Safety**: fuzzing has run for minutes on each reader, not a day.
 
 ## Then
 
-Metronome, which the tests use, goes public first, and Urtext's workflows stop fetching it with a private key. Then
-Urtext goes public, with a version and crates.io releases. Unity's reader follows: first a trial on a real game, where
-every object must read to its exact length, then `crates/unity`, compared with another reader as Unreal's was. It is
-marked early until it meets this bar.
+Urtext is public, and a version is made, before every row holds: the README says what was tested, and the interface may
+still change. Unity's reader follows: first a trial on a real game, where every object must read to its exact length,
+then `crates/unity`, compared with another reader as Unreal's was. It is marked early until it meets this bar.

@@ -191,12 +191,12 @@ mod tests {
     #[test]
     fn a_file_of_options_is_a_line_each_its_folders_beside_it_and_one_that_says_nothing_known_is_refused() {
         let mut given = Given::default();
-        let lines = "# a game\n--bits-reordered\n\n--unstated  522\r\n--longer-sections A Name\n--frozen 176,32\nIts Paks/Base\n--under T_Hair\n";
+        let lines = "# a game\n--bits-reordered\n\n--unstated  522\r\n--longer-sections A Name\n--frozen 64,24\nIts Paks/Base\n--under T_Hair\n";
         given.lines(Path::new("games"), lines).expect("reads");
         assert_eq!(given.folders, [Path::new("games").join("Its Paks/Base")]);
         assert_eq!((given.paks.bits_reordered, given.paks.size_first, given.packages.unstated), (true, false, Some(522)));
-        assert_eq!((given.packages.longer_sections.as_deref(), given.packages.frozen.as_ref().map(|frozen| (frozen.textures, frozen.entry))), (Some("A Name"), Some((176, 32))));
-        for line in ["--unstated", "--unstated 0", "--unstated x", "--size-first 1", "--frozen 176", "--size", "@another"] {
+        assert_eq!((given.packages.longer_sections.as_deref(), given.packages.frozen.as_ref().map(|frozen| (frozen.textures, frozen.entry))), (Some("A Name"), Some((64, 24))));
+        for line in ["--unstated", "--unstated 0", "--unstated x", "--size-first 1", "--frozen 64", "--size", "@another"] {
             assert!(given.lines(Path::new(""), line).is_err(), "{line}");
         }
     }

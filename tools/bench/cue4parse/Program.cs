@@ -10,12 +10,17 @@ using System.Text.RegularExpressions;
 using CUE4Parse.Encryption.Aes;
 using CUE4Parse.FileProvider;
 using CUE4Parse.UE4.Assets;
+using CUE4Parse.UE4.Assets.Exports;
+using CUE4Parse.UE4.Assets.Exports.SkeletalMesh;
+using CUE4Parse.UE4.Assets.Exports.StaticMesh;
 using CUE4Parse.UE4.Assets.Exports.Texture;
+using CUE4Parse.UE4.Objects.Core.Math;
 using CUE4Parse.UE4.Objects.Core.Misc;
+using CUE4Parse.UE4.Objects.Meshes;
 using CUE4Parse.UE4.Objects.UObject;
 using CUE4Parse.UE4.Versions;
 
-const string Usage = "usage: bench open|extract|textures|digest --game <an EGame of CUE4Parse's> --keys <file> --list <file> [--threads <n>] [--passes <n>] <folder of paks>...";
+const string Usage = "usage: bench open|extract|textures|meshes|digest --game <an EGame of CUE4Parse's> --keys <file> --list <file> [--threads <n>] [--passes <n>] <folder of paks>...";
 
 Serilog.Log.Logger = new Serilog.LoggerConfiguration().CreateLogger();
 if (args.Length == 0) { Console.Error.WriteLine(Usage); return 2; }
@@ -52,6 +57,10 @@ if (work == "digest") {
     whole.Reset();
     foreach (var stem in stems) if (Texture(stem, level => { Append(whole, level); levels++; })) textures++;
     Console.WriteLine($"texture digest {whole.GetCurrentHashAsUInt32():x8} over {textures} textures, {levels} levels");
+    var (lods, meshes) = (0, 0);
+    whole.Reset();
+    foreach (var stem in stems) if (Mesh(stem, lod => { Append(whole, Numbers(lod)); lods++; })) meshes++;
+    Console.WriteLine($"mesh digest {whole.GetCurrentHashAsUInt32():x8} over {meshes} meshes, {lods} levels of detail");
     return 0;
 }
 
@@ -61,9 +70,9 @@ for (var pass = 0; pass < passes; pass++) {
     long bytes = 0;
     var count = 0;
     from.Restart();
-    if (work == "textures") Each(stems, stem => {
+    if (work is "textures" or "meshes") Each(stems, stem => {
         long size = 0;
-        if (!Texture(stem, level => size += level.Length)) return;
+        if (!(work == "textures" ? Texture(stem, level => size += level.Length) : Mesh(stem, lod => size += 12L * lod.Vertices + 4L * lod.Indices.Length))) return;
         Interlocked.Add(ref bytes, size);
         Interlocked.Increment(ref count);
     });
@@ -92,16 +101,49 @@ byte[] Extracted(string file) {
     try { return provider.SaveAsset(file); } catch { return null; }
 }
 
-bool Texture(string stem, Action<byte[]> level) {
+UObject Found(string stem, params string[] classes) {
     IPackage package;
-    try { package = provider.LoadPackage(stem + ".uasset"); } catch { return false; }
+    try { package = provider.LoadPackage(stem + ".uasset"); } catch { return null; }
     for (var n = 0; n < package.ExportMapLength; n++) {
-        if (package.ResolvePackageIndex(new FPackageIndex(package, n + 1)) is not { } export || export.Class?.Name.Text != "Texture2D" || export.Name.Text.StartsWith("Default__")) continue;
-        if (export.Load() is not UTexture2D texture) return false;
-        for (var mip = 0; mip < texture.PlatformData.Mips.Length; mip++) if (texture.GetMip(mip) is { } made) level(made.BulkData.Data);
-        return true;
+        if (package.ResolvePackageIndex(new FPackageIndex(package, n + 1)) is not { } export || !classes.Contains(export.Class?.Name.Text) || export.Name.Text.StartsWith("Default__")) continue;
+        return export.Load();
     }
-    return false;
+    return null;
+}
+
+bool Texture(string stem, Action<byte[]> level) {
+    if (Found(stem, "Texture2D") is not UTexture2D texture) return false;
+    for (var mip = 0; mip < texture.PlatformData.Mips.Length; mip++) if (texture.GetMip(mip) is { } made) level(made.BulkData.Data);
+    return true;
+}
+
+bool Mesh(string stem, Action<Lod> level) {
+    switch (Found(stem, "SkeletalMesh", "StaticMesh")) {
+        case USkeletalMesh mesh:
+            foreach (var lod in mesh.LODModels ?? []) {
+                if (lod.SkipLod) continue;
+                FSkelMeshVertexBase[] vertices = lod.VertexBufferGPUSkin.VertsHalf.Length > 0 ? lod.VertexBufferGPUSkin.VertsHalf : lod.VertexBufferGPUSkin.VertsFloat;
+                level(new Lod(vertices.Length, n => vertices[n].Pos, n => vertices[n].UVs.AsSpan(0, lod.NumTexCoords), lod.Indices.Buffer));
+            }
+            return true;
+        case UStaticMesh mesh:
+            foreach (var lod in mesh.RenderData?.LODs ?? []) {
+                if (lod.SkipLod) continue;
+                level(new Lod(lod.PositionVertexBuffer.Verts.Length, n => lod.PositionVertexBuffer.Verts[n], n => lod.VertexBuffer.UV[n].UV, lod.IndexBuffer.Buffer));
+            }
+            return true;
+        default:
+            return false;
+    }
+}
+
+byte[] Numbers(Lod lod) {
+    var numbers = new List<byte>();
+    void Add(float number) => numbers.AddRange(BitConverter.GetBytes(number));
+    for (var n = 0; n < lod.Vertices; n++) { var at = lod.Position(n); Add(at.X); Add(at.Y); Add(at.Z); }
+    for (var n = 0; n < lod.Vertices; n++) foreach (var uv in lod.Uvs(n)) { Add(uv.U); Add(uv.V); }
+    foreach (var index in lod.Indices) numbers.AddRange(BitConverter.GetBytes(index));
+    return numbers.ToArray();
 }
 
 void Each(string[] items, Action<string> does) {
@@ -122,3 +164,7 @@ void Told(string what, List<double> took, string held) {
     var threaded = what == "open" ? Environment.ProcessorCount : threads;
     Console.WriteLine($"{what}, {threaded} threads: median {sorted[sorted.Length / 2]:F1} ms, first {took[0]:F1}, least {sorted[0]:F1}, most {sorted[^1]:F1}; {held}; peak {Process.GetCurrentProcess().PeakWorkingSet64 / 1000000} MB");
 }
+
+delegate ReadOnlySpan<FMeshUVFloat> Uvs(int vertex);
+
+record Lod(int Vertices, Func<int, FVector> Position, Uvs Uvs, uint[] Indices);

@@ -5,7 +5,8 @@
 *The game* is Wuthering Waves, an Unreal 4.26 game. The other files are the test files that
 [retoc](https://github.com/trumank/retoc) (commit `885a8dae`) and [CUE4Parse](https://github.com/FabianFG/CUE4Parse)
 (commit `158f7469`) keep in their repositories: retoc's were cooked by Unreal 4.27, 5.4, 5.5 and 5.6, and CUE4Parse's by
-5.8, with property names and without. The programs that compared them are not in the repository.
+5.8, with property names and without. The [benchmark](BENCHMARKS.md#run-it-again) compared the game's files, its
+textures and one character package in twelve of its meshes. The other programs are not in the repository.
 
 | What | Compared with | Files | Result |
 | :--- | :--- | :--- | :--- |
@@ -17,6 +18,7 @@
 | 2D textures | CUE4Parse | the game | the same, except where [CUE4Parse's BC7Prep is wrong](BENCHMARKS.md#beside-cue4parse) |
 | 2D textures | CUE4Parse | 5.8, 28 from each cook | the same; two virtual textures refused |
 | Skeletal mesh, skeleton, morph target | CUE4Parse | 5.8, two LODs | the same |
+| Skeletal and static meshes | CUE4Parse | those of one character package in twelve of the game | the same positions, texture coordinates and indices |
 | Static meshes | CUE4Parse | one in four of the game; 5.5, 5.6 and 5.8, three with Nanite | the same |
 | Materials | the same material in both forms | one of 5.6, two of 5.8 | the same |
 | Shader libraries | the same library as a file and as a chunk | 5.4 | the same maps, shaders and stages |
@@ -34,12 +36,16 @@
 - **Static meshes**: every section, index, position, tangent, texture coordinate and colour, and each slot's material.
   In a few, a slot's name begins or ends with a space or a line break, which CUE4Parse removes.
 - **Materials**: 5.6's was read with mappings written by hand from its bytes, because none were available.
-- **The game's skeletal meshes, morph targets, materials and shader libraries** were compared only with what earlier
-  versions of Urtext read, not with another tool.
+- **The game's morph targets, materials and shader libraries, and the tangents and bone weights of its skeletal
+  meshes,** were compared only with what earlier versions of Urtext read, not with another tool.
 - **Morph targets packed for the GPU**: only one, of two vertices, was available. Its movements reach the minimum and
   maximum that its buffers state, within half a quantisation step.
 
 ## Tested only on files the tests make
+
+The [README](../README.md#what-it-reads) lists the versions tested on real files. Of the others, and of what those files
+lack:
+
 
 - Packages cooked by 5.0 to 5.3 and 5.7: only headers that retoc rewrote for these versions were read. In paks, also
   packages of 5.8, and Unreal 5 packages with property names.

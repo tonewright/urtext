@@ -6,7 +6,7 @@ A game stores its art in its engine's own file formats. Reading them has meant u
 knows every game by name. Urtext is the part a tool needs: open a container, take a file out, and read an object into
 plain data. The name is a musical one: an urtext edition gives a score as its composer wrote it.
 
-What is still missing before the first release is in [BAR](BAR.md).
+What is still missing before 1.0 is in [BAR](BAR.md).
 
 ## Scope
 

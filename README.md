@@ -1,26 +1,56 @@
 # Urtext
 
-Urtext is a Rust library that reads the files of games made with Unreal Engine 4.20 to 5.8: paks, IoStore containers,
-and the textures, meshes, materials and properties inside them. It does not need the engine.
+[![Check Urtext](https://github.com/tonewright/urtext/actions/workflows/check.yml/badge.svg?branch=main&event=push)](https://github.com/tonewright/urtext/actions/workflows/check.yml)
+[![Licence: GPL-3.0-or-later](https://img.shields.io/badge/licence-GPL--3.0--or--later-blue)](LICENSE)
+[![Rust 1.89 or later](https://img.shields.io/badge/rust-1.89%2B-orange)](Cargo.toml)
 
-It is early: the interface may change before 1.0, and there is no release on crates.io yet.
+**Read the files of Unreal Engine games, without the engine.**
 
-- **One dependency.** A tool links [`urtext-unreal`](crates/unreal/unreal), or runs the [`urtext`
-  program](#the-command-line-tool).
-- **Fast.** On one Unreal 4.26 game it took [a third to a half of the time](#speed) of CUE4Parse, the library behind
-  FModel, and less than a third of the memory.
-- **Safe on damaged files.** Every length is checked before it is used, and every reader is fuzzed. A bad file gives an
-  error that says what is wrong with it.
-- **No guesses.** A version or format it does not know gives an error that names it.
-- **No game built in.** Where a game changed the engine's formats, you set a field that says how. Urtext ships no keys,
-  opens no network connection and reads no running game.
+Urtext is a Rust library and a command-line tool. It opens the paks and IoStore containers of games made with Unreal
+Engine 4.20 to 5.8, and reads the textures, meshes, materials and properties inside.
 
-## Use it
+- **Fast.** On one Unreal 4.26 game it was [1.7 to 4.8 times as fast on one thread](#speed) as CUE4Parse, the library
+  behind FModel, in less than a third of the memory.
+- **Safe on damaged files.** Every length is checked before it is used, and every reader is fuzzed.
+- **Strict.** A version or format it does not know gives an error that names it, never a guess.
+- **Open to modified engines.** Where a game changed a format, you set a field that says how.
+
+Urtext ships no keys, opens no network connection and reads no running game.
+
+## Command line
+
+```sh
+cargo install --locked --git https://github.com/tonewright/urtext urtext
+```
+
+```sh
+urtext list --keys keys.txt Game/Content/Paks
+urtext extract --to out --under /Characters/ --keys keys.txt Game/Content/Paks
+urtext show --under /Characters/ --mappings game.usmap --keys keys.txt Game/Content/Paks
+```
+
+| Command | What it does |
+| :--- | :--- |
+| `list` | prints the path of every file |
+| `extract` | writes the files into a folder |
+| `show` | prints a line of JSON for each package: its imports, its objects and their properties, and a summary of each texture, material and mesh |
+
+`keys.txt` is a text file with the game's AES keys, each 64 hexadecimal digits. Leave `--keys` out if the game's files
+are not encrypted. Name every folder that holds paks: subfolders are not searched.
+
+`urtext help` lists the options. You can keep them in a file and give it as `@game.txt`. Git Bash rewrites an argument
+that begins with `/`: write `Characters/`, or set `MSYS_NO_PATHCONV=1`.
+
+Some games ship packages without property names. These need the game's `.usmap` file, which its players make and share.
+
+## Library
 
 ```toml
 [dependencies]
 urtext-unreal = { git = "https://github.com/tonewright/urtext" }
 ```
+
+This reads one texture:
 
 ```rust,no_run
 use std::path::Path;
@@ -61,8 +91,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 ```
 
-Any number of threads can read one `Game`, each with its own `Worker`. Three complete programs are in
-[examples](crates/unreal/unreal/examples):
+Any number of threads can read one `Game`, each with its own `Worker`. `game.with_mappings(Mappings::read(&bytes)?)`
+adds a `.usmap` file. Three complete programs are in [examples](crates/unreal/unreal/examples):
 
 | Example | What it does |
 | :--- | :--- |
@@ -70,28 +100,20 @@ Any number of threads can read one `Game`, each with its own `Worker`. Three com
 | [`mesh`](crates/unreal/unreal/examples/mesh.rs) | writes a skeletal or static mesh to an OBJ file |
 | [`properties`](crates/unreal/unreal/examples/properties.rs) | prints the properties of every object, on every core |
 
-From a checkout, `URTEXT_KEYS` gives an example its keys, separated by spaces, and `URTEXT_USMAP` the path of a
-`.usmap`:
+Run one from a checkout. `URTEXT_KEYS` holds the game's keys, separated by spaces, and `URTEXT_USMAP` the path of its
+`.usmap` file:
 
 ```sh
-cargo run --release -p urtext-unreal --example texture -- <folder of paks> /Game/Characters/T_Hair_D hair.dds
+cargo run --release -p urtext-unreal --example texture -- Game/Content/Paks /Game/Characters/T_Hair_D hair.dds
 ```
 
-Some games ship packages without property names. These need the game's `.usmap` file, which its players make and share:
-`game.with_mappings(Mappings::read(&bytes)?)`.
+`cargo doc --locked -p urtext-unreal --no-deps --open` opens the API reference.
 
-## The command-line tool
+### Requirements
 
-```sh
-cargo install --locked --git https://github.com/tonewright/urtext urtext
-urtext list --keys keys.txt Game/Content/Paks
-urtext extract --to out --under /Characters/ --keys keys.txt Game/Content/Paks
-urtext show --under /Characters/ --mappings game.usmap --keys keys.txt Game/Content/Paks
-```
-
-`show` prints one line of JSON for each package: its imports, its objects and their properties, and a summary of each
-texture, material and mesh. `urtext help` lists the options. You can keep options in a file and give it as `@game.txt`.
-Git Bash rewrites an argument that begins with `/`: write `Characters/`, or set `MSYS_NO_PATHCONV=1`.
+- Rust 1.89 or later, and a C compiler, which builds Zstandard.
+- A 64-bit system. Every change is tested on Windows and Linux, on x86-64.
+- If you distribute a program that links Urtext, it must be under the [GPL](#licence).
 
 ## What it reads
 
@@ -114,7 +136,9 @@ It does not read:
 
 - animations, sounds, virtual textures, and cube, array and volume textures;
 - Nanite's own geometry: a Nanite mesh is marked as one and gives its fallback mesh;
+- static meshes that the wind moves (SpeedTree), and the vertex colours of skeletal meshes;
 - the shader maps inside an Unreal 5 material;
+- an encrypted IoStore container that lists no paths;
 - in a package without property names, an object whose class was made in the game's editor, or one that holds a struct
   whose binary format Urtext does not know;
 - paks older than Unreal 4.20's (version 5) or after version 12, paks with a frozen index, IoStore tables after version
@@ -129,16 +153,21 @@ containers, from Rust.
 Urtext and CUE4Parse read the same character files of one Unreal 4.26 game on the same machine. The table gives the time
 and the most memory each used.
 
-| Work | Threads | Urtext | CUE4Parse |
-| :--- | ---: | ---: | ---: |
-| Open every pak | 16 | 191 ms, 256 MB | 639 ms, 925 MB |
-| Extract the packages | 1 | 4.0 s, 277 MB | 9.4 s, 1,533 MB |
-| Extract the packages | 16 | 416 ms, 459 MB | 1.1 s, 2,424 MB |
-| Read every mip of the textures | 1 | 4.1 s, 278 MB | 8.2 s, 1,630 MB |
-| Read every mip of the textures | 16 | 467 ms, 558 MB | 1.6 s, 5,985 MB |
+| Work | Threads | Urtext | CUE4Parse | Times faster |
+| :--- | ---: | ---: | ---: | ---: |
+| Open every pak | 16 | 188 ms, 259 MB | 659 ms, 927 MB | 3.5 |
+| Extract the packages | 1 | 3.9 s, 120 MB | 6.9 s, 1,538 MB | 1.7 |
+| Extract the packages | 16 | 407 ms, 309 MB | 1.1 s, 2,653 MB | 2.7 |
+| Read every mip of the textures | 1 | 3.9 s, 111 MB | 7.9 s, 1,636 MB | 2.0 |
+| Read every mip of the textures | 16 | 449 ms, 407 MB | 1.8 s, 7,233 MB | 4.1 |
+| Decode every vertex of the meshes | 1 | 684 ms, 117 MB | 3.3 s, 1,979 MB | 4.8 |
+| Decode every vertex of the meshes | 16 | 103 ms, 278 MB | 2.6 s, 3,887 MB | 25 |
 
-CUE4Parse used its managed Oodle decoder. It can also use Oodle's own library, which was not measured.
-[BENCHMARKS](docs/BENCHMARKS.md) has the method, more comparisons, and the commands to measure a game of yours.
+The last row owes much to .NET's default garbage collector: with the server one, CUE4Parse decoded the meshes in 1.0 s,
+about nine times Urtext's time. Except when opening, Urtext kept only these files' paths in memory, and CUE4Parse kept
+every path. CUE4Parse used its managed Oodle decoder; it can also use Oodle's own library, which was not measured.
+[BENCHMARKS](docs/BENCHMARKS.md) has the method, comparisons with repak, retoc and OodleSharp, and the commands to
+measure a game of yours.
 
 Cargo takes optimisation settings from your workspace, not from a dependency. If your tool is built for size, or runs in
 debug, ask for speed in its dependencies:
@@ -148,18 +177,16 @@ debug, ask for speed in its dependencies:
 opt-level = 3
 ```
 
-## Requirements
+## Stability
 
-- Rust 1.89 or later, and a C compiler, which builds Zstandard.
-- A 64-bit system. Every change is tested on Windows and Linux, on x86-64.
-- A program that links Urtext must be distributed under the [GPL](#licence).
+Urtext is new. Until 1.0 its interface may change in any minor version, and the [changelog](CHANGELOG.md) says how to
+move. It is installed from Git; there is no release on crates.io. [What is missing before 1.0](docs/BAR.md) is listed.
 
-## More
+## Contributing
 
-- [CONTRIBUTING](CONTRIBUTING.md): how to make a change.
-- [CLAUDE](CLAUDE.md): how the crates are arranged, and the rules of the code.
-- [DECISIONS](DECISIONS.md): the index of the docs.
-- [CHANGELOG](CHANGELOG.md), and [SECURITY](SECURITY.md) to report a vulnerability.
+Bug reports and fixes are welcome. Read [CONTRIBUTING](CONTRIBUTING.md) first, and [what belongs
+here](docs/BOUNDARIES.md) before a larger change. Report a security issue [in private](SECURITY.md).
+[DECISIONS](DECISIONS.md) is the index of the docs, and [CLAUDE](CLAUDE.md) has the layout and rules of the code.
 
 ## Licence
 

@@ -1,5 +1,5 @@
-name: A file is not read, or read wrong
-description: Something Urtext refuses, or gives back other than the game holds it.
+name: A file is not read, or read wrongly
+description: Something Urtext refuses, or reads differently from the game
 body:
   - type: markdown
     attributes:
@@ -15,7 +15,7 @@ body:
     id: said
     attributes:
       label: What it said
-      description: The refusal, or what `urtext show` prints for the package, and what you expected.
+      description: The error, or what `urtext show` prints for the package, and what you expected.
       render: text
     validations:
       required: true

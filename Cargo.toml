@@ -31,8 +31,8 @@ hashbrown = { version = "0.17", default-features = false, features = ["default-h
 zlib-rs = "0.6"
 zstd-safe = { version = "8.3", default-features = false }
 
-metronome = { git = "https://github.com/tonewright/metronome", rev = "544d5f156f892892e1793e477cb15e30b1b2362f" }
-spoiling = { git = "https://github.com/tonewright/metronome", rev = "544d5f156f892892e1793e477cb15e30b1b2362f" }
+metronome = { git = "https://github.com/tonewright/metronome", rev = "4c1a1518ff43f6b4b81552bd6724cf0be7280388" }
+spoiling = { git = "https://github.com/tonewright/metronome", rev = "4c1a1518ff43f6b4b81552bd6724cf0be7280388" }
 
 bc7prep = { path = "crates/base/bc7prep" }
 kraken = { path = "crates/base/kraken" }

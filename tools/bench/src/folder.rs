@@ -7,6 +7,7 @@ use given::{each, stem};
 use urtext_unreal::{Game, OnDisk, Refused, Texture, Worker};
 
 use crate::asked::{Asked, Work};
+use crate::meshes::{mesh, MESHES};
 use crate::told;
 
 pub fn open(asked: &Asked) -> Result<(), String> {
@@ -34,12 +35,20 @@ pub fn read(asked: &Asked) -> Result<(), String> {
                 let mut size = 0;
                 texture(&game, worker, path, |level| size += level.len() as u64).is_ok_and(|held| held).then_some(size)
             }),
+            Work::Meshes => each(&packages, threads, |worker, path| {
+                let mut size = 0;
+                mesh(&game, worker, path, |vertices| size += vertices.size()).is_ok_and(|held| held).then_some(size)
+            }),
             _ => each(&files, threads, |(worker, out): &mut (Worker, Vec<u8>), file| (game.files().read(file, &mut worker.reader, out) == Ok(true)).then_some(out.len() as u64)),
         };
         times.push(passed(from));
         held = format!("{} read, {:.1} MB", sizes.iter().flatten().count(), sizes.iter().flatten().sum::<u64>() as f64 / 1e6);
     }
-    let work = if matches!(asked.work, Work::Textures) { "textures" } else { "extract" };
+    let work = match asked.work {
+        Work::Textures => "textures",
+        Work::Meshes => "meshes",
+        _ => "extract",
+    };
     told(&format!("{work}, {threads} threads"), times, &held);
     Ok(())
 }
@@ -65,6 +74,15 @@ pub fn digest(asked: &Asked) -> Result<(), String> {
         textures += usize::from(held == Ok(true));
     }
     println!("texture digest {:08x} over {textures} textures, {levels} levels", whole.finalize());
+    let (mut whole, mut meshes, mut lods) = (crc32fast::Hasher::new(), 0, 0);
+    for path in &packages {
+        let held = mesh(&game, &mut worker, path, |vertices| {
+            whole.update(&vertices.digest().to_le_bytes());
+            lods += 1;
+        });
+        meshes += usize::from(held == Ok(true));
+    }
+    println!("mesh digest {:08x} over {meshes} meshes, {lods} levels of detail", whole.finalize());
     Ok(())
 }
 
@@ -78,10 +96,15 @@ fn packages(asked: &Asked, game: &Game<OnDisk>) -> Result<Vec<String>, String> {
     }
     packages.sort_unstable_by_key(|path| stem(path));
     let mut packages: Vec<String> = packages.into_iter().step_by(asked.every).map(String::from).collect();
-    if matches!(asked.work, Work::Textures) {
-        // Only headers are read here, so that the mips are not in the system's file cache before they are timed.
+    let classes = match asked.work {
+        Work::Textures => Some(Texture::CLASSES),
+        Work::Meshes => Some(MESHES),
+        _ => None,
+    };
+    if let Some(classes) = classes {
+        // Only headers are read here, so that the data is not in the system's file cache before it is timed.
         let mut worker = Worker::default();
-        packages.retain(|path| game.package(path, &mut worker).is_ok_and(|opened| opened.is_some_and(|opened| opened.header.exported(Texture::CLASSES).is_some())));
+        packages.retain(|path| game.package(path, &mut worker).is_ok_and(|opened| opened.is_some_and(|opened| opened.header.exported(classes).is_some())));
     }
     if let Some(list) = &asked.list {
         let stems: Vec<&str> = packages.iter().map(|path| stem(path)).collect();

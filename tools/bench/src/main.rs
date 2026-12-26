@@ -2,19 +2,20 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! Measures what Urtext's readers cost. Without arguments it reads files made in memory. With folders of paks or
-//! containers it opens them, reads their files or takes out their textures, as `docs/BENCHMARKS.md` describes.
+//! containers it opens them, reads their files, textures or meshes, as `docs/BENCHMARKS.md` describes.
 
 #![allow(unsafe_code)]
 
 mod asked;
 mod folder;
 mod made;
+mod meshes;
 mod peak;
 
 use asked::{Asked, Work};
 
 const USAGE: &str = "usage: bench
-       bench open|extract|textures|digest [options] <folder or @file>...
+       bench open|extract|textures|meshes|digest [options] <folder or @file>...
 
 Without arguments it times files made in memory. With a folder it uses one thread unless `--threads` says more.
 
@@ -32,7 +33,7 @@ fn main() {
     }
     let done = Asked::of(words).and_then(|asked| match asked.work {
         Work::Open => folder::open(&asked),
-        Work::Extract | Work::Textures => folder::read(&asked),
+        Work::Extract | Work::Textures | Work::Meshes => folder::read(&asked),
         Work::Digest => folder::digest(&asked),
     });
     if let Err(why) = done {

@@ -1,6 +1,10 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Packs blocks in memory for tests, in each codec that `urtext-blocks` reads.
+
+#![warn(missing_debug_implementations)]
+
 use std::collections::HashMap;
 
 use zlib_rs::{compress_bound, compress_slice, DeflateConfig, ReturnCode};
@@ -23,17 +27,6 @@ pub enum Packing {
 impl Packing {
     /// Every codec.
     pub const ALL: [Packing; 5] = [Packing::Oodle, Packing::Lz4, Packing::Zlib, Packing::Gzip, Packing::Zstd];
-
-    /// Returns the codec's name as a pak or a container states it.
-    pub fn name(self) -> &'static str {
-        match self {
-            Packing::Oodle => "Oodle",
-            Packing::Lz4 => "LZ4",
-            Packing::Zlib => "Zlib",
-            Packing::Gzip => "Gzip",
-            Packing::Zstd => "Zstd",
-        }
-    }
 
     /// Returns `data` as one block.
     pub fn pack(self, data: &[u8]) -> Vec<u8> {

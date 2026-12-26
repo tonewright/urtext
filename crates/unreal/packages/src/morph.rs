@@ -7,6 +7,7 @@ use crate::movement::{Movement, Packing};
 use crate::versions::Versions;
 use crate::{property, Buffers, Export, Header, Package, Reference, SkeletalMesh};
 use urtext_cursor::{Cursor, Refused};
+use urtext_fields::Fields;
 
 // Unreal 5.5 is the first to name the file each level was made from, and 5.7 the first that may pack the movement.
 const SOURCED: i32 = 1013;

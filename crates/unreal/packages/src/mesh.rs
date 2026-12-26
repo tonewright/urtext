@@ -6,6 +6,7 @@ use crate::object::Located;
 use crate::versions::Versions;
 use crate::{bulk, property, skeleton, Bone, Header, Object, Reference};
 use urtext_cursor::{Cursor, Refused};
+use urtext_fields::Fields;
 
 const MORPH_TARGETS: &str = "MorphTargets";
 const COLOURED: &str = "bHasVertexColors";

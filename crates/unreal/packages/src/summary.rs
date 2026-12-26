@@ -7,6 +7,7 @@ use crate::{Departures, Export, Header};
 use std::borrow::Cow;
 use std::ops::RangeInclusive;
 use urtext_cursor::{Cursor, Refused};
+use urtext_fields::Fields;
 
 const TAG: u32 = 0x9e2a_83c1;
 const FILTER_EDITOR_ONLY: u32 = 0x8000_0000;

@@ -7,7 +7,8 @@ use crate::text::text;
 use crate::typed::{Kind, Nodes, Shape};
 use crate::{Header, Name, Numbers, Property, Reference};
 use std::borrow::Cow;
-use urtext_cursor::{Cursor, Guid, Refused};
+use urtext_cursor::{Cursor, Refused};
+use urtext_fields::{Guid, Fields};
 
 // Deeper than any object nests values, and shallow enough for a small thread's stack.
 const DEEPEST: usize = 64;
@@ -311,7 +312,7 @@ impl<'p, 'a> Walk<'p, 'a> {
         match self.native(kind) {
             Some(Native::Soft) => return self.soft(c),
             Some(Native::Few(width, names)) => return Numbers::read(c, names, width, self.package.versions.five()).map(Value::Numbers),
-            Some(Native::Named) => return c.guid().map(|guid| Value::Guid(Guid(guid))),
+            Some(Native::Named) => return c.guid().map(Value::Guid),
             Some(Native::Ticks) => return c.i64().map(Value::Int),
             Some(native) => {
                 let passed = native.pass(c, self.package.versions);

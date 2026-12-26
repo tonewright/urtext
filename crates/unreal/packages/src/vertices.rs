@@ -3,6 +3,7 @@
 
 use crate::stripped;
 use urtext_cursor::{Cursor, Refused};
+use urtext_fields::Fields;
 
 const POSITION: usize = 12;
 

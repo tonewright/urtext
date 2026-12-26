@@ -6,6 +6,7 @@ use std::collections::hash_map::Entry;
 
 use urtext_blocks::{Blocks, Codec};
 use urtext_cursor::{Cursor, Refused};
+use urtext_fields::Fields;
 use urtext_names::folded;
 
 use crate::mappings::{Mappings, Names, Stored, Struct, Type, NONE};

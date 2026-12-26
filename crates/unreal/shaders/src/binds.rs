@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use urtext_cursor::{Cursor, Refused};
+use urtext_fields::Fields;
 
 const END: u32 = u32::MAX;
 const BUFFERS: u8 = b'u';

@@ -6,6 +6,7 @@ use std::ops::Range;
 
 use crate::{property, Export, Frozen, Header, Material, Object};
 use urtext_cursor::{Cursor, Refused};
+use urtext_fields::Fields;
 
 const HEADER: usize = 40;
 const NO_INDEX: i32 = -1;

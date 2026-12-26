@@ -88,7 +88,7 @@ fn a_pak_of_reordered_entries_opens_with_whichever_key_fits_and_decrypts_only_wh
 #[test]
 fn a_pak_none_of_the_keys_opens_is_refused_by_its_guid() {
     let built = pak(&[File { path: "Game/a.uasset", data: patterned(10, 1), compressed: false, encrypted: None }], true, Some(&KEY));
-    assert_eq!(Pak::open(&built.bytes, &keys(&[&OTHER]), REORDERED, &All).err(), Some(Refused::NoKey(Guid::default())));
+    assert_eq!(Pak::open(&built.bytes, &keys(&[&OTHER]), REORDERED, &All).err(), Some(Refused::NoKey(Some(Guid::default().spelled()))));
 }
 
 #[test]

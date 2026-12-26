@@ -143,7 +143,7 @@ fn a_containers_package_is_refused_where_the_container_that_names_its_classes_is
     let packed = Bundle { engine: Engine::Five4, path: STILL_MATERIAL, exports: vec![shown("Lace", STILL_CLASS, vec![])], ..Bundle::default() };
     let chunk = Cooked::of(PackageId::of(STILL_MATERIAL).0, 1, Some("Client/Content/Body/MI_Hair.uasset"), packed.bytes());
     let game = game(contained(&[chunk], &Shelving::default()), Departures::STOCK);
-    assert_eq!(game.package(STILL_MATERIAL, &mut Worker::default()).err(), Some(Refused::NoScripts));
+    assert!(matches!(game.package(STILL_MATERIAL, &mut Worker::default()).err(), Some(Refused::Missing(_))));
 }
 
 #[test]

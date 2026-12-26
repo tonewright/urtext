@@ -8,6 +8,14 @@ use aes::Aes256;
 use std::fmt;
 use std::str::FromStr;
 
+use urtext_cursor::Refused;
+use urtext_fields::Guid;
+
+/// Returns the error for a file whose key, named `guid`, the caller lacks.
+pub fn unopened(guid: Guid) -> Refused {
+    Refused::NoKey(Some(guid.spelled()))
+}
+
 /// The AES-256 key of a pak or an IoStore container. The caller supplies it, and it is never printed or logged.
 #[derive(Clone)]
 pub struct Key(Aes256);

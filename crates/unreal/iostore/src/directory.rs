@@ -4,6 +4,7 @@
 use std::borrow::Cow;
 
 use urtext_cursor::{Cursor, Refused};
+use urtext_fields::Fields;
 use urtext_index::{mount_point, Keep, Paths};
 
 const NONE: u32 = u32::MAX;

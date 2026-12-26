@@ -6,6 +6,7 @@ use crate::bulk::{self, Place};
 use crate::mesh::{Layout, Lod, Section, RAYS_HEADER};
 use crate::{stripped, vertices};
 use urtext_cursor::{Cursor, Refused};
+use urtext_fields::Fields;
 
 const NO_ADJACENCY: u8 = 1;
 const NO_REVERSED: u8 = 4;

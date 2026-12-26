@@ -4,7 +4,7 @@
 use aes::cipher::{BlockCipherEncrypt, KeyInit};
 use aes::Aes256;
 
-use crate::{Packing, W};
+use crate::{codec_name, Packing, W};
 
 const BLOCK: usize = 0x1000;
 const MAGIC: u32 = 0x5a6f_12e1;
@@ -91,7 +91,7 @@ pub fn pak_as(files: &[File], deleted: &[&str], layout: &Layout) -> Built {
     }
     if layout.version >= 8 {
         let mut names = vec![0u8; 32 * layout.names];
-        names[..layout.packing.name().len()].copy_from_slice(layout.packing.name().as_bytes());
+        names[..codec_name(layout.packing).len()].copy_from_slice(codec_name(layout.packing).as_bytes());
         pak.0.extend(names);
     }
     Built { bytes: pak.0, data_at: lying.iter().map(|lying| lying.offset + lying.header).collect() }

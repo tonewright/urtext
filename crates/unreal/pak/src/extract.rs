@@ -7,6 +7,7 @@ use crate::{Entry, Pak};
 use read_at::ReadAt;
 use urtext_blocks::{room, Blocks};
 use urtext_cursor::Refused;
+use urtext_index::unopened;
 
 /// Reads the entries of a pak. Keep one per thread, as it reuses its buffers and decoders.
 #[derive(Default)]
@@ -39,7 +40,7 @@ impl Extractor {
         if from.checked_add(len).is_none_or(|end| end > entry.size) {
             return Err(Refused::Short);
         }
-        let key = || pak.key.as_ref().ok_or(Refused::NoKey(pak.guid));
+        let key = || pak.key.as_ref().ok_or_else(|| unopened(pak.guid));
         let mut left = entry.encrypted_prefix;
         if entry.method == 0 {
             let (read, decrypt) = zone(&mut left, entry.size, entry.encrypted)?;

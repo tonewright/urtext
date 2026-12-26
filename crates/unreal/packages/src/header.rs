@@ -140,7 +140,7 @@ const DEEPEST: usize = 64;
 
 impl<'a> Header<'a> {
     /// Adds the game's mappings, which reading properties needs if the package stores no property names, as in most
-    /// games of Unreal 5. Without them, that reading fails with [`Refused::Unversioned`]. If several engine versions
+    /// games of Unreal 5. Without them, that reading fails with [`Refused::NoLayouts`]. If several engine versions
     /// fit the package, the one the mappings state is taken if it is among them.
     pub fn with_mappings(self, mappings: &'a Mappings) -> Header<'a> {
         let versions = mappings.version().map_or(self.versions, |told| self.versions.narrowed(told..=told));

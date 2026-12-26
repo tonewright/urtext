@@ -19,6 +19,8 @@ urtext-ids.workspace = true
 urtext-names.workspace = true
 # How the engine writes a package, a library read by range, and why one is not read.
 urtext-cursor.workspace = true
+# The engine's strings, booleans and GUIDs.
+urtext-fields.workspace = true
 
 [dev-dependencies]
 # The packages its tests read, made in memory.

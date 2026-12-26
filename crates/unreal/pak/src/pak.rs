@@ -5,9 +5,9 @@ use std::fmt;
 use crate::footer::{Footer, Method};
 use crate::{PakDepartures, Entry, Keep, Key, Keys};
 use read_at::ReadAt;
-use urtext_blocks::Codecs;
-use urtext_cursor::{Cursor, Guid, Refused};
-use urtext_index::{mount_point, region, Paths};
+use urtext_cursor::{Cursor, Refused};
+use urtext_fields::{Guid, Fields};
+use urtext_index::{mount_point, region, unopened, Codecs, Paths};
 
 // From this version an index encodes its entries and keeps its paths in an index of their own.
 const ENCODED: u32 = 10;
@@ -39,13 +39,13 @@ impl fmt::Debug for Pak {
 impl Pak {
     /// Reads the footer and the index of the pak in `source`, and keeps the files that `keep` selects. `departures`
     /// says how the game's paks differ from the stock engine's. The keys are tried in order if the index is encrypted,
-    /// and this fails with [`Refused::NoKey`] if none opens it.
+    /// and this fails with [`Refused::NoKey`], which names the pak's [`Pak::guid`], if none opens it.
     pub fn open(source: &dyn ReadAt, keys: &Keys, departures: PakDepartures, keep: &dyn Keep) -> Result<Pak, Refused> {
         let Footer { guid, encrypted, version, index, methods, method } = Footer::read(source, departures.version)?;
         let mut first = [0u8; 16];
         source.read_at(index.0, &mut first)?;
         let key = keys.opening(&first).cloned();
-        let lock = if encrypted { Some(key.as_ref().ok_or(Refused::NoKey(guid))?) } else { None };
+        let lock = if encrypted { Some(key.as_ref().ok_or_else(|| unopened(guid))?) } else { None };
         let primary = region(source, index, lock)?;
         let records = (version < ENCODED).then_some(method);
         let mut pak = Pak { guid, key: key.clone(), methods, departures, records, encoded: Vec::new(), loose: Vec::new(), paths: Paths::of(primary.len()), places: Vec::new(), deleted: Paths::of(primary.len()) };

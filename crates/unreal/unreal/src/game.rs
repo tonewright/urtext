@@ -54,7 +54,7 @@ impl<S: ReadAt> Game<S> {
     /// that of its `.uasset` or `.umap` file, or the name the game gives it (`/Game/…/T_Hair_D`), as in a
     /// [`Reference`](crate::Reference).
     ///
-    /// A container's package fails with [`Refused::NoScripts`] if the game's global container is not mounted. What it
+    /// A container's package fails with [`Refused::Missing`] if the game's global container is not mounted. What it
     /// imports from other packages may have no name until [`Opened::link`] or [`Opened::load`] is called.
     pub fn package<'w>(&'w self, path: &str, worker: &'w mut Worker) -> Result<Option<Opened<'w, S>>, Refused> {
         let Some(path) = (if path.starts_with('/') && !self.files.holds(path) { self.files.package_named(path) } else { Some(path) }) else { return Ok(None) };
@@ -69,7 +69,7 @@ impl<S: ReadAt> Game<S> {
                 let Some(member) = self.files.member(path, reader)? else { return Ok(None) };
                 whole = head(member, header)?;
                 let imported = self.files.imported(PackageId(id.number()), reader)?;
-                Header::in_container(header, Shared { scripts: Some(self.scripts(reader)?.ok_or(Refused::NoScripts)?), imported }, &self.departures)?
+                Header::in_container(header, Shared { scripts: Some(self.scripts(reader)?.ok_or(Refused::Missing("the game's global container (global.utoc)".into()))?), imported }, &self.departures)?
             }
         };
         let read = match &self.mappings {

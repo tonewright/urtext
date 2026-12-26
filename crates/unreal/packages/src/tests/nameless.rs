@@ -225,7 +225,7 @@ fn a_value_nothing_says_the_end_of_is_refused_with_the_object_it_is_in() {
     nameless.exports.push(Shown { name: "Made", outer: Held::Nothing, class: Held::Nothing, public: None, flags: 0, data: vec![] });
     let bytes = nameless.bytes();
     let package = Package::new(Header::in_container(&bytes, Shared::default(), &Departures::STOCK).expect("reads"), &bytes);
-    assert_eq!((package.header().unversioned(), package.object(0).expect("an object").properties()), (true, Err(Refused::Unversioned)));
+    assert_eq!((package.header().unversioned(), package.object(0).expect("an object").properties()), (true, Err(Refused::NoLayouts)));
 }
 
 #[test]

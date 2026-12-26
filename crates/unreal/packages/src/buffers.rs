@@ -5,6 +5,7 @@ use crate::mesh::{Layout, Lod, Section, Tail, RAYS_HEADER};
 use crate::packed::Packed;
 use crate::vertices::{self, Vertices};
 use urtext_cursor::{Cursor, Refused};
+use urtext_fields::Fields;
 
 const MOST_INFLUENCES: usize = 12;
 

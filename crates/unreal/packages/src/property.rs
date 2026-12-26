@@ -6,6 +6,7 @@ use crate::typed::{Kind, Nodes, Shape};
 use crate::value::Walk;
 use crate::{Export, Header, Value};
 use urtext_cursor::{Cursor, Refused};
+use urtext_fields::Fields;
 use urtext_names::one_name;
 
 // A stated property whose bytes are found but not read.

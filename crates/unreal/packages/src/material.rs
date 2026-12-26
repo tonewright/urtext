@@ -6,6 +6,7 @@ use crate::stated::Of;
 use crate::value::Walk;
 use crate::{Export, Header, Object, Property, Reference, Value};
 use urtext_cursor::{Cursor, Refused};
+use urtext_fields::Fields;
 use urtext_names::one_name;
 
 const MASTER: &str = "Material";

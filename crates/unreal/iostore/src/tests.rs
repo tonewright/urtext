@@ -129,9 +129,9 @@ fn a_table_that_is_none_or_that_no_key_opens_is_refused_for_what_it_lacks() {
     let open = |toc: &Vec<u8>, keys: &[[u8; 32]]| Container::open(toc, &keys.iter().copied().collect(), &All).err();
     assert_eq!([open(&vec![0; 10], &[]), open(&vec![0; 300], &[])], [Some(Refused::Short), Some(Refused::Magic)]);
     let (sealed, _) = container(&chunks([1, 2, 6]), &Shelving { key: Some(&KEY), ..Shelving::default() });
-    assert_eq!(open(&sealed, &[OTHER]), Some(Refused::NoKey(Guid::default())));
+    assert_eq!(open(&sealed, &[OTHER]), Some(Refused::NoKey(Some(Guid::default().spelled()))));
     let (untold, _) = container(&chunks([2, 3, 10]), &Shelving { version: 1, key: Some(&KEY), ..Shelving::default() });
-    assert_eq!(open(&untold, &[KEY]), Some(Refused::NoKey(Guid::default())));
+    assert_eq!(open(&untold, &[KEY]), Some(Refused::NoKey(Some(Guid::default().spelled()))));
     let (mut later, _) = container(&[], &Shelving::default());
     later[16] = 10;
     assert_eq!(open(&later, &[]), Some(Refused::Version(10)));

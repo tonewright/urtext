@@ -4,8 +4,9 @@
 use std::ops::Range;
 
 use read_at::ReadAt;
-use urtext_blocks::{names, Codecs};
-use urtext_cursor::{Cursor, Guid, Refused};
+use urtext_index::{codec_names, Codecs};
+use urtext_cursor::{Cursor, Refused};
+use urtext_fields::{Guid, Fields};
 
 const MAGIC: [u8; 16] = *b"-==--==--==--==-";
 const HEADER: usize = 144;
@@ -69,7 +70,7 @@ impl Table {
             return Err(Refused::Layout("a table's header"));
         }
         let (named, width, block_size, directory, partitions) = (c.u32()?, c.u32()?, c.u32()?, c.u32()?, c.u32()?);
-        let (id, guid, flags) = (c.u64()?, Guid(c.guid()?), c.u8()?);
+        let (id, guid, flags) = (c.u64()?, c.guid()?, c.u8()?);
         c.skip(3)?;
         let (seeds, partition_size, loose) = (c.u32()?, c.u64()?, c.u32()?);
         let seeds = if version >= PERFECT_HASH { seeds } else { 0 };
@@ -89,7 +90,7 @@ impl Table {
             at += size as usize;
             at - size as usize..at
         });
-        let codecs = Codecs::new(names(&bytes[named.clone()], width as usize));
+        let codecs = Codecs::new(codec_names(&bytes[named.clone()], width as usize));
         let mut sorted: Vec<u32> = match seeds.is_empty() {
             true => (0..chunks).collect(),
             false => bytes[loose.clone()].as_chunks().0.iter().map(|n| u32::from_le_bytes(*n)).filter(|&n| n < chunks).collect(),

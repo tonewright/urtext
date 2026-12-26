@@ -4,6 +4,7 @@
 use std::borrow::Cow;
 use crate::versions::Versions;
 use urtext_cursor::{Cursor, Refused};
+use urtext_fields::Fields;
 
 // Deeper than any author nests texts.
 const DEEPEST: usize = 16;

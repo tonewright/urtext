@@ -11,17 +11,18 @@ Before you change something:
 
 ## Layers
 
-Crates lie in `crates/<layer>/<crate>`. A crate depends only on its own layer and on `base`; a dev-dependency may also
-use a later layer.
+Crates lie in `crates/<layer>/<crate>`. A crate depends only on its own layer and those above it in the table, and never
+on another engine's; a dev-dependency may also use a later layer.
 
 | Layer | Holds |
 | :--- | :--- |
-| `base` | what belongs to no engine: the codecs, and `read-at`, the source of bytes. A crate here has a plain name (`kraken`) and depends on no other |
-| `unreal` | Unreal Engine: names, numbers and strings, paks, IoStore containers, mounting, cooked packages, the fixtures that make each for tests, and `urtext-unreal`, the one crate a host depends on. A crate here is named `urtext-<folder>` |
+| `base` | the codecs, and `read-at`, the source of bytes. A crate here has a plain name (`kraken`) and depends on no other |
+| `reading` | what the readers of every engine share: a cursor over bytes, the reasons a file is not read, and one entry to the codecs. A crate here or in an engine's layer is named `urtext-<folder>` |
+| `unreal` | Unreal Engine: names, numbers and strings, paks, IoStore containers, mounting, cooked packages, the fixtures that make each for tests, and `urtext-unreal`, the one crate a host depends on |
 
-An engine has its own layer, and never uses another engine's crates. `tools` holds what is not a library: the `urtext`
-program, built on `urtext-unreal` alone; `bench`; `given`, which opens a game from command-line options for both;
-`spoilt` and `fuzz`, which run every reader on damaged files; and `checks`.
+Each engine has a layer of its own, after `reading`. `tools` holds what is not a library: the `urtext` program, built on
+`urtext-unreal` alone; `bench`; `given`, which opens a game from command-line options for both; `spoilt` and `fuzz`,
+which run every reader on damaged files; and `checks`.
 
 ## Rules
 

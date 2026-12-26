@@ -74,7 +74,7 @@ pub(crate) fn each<'p, 'a>(c: &mut Cursor<'a>, package: &'p Header, of: Of<'p>, 
             (Some(schema), _) => numbered(c, schema, seen),
             (None, Some(_)) if of.named.is_empty() => Err(Refused::unsupported("a class or struct made in the game's editor")),
             (None, Some(_)) => Err(Refused::Unmapped(of.named.to_string())),
-            (None, None) => Err(Refused::Unversioned),
+            (None, None) => Err(Refused::NoLayouts),
         },
         false => tagged(c, package, of.object, seen),
     }

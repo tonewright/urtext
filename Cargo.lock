@@ -195,7 +195,7 @@ version = "0.1.0"
 [[package]]
 name = "metronome"
 version = "0.1.0"
-source = "git+https://github.com/tonewright/metronome?rev=4c1a1518ff43f6b4b81552bd6724cf0be7280388#4c1a1518ff43f6b4b81552bd6724cf0be7280388"
+source = "git+https://github.com/tonewright/metronome?rev=9c990b90a5260fbec908e2073dd98dbd5a8652a8#9c990b90a5260fbec908e2073dd98dbd5a8652a8"
 
 [[package]]
 name = "pkg-config"
@@ -222,7 +222,7 @@ checksum = "f8fadd59c855ef2080decdef8ff161eb6661b86933c9d82e5ba29dc602a55aba"
 [[package]]
 name = "spoiling"
 version = "0.1.0"
-source = "git+https://github.com/tonewright/metronome?rev=4c1a1518ff43f6b4b81552bd6724cf0be7280388#4c1a1518ff43f6b4b81552bd6724cf0be7280388"
+source = "git+https://github.com/tonewright/metronome?rev=9c990b90a5260fbec908e2073dd98dbd5a8652a8#9c990b90a5260fbec908e2073dd98dbd5a8652a8"
 
 [[package]]
 name = "spoilt"
@@ -258,13 +258,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "urtext-block-fixtures"
+version = "0.1.0"
+dependencies = [
+ "zlib-rs",
+ "zstd-safe",
+]
+
+[[package]]
 name = "urtext-blocks"
 version = "0.1.0"
 dependencies = [
  "kraken",
  "lz4-block",
+ "urtext-block-fixtures",
  "urtext-cursor",
- "urtext-unreal-fixtures",
  "zlib-rs",
  "zstd-safe",
 ]
@@ -272,6 +280,13 @@ dependencies = [
 [[package]]
 name = "urtext-cursor"
 version = "0.1.0"
+
+[[package]]
+name = "urtext-fields"
+version = "0.1.0"
+dependencies = [
+ "urtext-cursor",
+]
 
 [[package]]
 name = "urtext-ids"
@@ -286,7 +301,9 @@ version = "0.1.0"
 dependencies = [
  "aes",
  "read-at",
+ "urtext-blocks",
  "urtext-cursor",
+ "urtext-fields",
 ]
 
 [[package]]
@@ -296,6 +313,7 @@ dependencies = [
  "read-at",
  "urtext-blocks",
  "urtext-cursor",
+ "urtext-fields",
  "urtext-ids",
  "urtext-index",
  "urtext-unreal-fixtures",
@@ -307,6 +325,7 @@ version = "0.1.0"
 dependencies = [
  "urtext-blocks",
  "urtext-cursor",
+ "urtext-fields",
  "urtext-names",
  "urtext-unreal-fixtures",
 ]
@@ -318,6 +337,7 @@ dependencies = [
  "hashbrown",
  "read-at",
  "urtext-cursor",
+ "urtext-fields",
  "urtext-iostore",
  "urtext-names",
  "urtext-pak",
@@ -334,6 +354,7 @@ version = "0.1.0"
 dependencies = [
  "bc7prep",
  "urtext-cursor",
+ "urtext-fields",
  "urtext-ids",
  "urtext-mappings",
  "urtext-names",
@@ -347,6 +368,7 @@ dependencies = [
  "read-at",
  "urtext-blocks",
  "urtext-cursor",
+ "urtext-fields",
  "urtext-index",
  "urtext-unreal-fixtures",
 ]
@@ -357,6 +379,7 @@ version = "0.1.0"
 dependencies = [
  "urtext-blocks",
  "urtext-cursor",
+ "urtext-fields",
  "urtext-ids",
  "urtext-unreal-fixtures",
 ]
@@ -378,10 +401,9 @@ name = "urtext-unreal-fixtures"
 version = "0.1.0"
 dependencies = [
  "aes",
+ "urtext-block-fixtures",
  "urtext-ids",
  "urtext-packages",
- "zlib-rs",
- "zstd-safe",
 ]
 
 [[package]]

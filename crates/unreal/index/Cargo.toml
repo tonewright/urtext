@@ -2,7 +2,7 @@
 name = "urtext-index"
 version.workspace = true
 edition.workspace = true
-description = "What the indexes of Unreal Engine's paks and IoStore containers share: keys, which files are kept, and their paths"
+description = "What the indexes of Unreal Engine's paks and IoStore containers share: the codecs they name, keys, which files are kept, and their paths"
 license.workspace = true
 repository.workspace = true
 rust-version.workspace = true
@@ -11,10 +11,14 @@ publish.workspace = true
 [dependencies]
 # AES-256 over an index and what it lists, several blocks at once where the CPU has AES instructions.
 aes.workspace = true
+# The codecs an index names.
+urtext-blocks.workspace = true
 # An index read at its place in its file.
 read-at.workspace = true
 # Why an index is not read.
 urtext-cursor.workspace = true
+# The GUID that names a key.
+urtext-fields.workspace = true
 
 [lints]
 workspace = true

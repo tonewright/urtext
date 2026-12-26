@@ -75,7 +75,7 @@ fn a_texture_whose_format_follows_with_no_flag_holds_its_own_levels() {
 #[test]
 fn a_virtual_texture_and_a_format_pointing_back_are_refused() {
     let data = texture(false, None, &[(64, Bulk::Inline(vec![9; 4]))], true, header_len(1));
-    assert_eq!(read(&[Export { class: -1, outer: 0, name: "T_Skin", flags: 0, data }], false).0, Err(Refused::Virtual));
+    assert_eq!(read(&[Export { class: -1, outer: 0, name: "T_Skin", flags: 0, data }], false).0, Err(Refused::unsupported("a virtual texture")));
     let mut data = texture(true, Some(true), &[(64, Bulk::Inline(vec![9; 4]))], false, header_len(1));
     let mut before = W::default();
     object(&mut before);

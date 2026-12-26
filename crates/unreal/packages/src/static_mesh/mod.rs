@@ -9,6 +9,7 @@ use crate::object::Located;
 use crate::versions::Release;
 use crate::{property, Export, Header, Object};
 use urtext_cursor::{Cursor, Refused};
+use urtext_fields::Fields;
 
 // The most levels the engine keeps of a static mesh. It writes as many screen sizes, however many levels there are.
 const MOST_LEVELS: usize = 8;

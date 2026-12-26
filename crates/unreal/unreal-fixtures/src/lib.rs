@@ -17,7 +17,6 @@ mod material;
 mod mesh;
 mod moved;
 mod package;
-mod packing;
 mod pak;
 mod shelf;
 mod still;
@@ -37,7 +36,7 @@ pub use master::Master;
 pub use material::{inline_maps, FrozenMap, Material, Named};
 pub use mesh::{morph_target, morph_target_moving, morph_target_of, skeletal_mesh, skeletal_mesh_holding, skeletal_mesh_listing, FixtureLod, FixtureSection};
 pub use package::{bulk, formatted, header_len, name, named, numbered, object, package, package_of, texture, without_longer_sections, Bulk, Export, Import, BULK_START, CLASSES, IMPORTS, LONGER_SECTIONS, MATERIAL, NAMES};
-pub use packing::{patterned, Packing};
+pub use urtext_block_fixtures::{patterned, Packing};
 pub use pak::{pak, pak_as, pak_deleting, Built, File, Layout, KEY, OTHER};
 pub use table::{data_table, importing};
 pub use shelf::{shown, still_chunks, still_package, STILL_CLASS, STILL_MATERIAL};
@@ -106,6 +105,16 @@ impl W {
     /// Returns the number of bytes written.
     pub fn at(&self) -> u64 {
         self.0.len() as u64
+    }
+}
+
+pub(crate) fn codec_name(packing: Packing) -> &'static str {
+    match packing {
+        Packing::Oodle => "Oodle",
+        Packing::Lz4 => "LZ4",
+        Packing::Zlib => "Zlib",
+        Packing::Gzip => "Gzip",
+        Packing::Zstd => "Zstd",
     }
 }
 

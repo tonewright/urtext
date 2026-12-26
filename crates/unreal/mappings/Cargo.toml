@@ -13,6 +13,8 @@ publish.workspace = true
 urtext-blocks.workspace = true
 # How it writes a number and a string, and why one is not read.
 urtext-cursor.workspace = true
+# The engine's strings, booleans and GUIDs.
+urtext-fields.workspace = true
 # How the engine compares two names.
 urtext-names.workspace = true
 

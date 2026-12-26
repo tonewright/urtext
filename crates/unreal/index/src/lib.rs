@@ -1,17 +1,19 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! What the indexes of paks and IoStore containers have in common: the keys that open them, the choice of files to
-//! keep, and the paths of those files.
+//! What the indexes of paks and IoStore containers have in common: the codecs they name, the keys that open them,
+//! the choice of files to keep, and the paths of those files.
 
 #![warn(missing_debug_implementations)]
 
+mod codecs;
 mod keep;
 mod key;
 mod paths;
 
+pub use codecs::{codec_names, Codecs};
 pub use keep::{All, Keep, KeptNames};
-pub use key::{Key, Keys, NotAKey};
+pub use key::{unopened, Key, Keys, NotAKey};
 pub use paths::{mount_point, Paths};
 
 use read_at::ReadAt;

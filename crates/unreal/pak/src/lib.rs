@@ -18,7 +18,8 @@ pub use entry::Entry;
 pub use extract::Extractor;
 pub use member::Member;
 pub use pak::Pak;
-pub use urtext_cursor::{Guid, Refused};
+pub use urtext_cursor::Refused;
+pub use urtext_fields::Guid;
 pub use urtext_index::{All, Keep, KeptNames, Key, Keys, NotAKey};
 
 #[cfg(test)]

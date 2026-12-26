@@ -17,7 +17,8 @@ pub use container::{part_name, Chunk, Container};
 pub use extract::Extractor;
 pub use header::Header;
 pub use member::Member;
-pub use urtext_cursor::{Guid, Refused};
+pub use urtext_cursor::Refused;
+pub use urtext_fields::Guid;
 pub use urtext_index::{All, Keep, KeptNames, Key, Keys, NotAKey};
 pub use urtext_ids::{ChunkId, ChunkKind, PackageId};
 

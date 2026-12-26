@@ -4,6 +4,7 @@
 use super::{Reader, MOST_LEVELS};
 use crate::{bulk, stripped, vertices};
 use urtext_cursor::{Cursor, Refused};
+use urtext_fields::Fields;
 
 const NO_DISTANCES: u8 = 1;
 const NO_CARDS: u8 = 2;

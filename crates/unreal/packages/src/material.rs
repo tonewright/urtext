@@ -6,6 +6,7 @@ use crate::stated::Of;
 use crate::value::Walk;
 use crate::{Export, Header, Object, Property, Reference, Value};
 use urtext_cursor::{Cursor, Refused};
+use urtext_fields::Fields;
 use urtext_names::one_name;
 
 const MASTER: &str = "Material";
@@ -15,7 +16,7 @@ const CACHED: &str = "MaterialCachedExpressionData";
 // in Unreal 5, vectors of doubles.
 const FOURS_TEXTURES: u32 = 2;
 const FIVES_TEXTURES: u32 = 3;
-const DEFAULTS: Refused = Refused::Layout("a material's texture defaults");
+const DEFAULTS: Refused = Refused::Malformed("a material's texture defaults");
 
 /// A cooked material (`UMaterial`) or material instance (`UMaterialInstanceConstant`), and its textures by parameter.
 /// An instance lists only the parameters it sets, in the order it states them, and takes the others from its parent. A
@@ -111,7 +112,7 @@ fn master(data: &[u8], package: &Header, export: &Export) -> Result<Material, Re
     };
     let defaults = listed(cached, "TextureValues")?;
     if infos.len() != defaults.len() {
-        return Err(Refused::Layout("the count of a material's texture defaults"));
+        return Err(Refused::Malformed("the count of a material's texture defaults"));
     }
     let named = |info: &Value| match info {
         Value::Struct(info) => match value(info, "Name", 0) {

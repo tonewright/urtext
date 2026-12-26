@@ -4,6 +4,7 @@
 use std::borrow::Cow;
 use crate::versions::Versions;
 use urtext_cursor::{Cursor, Refused};
+use urtext_fields::Fields;
 
 // Deeper than any author nests texts.
 const DEEPEST: usize = 16;
@@ -16,7 +17,7 @@ pub(crate) fn text<'a>(c: &mut Cursor<'a>, versions: Versions) -> Result<Option<
 
 fn nested<'a>(c: &mut Cursor<'a>, versions: Versions, depth: usize) -> Result<Option<Cow<'a, str>>, Refused> {
     if depth == DEEPEST {
-        return Err(Refused::Layout("the nesting of a text"));
+        return Err(Refused::Malformed("the nesting of a text"));
     }
     let strings = |c: &mut Cursor, n: usize| (0..n).try_for_each(|_| c.fstring().map(|_| ()));
     c.skip(4)?;
@@ -61,7 +62,7 @@ fn nested<'a>(c: &mut Cursor<'a>, versions: Versions, depth: usize) -> Result<Op
             strings(c, 1)?;
             None
         }
-        _ => return Err(Refused::Layout("a text's kind")),
+        _ => return Err(Refused::Malformed("a text's kind")),
     })
 }
 
@@ -72,6 +73,6 @@ fn argument(c: &mut Cursor, versions: Versions, listed: bool, depth: usize) -> R
         0 | 1 | 3 | 5 => c.skip(8),
         2 => c.skip(4),
         4 => nested(c, versions, depth).map(|_| ()),
-        _ => Err(Refused::Layout("a text's argument")),
+        _ => Err(Refused::Malformed("a text's argument")),
     }
 }

@@ -13,6 +13,8 @@ read-at.workspace = true
 urtext-blocks.workspace = true
 # How the engine writes an index, and why one is not read.
 urtext-cursor.workspace = true
+# The engine's strings, booleans and GUIDs.
+urtext-fields.workspace = true
 # The keys, and the paths an index lists.
 urtext-index.workspace = true
 

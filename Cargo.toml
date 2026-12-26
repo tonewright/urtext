@@ -31,8 +31,8 @@ hashbrown = { version = "0.17", default-features = false, features = ["default-h
 zlib-rs = "0.6"
 zstd-safe = { version = "8.3", default-features = false }
 
-metronome = { git = "https://github.com/tonewright/metronome", rev = "4c1a1518ff43f6b4b81552bd6724cf0be7280388" }
-spoiling = { git = "https://github.com/tonewright/metronome", rev = "4c1a1518ff43f6b4b81552bd6724cf0be7280388" }
+metronome = { git = "https://github.com/tonewright/metronome", rev = "9c990b90a5260fbec908e2073dd98dbd5a8652a8" }
+spoiling = { git = "https://github.com/tonewright/metronome", rev = "9c990b90a5260fbec908e2073dd98dbd5a8652a8" }
 
 bc7prep = { path = "crates/base/bc7prep" }
 kraken = { path = "crates/base/kraken" }
@@ -40,14 +40,16 @@ kraken-fixtures = { path = "crates/base/kraken-fixtures" }
 lz4-block = { path = "crates/base/lz4-block" }
 read-at = { path = "crates/base/read-at" }
 given = { path = "tools/given" }
-urtext-blocks = { path = "crates/unreal/blocks" }
+urtext-block-fixtures = { path = "crates/reading/block-fixtures" }
+urtext-blocks = { path = "crates/reading/blocks" }
+urtext-cursor = { path = "crates/reading/cursor" }
+urtext-fields = { path = "crates/unreal/fields" }
 urtext-ids = { path = "crates/unreal/ids" }
 urtext-index = { path = "crates/unreal/index" }
 urtext-iostore = { path = "crates/unreal/iostore" }
 urtext-mappings = { path = "crates/unreal/mappings" }
 urtext-mounted = { path = "crates/unreal/mounted" }
 urtext-names = { path = "crates/unreal/names" }
-urtext-cursor = { path = "crates/unreal/cursor" }
 urtext-packages = { path = "crates/unreal/packages" }
 urtext-pak = { path = "crates/unreal/pak" }
 urtext-shaders = { path = "crates/unreal/shaders" }

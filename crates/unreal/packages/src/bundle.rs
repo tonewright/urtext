@@ -9,6 +9,7 @@ use crate::header::{spell, Import, Resource, UNVERSIONED};
 use crate::{Departures, Export, Name, Header, Scripts};
 use std::ops::Range;
 use urtext_cursor::{Cursor, Refused};
+use urtext_fields::Fields;
 use urtext_ids::PackageId;
 
 const EXPORT: usize = 72;
@@ -92,9 +93,9 @@ fn four<'a>(bytes: &'a [u8], shared: Shared<'a>, departures: &'a Departures) -> 
         left -= 1;
         let (first, count) = (c.u32()? as usize, c.u32()? as usize);
         if first != entries {
-            return Err(Refused::Layout("a package's bundles"));
+            return Err(Refused::Malformed("a package's bundles"));
         }
-        entries = entries.checked_add(count).filter(|&entries| entries <= left).ok_or(Refused::Layout("a package's bundles"))?;
+        entries = entries.checked_add(count).filter(|&entries| entries <= left).ok_or(Refused::Malformed("a package's bundles"))?;
     }
     let data = graph.checked_add(graph_len).ok_or(Refused::Short)?;
     package.placed(c, data as u64)?;
@@ -171,7 +172,7 @@ fn five<'a>(bytes: &'a [u8], shared: Shared<'a>, departures: &'a Departures) -> 
     let listed = single || shared.imported.is_some();
     match !listed || package.hashes().all(|object| package.links.as_ref().is_some_and(|links| links.holds(object))) {
         true => package.apart(),
-        false => Err(Refused::Layout("an imported object")),
+        false => Err(Refused::Malformed("an imported object")),
     }
 }
 
@@ -179,7 +180,7 @@ fn begun<'a>(names: Vec<std::borrow::Cow<'a, str>>, flags: u32, versions: Versio
     let unversioned = flags & UNVERSIONED != 0;
     let mut package = Header { path: None, names, imports: Vec::new(), exports: Vec::new(), header: 0, bulk_start: 0, unversioned, versions, paths_listed: false, links: Some(links), resources: Vec::new(), departures, mappings: None, longer: Default::default() };
     if own.index() >= package.names.len() {
-        return Err(Refused::Layout("a name"));
+        return Err(Refused::Malformed("a name"));
     }
     package.path = Some(package.spelled(own).into_owned().into());
     Ok(package)
@@ -206,7 +207,7 @@ impl Header<'_> {
         }
         // The cook wrote the payloads after the header and the exports, and a payload's offset may count from there.
         let ends = self.exports.iter().try_fold(i64::from(header), |at, export| at.checked_add_unsigned(export.len));
-        self.bulk_start = ends.ok_or(Refused::Layout("an export's place"))?;
+        self.bulk_start = ends.ok_or(Refused::Malformed("an export's place"))?;
         Ok(())
     }
 
@@ -216,9 +217,9 @@ impl Header<'_> {
         while entries.left() >= 8 {
             let (n, command) = (entries.u32()?, entries.u32()?);
             if command == SERIALIZE {
-                let export = self.exports.get_mut(n as usize).filter(|export| export.start == u64::MAX).ok_or(Refused::Layout("a package's bundles"))?;
+                let export = self.exports.get_mut(n as usize).filter(|export| export.start == u64::MAX).ok_or(Refused::Malformed("a package's bundles"))?;
                 export.start = at;
-                at = at.checked_add(export.len).ok_or(Refused::Layout("an export's place"))?;
+                at = at.checked_add(export.len).ok_or(Refused::Malformed("an export's place"))?;
             }
         }
         Ok(())
@@ -238,20 +239,20 @@ fn peek(c: &Cursor) -> Result<u32, Refused> {
 }
 
 fn within(bytes: &[u8], range: Range<usize>) -> Result<&[u8], Refused> {
-    bytes.get(range).ok_or(Refused::Layout("a map's place"))
+    bytes.get(range).ok_or(Refused::Malformed("a map's place"))
 }
 
 // The table of payloads fills the gap between the names and the hashes. From 5.4 on padding comes first, after its
 // size. Before 5.2 there is no table, and the gap only aligns the hashes to eight bytes.
 fn resources(c: &mut Cursor, hashes: usize) -> Result<Option<(bool, Vec<Resource>)>, Refused> {
-    let gap = hashes.checked_sub(c.at()).ok_or(Refused::Layout("a map's place"))?;
+    let gap = hashes.checked_sub(c.at()).ok_or(Refused::Malformed("a map's place"))?;
     if gap < 8 {
         return Ok(None);
     }
     let first = c.u64()?;
     let padded = gap >= 16 && first < 8;
     let size = if padded { c.skip(first as usize).and_then(|()| c.u64())? } else { first };
-    let mut held = Cursor::new(c.take(usize::try_from(size).ok().filter(|&size| size <= hashes.saturating_sub(c.at())).ok_or(Refused::Layout("a package's payloads"))?)?);
+    let mut held = Cursor::new(c.take(usize::try_from(size).ok().filter(|&size| size <= hashes.saturating_sub(c.at())).ok_or(Refused::Malformed("a package's payloads"))?)?);
     let mut resources = Vec::with_capacity(held.left() / RESOURCE);
     while held.left() >= RESOURCE {
         let offset = held.u64()?;

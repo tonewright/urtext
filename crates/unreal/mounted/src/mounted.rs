@@ -14,7 +14,7 @@ use crate::archive::{Archive, Layer, Shelf};
 use crate::reader::{Member, Ranged, Reader};
 
 const PART: usize = 64;
-const UNLISTED: Refused = Refused::Layout("a file number");
+const UNLISTED: Refused = Refused::Malformed("a file number");
 
 /// Paks and IoStore containers mounted over each other, with the sources they are read from.
 ///

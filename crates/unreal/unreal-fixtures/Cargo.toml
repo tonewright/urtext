@@ -11,12 +11,10 @@ publish.workspace = true
 [dependencies]
 # Encrypts indexes and files.
 aes.workspace = true
-# Compresses blocks with Zlib and Gzip.
-zlib-rs.workspace = true
+# Packs blocks.
+urtext-block-fixtures.workspace = true
 # Hashes the paths by which a container's package names others.
 urtext-ids.workspace = true
-# Compresses blocks with Zstandard.
-zstd-safe.workspace = true
 
 [dev-dependencies]
 # Reads a fixture back.

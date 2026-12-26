@@ -3,6 +3,7 @@
 
 use crate::versions::Versions;
 use urtext_cursor::{Cursor, Refused};
+use urtext_fields::Fields;
 use crate::numbers::Numbers;
 use crate::numbers::Width::{self, *};
 use Native::*;

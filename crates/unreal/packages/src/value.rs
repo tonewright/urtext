@@ -7,7 +7,8 @@ use crate::text::text;
 use crate::typed::{Kind, Nodes, Shape};
 use crate::{Header, Name, Numbers, Property, Reference};
 use std::borrow::Cow;
-use urtext_cursor::{Cursor, Guid, Refused};
+use urtext_cursor::{Cursor, Refused};
+use urtext_fields::{Guid, Fields};
 
 // Deeper than any object nests values, and shallow enough for a small thread's stack.
 const DEEPEST: usize = 64;
@@ -87,7 +88,7 @@ impl<'p, 'a> Walk<'p, 'a> {
     }
 
     fn took(&mut self, bytes: usize) -> Result<(), Refused> {
-        self.left = self.left.checked_sub(bytes).ok_or(Refused::Layout("the size of an object once read"))?;
+        self.left = self.left.checked_sub(bytes).ok_or(Refused::Malformed("the size of an object once read"))?;
         Ok(())
     }
 
@@ -215,7 +216,7 @@ impl<'p, 'a> Walk<'p, 'a> {
 
     pub(crate) fn read(&mut self, c: &mut Cursor, kind: Kind<'_, 'p>, depth: usize) -> Result<Value<'p>, Refused> {
         if depth > DEEPEST {
-            return Err(Refused::Layout("the nesting of a value"));
+            return Err(Refused::Malformed("the nesting of a value"));
         }
         match kind.shape() {
             Shape::Plain(name) => self.plain(c, name),
@@ -311,7 +312,7 @@ impl<'p, 'a> Walk<'p, 'a> {
         match self.native(kind) {
             Some(Native::Soft) => return self.soft(c),
             Some(Native::Few(width, names)) => return Numbers::read(c, names, width, self.package.versions.five()).map(Value::Numbers),
-            Some(Native::Named) => return c.guid().map(|guid| Value::Guid(Guid(guid))),
+            Some(Native::Named) => return c.guid().map(Value::Guid),
             Some(Native::Ticks) => return c.i64().map(Value::Int),
             Some(native) => {
                 let passed = native.pass(c, self.package.versions);

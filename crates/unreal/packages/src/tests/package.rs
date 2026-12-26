@@ -32,7 +32,7 @@ fn a_package_names_its_exports_their_classes_and_outers_and_finds_their_bytes() 
 fn a_package_stating_no_version_is_read_at_the_one_its_departures_give_and_refused_where_they_give_none() {
     let (uasset, _) = package(&two(), 2, 0, None);
     assert!(Header::read(&uasset, &DEPARTING).is_ok());
-    assert_eq!(Header::read(&uasset, &Departures::STOCK).err(), Some(Refused::Version(0)));
+    assert_eq!(Header::read(&uasset, &Departures::STOCK).err(), Some(Refused::Unsure));
     let (older, _) = package(&two(), 2, 510, None);
     assert_eq!(Header::read(&older, &DEPARTING).err(), Some(Refused::Version(510)));
     assert_eq!(Header::read(&[0; 64], &DEPARTING).err(), Some(Refused::Magic));
@@ -122,7 +122,7 @@ fn a_version_its_departures_give_a_package_of_unreal_5_is_taken_where_its_header
     };
     for (cooked, given) in RELEASED.into_iter().flat_map(|cooked| RELEASED.map(|given| (cooked, given))) {
         let alike = cooked == given || [cooked, given].iter().all(|version| (1009..=1013).contains(version));
-        assert_eq!(of(cooked, given), if alike { Ok(span(given, given)) } else { Err(Refused::Layout("a package's summary")) }, "{cooked} as {given}");
+        assert_eq!(of(cooked, given), if alike { Ok(span(given, given)) } else { Err(Refused::Malformed("a package's summary")) }, "{cooked} as {given}");
     }
     let (stating, _) = Bundle { stated: Some(1012), ..hats(NAMELESS) }.filed(&Filed::of(1012));
     assert!(Header::read(&stating, &Departures { unstated: Some(1019), ..Departures::STOCK }).is_ok(), "it needs none given");
@@ -143,13 +143,13 @@ fn a_paks_package_of_unreal_5_that_is_cut_anywhere_or_of_no_release_or_an_editor
         spoil(&mut uasset);
         read(&uasset).err()
     };
-    assert_eq!(spoilt(None, 1006, &|_| ()), Some(Refused::Layout("a package's summary")), "a summary of 5.0's, and exports of none");
-    assert_eq!(spoilt(Some(1018), 1018, &|uasset| uasset[4] = 0xf8), Some(Refused::Layout("a package's version")), "in the older form of a file");
+    assert_eq!(spoilt(None, 1006, &|_| ()), Some(Refused::Malformed("a package's summary")), "a summary of 5.0's, and exports of none");
+    assert_eq!(spoilt(Some(1018), 1018, &|uasset| uasset[4] = 0xf8), Some(Refused::Malformed("a package's version")), "in the older form of a file");
     assert_eq!(spoilt(None, 1013, &|uasset| { let at = uasset.windows(12).position(|held| held == [0xff; 12]).expect("no payloads"); uasset[at + 8..at + 12].fill(0) }), None, "no table lies at its start");
     let flags = |uasset: &[u8]| uasset.windows(4).position(|held| held == [0, 0x20, 0, 0x80]).expect("its flags");
     assert_eq!(spoilt(Some(1013), 1013, &|uasset| { let at = flags(uasset); uasset[at + 3] = 0 }), Some(Refused::unsupported("an Unreal 5 package that was not cooked")));
     // The exports' offset, after the flags, names, paths, texts and count: a byte past the end of the imports.
-    assert_eq!(spoilt(Some(1018), 1018, &|uasset| { let at = flags(uasset) + 4 + 3 * 8 + 4; uasset[at] += 1 }), Some(Refused::Layout("a package's imports")));
+    assert_eq!(spoilt(Some(1018), 1018, &|uasset| { let at = flags(uasset) + 4 + 3 * 8 + 4; uasset[at] += 1 }), Some(Refused::Malformed("a package's imports")));
 }
 
 #[test]
@@ -171,7 +171,7 @@ fn a_payload_a_paks_package_lists_in_its_header_is_found_by_its_number() {
         let package = read(&uasset).expect("reads");
         let place = |n: i32| crate::bulk::bulk(&mut Cursor::new(&n.to_le_bytes()), &package, 0);
         assert_eq!([place(0), place(1), place(-1)], [Ok(Place::Ubulk(64, 4)), Ok(Place::Uptnl(8, 4)), Ok(Place::Absent)], "{version}");
-        assert_eq!([place(2), place(4)], [Err(Refused::Layout("a payload's place")), Err(Refused::Layout("a payload's number"))], "{version}");
+        assert_eq!([place(2), place(4)], [Err(Refused::Malformed("a payload's place")), Err(Refused::Malformed("a payload's number"))], "{version}");
         assert_eq!(place(3), if version >= 1013 { Err(Refused::unsupported("a payload in a numbered bulk data file")) } else { Ok(Place::Ubulk(8, 4)) }, "{version}");
     }
 }

@@ -143,7 +143,7 @@ fn a_containers_package_is_refused_where_the_container_that_names_its_classes_is
     let packed = Bundle { engine: Engine::Five4, path: STILL_MATERIAL, exports: vec![shown("Lace", STILL_CLASS, vec![])], ..Bundle::default() };
     let chunk = Cooked::of(PackageId::of(STILL_MATERIAL).0, 1, Some("Client/Content/Body/MI_Hair.uasset"), packed.bytes());
     let game = game(contained(&[chunk], &Shelving::default()), Departures::STOCK);
-    assert_eq!(game.package(STILL_MATERIAL, &mut Worker::default()).err(), Some(Refused::NoScripts));
+    assert!(matches!(game.package(STILL_MATERIAL, &mut Worker::default()).err(), Some(Refused::Missing(_))));
 }
 
 #[test]
@@ -161,7 +161,7 @@ fn a_package_whose_imports_take_more_to_name_than_any_games_do_is_refused_and_it
         }
         let game = game(contained(&chunks, &Shelving { apart: chunks.len(), ..Shelving::default() }), Departures::STOCK);
         let loaded = game.package(STILL_MATERIAL, &mut Worker::default()).expect("reads").expect("held").load().map(|_| ());
-        assert_eq!(loaded, if refused { Err(Refused::Layout("the size of the imported packages' headers")) } else { Ok(()) });
+        assert_eq!(loaded, if refused { Err(Refused::Malformed("the size of the imported packages' headers")) } else { Ok(()) });
     }
 }
 
@@ -222,5 +222,5 @@ fn a_shader_library_gives_a_maps_code_from_a_container_as_from_a_pak() {
     let missing = library(groups[..1].to_vec());
     let mut code = missing.shaders(PATH, &mut worker).expect("reads").expect("held");
     let library = ShaderLibrary::read(&mut code).expect("reads");
-    assert_eq!(library.fetch(&mut code, &[3], &mut |_, _| ()), Err(Refused::Layout("the chunk of a group of shaders, which no mounted container holds,")));
+    assert_eq!(library.fetch(&mut code, &[3], &mut |_, _| ()), Err(Refused::Malformed("the chunk of a group of shaders, which no mounted container holds,")));
 }

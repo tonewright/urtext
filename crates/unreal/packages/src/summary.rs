@@ -7,6 +7,7 @@ use crate::{Departures, Export, Header};
 use std::borrow::Cow;
 use std::ops::RangeInclusive;
 use urtext_cursor::{Cursor, Refused};
+use urtext_fields::Fields;
 
 const TAG: u32 = 0x9e2a_83c1;
 const FILTER_EDITOR_ONLY: u32 = 0x8000_0000;
@@ -60,8 +61,7 @@ struct Summary<'a> {
 
 impl<'a> Header<'a> {
     /// Reads the header of a pak's package, a `.uasset` cooked by Unreal Engine 4.20 to 5.8. If it states no engine
-    /// version, the version is [`Departures::unstated`] or, for Unreal 5, what the header's layout allows. Fails with
-    /// [`Refused::Version`] if neither gives one, and with [`Refused::Layout`] if the header does not fit the version.
+    /// version, the version is [`Departures::unstated`] or, for Unreal 5, what the header's layout allows. Fails with [`Refused::Unsure`] if neither gives one, and with [`Refused::Malformed`] if the header does not fit the version.
     pub fn read(uasset: &'a [u8], departures: &'a Departures) -> Result<Header<'a>, Refused> {
         let mut c = Cursor::new(uasset);
         if c.u32()? != TAG {
@@ -92,13 +92,13 @@ impl<'a> Header<'a> {
             Some(version) => {
                 let told = Versions::told(version, five)?;
                 if five && (version >= HASHED) != (file <= FILE_HASHED) {
-                    return Err(Refused::Layout("a package's version"));
+                    return Err(Refused::Malformed("a package's version"));
                 }
                 (Summary::read(&mut c, file, version)?, told)
             }
             None if five => Summary::fitting(&c, file, departures.given(true)?)?,
             None => {
-                let given = departures.given(false)?.ok_or(Refused::Version(0))?;
+                let given = departures.given(false)?.ok_or(Refused::Unsure)?;
                 (Summary::read(&mut c, file, given.oldest())?, given)
             }
         };
@@ -107,7 +107,7 @@ impl<'a> Header<'a> {
             names: Vec::new(),
             imports: Vec::new(),
             exports: Vec::new(),
-            header: u64::try_from(header).map_err(|_| Refused::Layout("a header's size"))?,
+            header: u64::try_from(header).map_err(|_| Refused::Malformed("a header's size"))?,
             bulk_start: summary.bulk_start,
             unversioned: summary.flags & UNVERSIONED != 0,
             versions,
@@ -225,7 +225,7 @@ impl<'a> Summary<'a> {
             c.fstring()?;
         }
         if file > -7 && c.count()? != 0 {
-            return Err(Refused::Layout("a package's texture allocations"));
+            return Err(Refused::Malformed("a package's texture allocations"));
         }
         c.skip(4)?;
         let bulk_start = c.i64()?;
@@ -257,7 +257,7 @@ impl<'a> Summary<'a> {
                 found = Some((summary, found.map_or(versions, |(_, first)| first.to(versions))));
             }
         }
-        found.ok_or(Refused::Layout("a package's summary"))
+        found.ok_or(Refused::Malformed("a package's summary"))
     }
 
     fn after_import(&self, engine: i32) -> Result<usize, Refused> {
@@ -272,7 +272,7 @@ impl<'a> Summary<'a> {
         match self.exports.at.checked_sub(self.imports.at) {
             Some(len) if len == self.imports.count * (IMPORT + OWN) => Ok(OWN),
             Some(len) if len == self.imports.count * (IMPORT + OWN + NAME) => Ok(OWN + NAME),
-            _ => Err(Refused::Layout("a package's imports")),
+            _ => Err(Refused::Malformed("a package's imports")),
         }
     }
 }
@@ -292,5 +292,5 @@ fn room(map: Map, c: &Cursor, size: usize) -> usize {
 
 fn map(c: &mut Cursor) -> Result<Map, Refused> {
     let count = c.count()?;
-    Ok(Map { count, at: usize::try_from(c.i32()?).map_err(|_| Refused::Layout("a map's place"))? })
+    Ok(Map { count, at: usize::try_from(c.i32()?).map_err(|_| Refused::Malformed("a map's place"))? })
 }

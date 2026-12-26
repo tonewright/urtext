@@ -7,7 +7,7 @@ use crate::Refused;
 use urtext_cursor::Cursor;
 use urtext_unreal_fixtures::W;
 
-const REFUSED: Refused = Refused::Layout("a morph target's packed movement");
+const REFUSED: Refused = Refused::Malformed("a morph target's packed movement");
 
 // The batch's bits start at byte `from`. `widths` are the bits of a vertex index, of a position offset's three numbers
 // and of a normal offset's three.

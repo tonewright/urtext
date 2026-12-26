@@ -74,7 +74,7 @@ fn rows<'p>(package: &'p Header, export: &Export, data: &[u8]) -> Result<Vec<Row
     })?;
     let schema = match (&row, package.mappings) {
         (Some(Reference::Imported { name, .. }), Some(mappings)) => match mappings.schema(name) {
-            None if package.unversioned => return Err(Refused::Unmapped(name.to_string())),
+            None if package.unversioned => return Err(Refused::NoLayoutOf(name.to_string())),
             schema => schema,
         },
         _ => None,

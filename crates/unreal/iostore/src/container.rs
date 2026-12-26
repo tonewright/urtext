@@ -4,8 +4,9 @@
 use std::fmt;
 use read_at::ReadAt;
 use urtext_ids::{ChunkId, ChunkKind};
-use urtext_cursor::{Guid, Refused};
-use urtext_index::{region, Keep, Key, Keys, Paths};
+use urtext_cursor::Refused;
+use urtext_fields::Guid;
+use urtext_index::{region, unopened, Keep, Key, Keys, Paths};
 
 use crate::directory::walk;
 use crate::table::Table;
@@ -72,14 +73,14 @@ impl Container {
         let table = Table::read(toc)?;
         let key = match (table.encrypted, table.directory) {
             (false, _) => None,
-            (true, None) => return Err(Refused::NoKey(table.guid)),
+            (true, None) => return Err(unopened(table.guid)),
             (true, Some((at, _))) => {
                 if at + 16 > toc.len() {
                     return Err(Refused::Short);
                 }
                 let mut first = [0; 16];
                 toc.read_at(at, &mut first)?;
-                Some(keys.opening(&first).cloned().ok_or(Refused::NoKey(table.guid))?)
+                Some(keys.opening(&first).cloned().ok_or_else(|| unopened(table.guid))?)
             }
         };
         let (paths, files) = match table.directory {

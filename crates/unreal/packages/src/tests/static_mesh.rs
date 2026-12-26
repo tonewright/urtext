@@ -109,7 +109,7 @@ fn a_static_mesh_that_does_not_end_where_its_object_does_is_refused_whether_its_
         for stated in [None, Some(version)] {
             let more = [StillMesh::plain(release, &[StillBuffers::Inline]).bytes(), vec![0; 4]].concat();
             let read = holding(engine, &Departures { unstated: stated, ..Departures::STOCK }, more, 0, |package| package.find(StaticMesh::read));
-            assert!(matches!(read, Err(Refused::Layout("a static mesh" | "a static mesh's end"))), "{release:?} {stated:?} {read:?}");
+            assert!(matches!(read, Err(Refused::Malformed("a static mesh" | "a static mesh's end"))), "{release:?} {stated:?} {read:?}");
         }
     }
 }
@@ -117,10 +117,10 @@ fn a_static_mesh_that_does_not_end_where_its_object_does_is_refused_whether_its_
 #[test]
 fn a_static_mesh_two_releases_read_stands_where_both_read_it_alike_and_one_none_reads_is_refused_for_what_is_wrong() {
     let mesh = |nanite| Ok(StaticMesh { slots: vec![], lods: vec![], nanite });
-    let [wind, end, short] = [Refused::unsupported("a SpeedTree mesh"), Refused::Layout("a static mesh's end"), Refused::Short].map(Err);
+    let [wind, end, short] = [Refused::unsupported("a SpeedTree mesh"), Refused::Malformed("a static mesh's end"), Refused::Short].map(Err);
     let settle = |readings: &[&Result<StaticMesh, Refused>]| settled(readings.iter().map(|&reading| reading.clone()));
     assert_eq!([settle(&[&mesh(true), &mesh(true)]), settle(&[&short, &mesh(true), &end])], [mesh(true), mesh(true)]);
-    let unclear = Err(Refused::Layout("a static mesh"));
+    let unclear = Err(Refused::Malformed("a static mesh"));
     assert_eq!([settle(&[&mesh(true), &mesh(false)]), settle(&[&short, &end])], [unclear.clone(), unclear]);
     assert_eq!([settle(&[&short, &wind, &end]), settle(&[&end, &end]), settle(&[&short])], [wind, end, short]);
 }
@@ -130,7 +130,7 @@ fn a_static_mesh_of_a_release_not_known_or_past_what_one_keeps_is_refused() {
     let stated = |unstated| Departures { unstated: Some(unstated), ..Departures::STOCK };
     let of = |levels| StillMesh::plain(None, &vec![StillBuffers::Inline; levels]);
     assert_eq!(read(Engine::Four, &stated(522), &of(8)).map(|read| read.expect("a mesh").lods.len()), Ok(8));
-    assert_eq!(read(Engine::Four, &stated(522), &of(9)), Err(Refused::Layout("a mesh's level count")));
+    assert_eq!(read(Engine::Four, &stated(522), &of(9)), Err(Refused::Malformed("a mesh's level count")));
     assert_eq!(read(Engine::Four, &stated(518), &of(1)), Err(Refused::Version(518)));
     // A version the engine had between two releases.
     assert_eq!(read(Engine::Five4, &stated(1014), &StillMesh::plain(Some(5), &[StillBuffers::Inline])), Err(Refused::Version(1014)));
@@ -155,7 +155,7 @@ fn a_static_mesh_not_cooked_or_moved_by_the_wind_or_of_more_slots_than_any_is_re
         assert_eq!(refused(spoilt(made.clone(), &last, 8, 1)), Err(Refused::unsupported("a SpeedTree mesh")), "{release:?}");
         assert_eq!(refused(spoilt(made.clone(), &last, 0, 0)), Err(Refused::unsupported("an uncooked screen size")), "{release:?}");
         let many = [spoilt(made, &last, 12, 4_097), vec![0; 4_097]].concat();
-        assert_eq!(refused(many), Err(Refused::Layout("a mesh's slot count")), "{release:?}");
+        assert_eq!(refused(many), Err(Refused::Malformed("a mesh's slot count")), "{release:?}");
     }
     let mut raw = StillMesh::plain(None, &[StillBuffers::Inline]).bytes();
     let at = raw.windows(6).position(|held| held == [1, 0, 1, 0, 0, 0]).expect("whether it is cooked");
@@ -173,23 +173,23 @@ fn a_static_mesh_whose_sections_or_buffers_do_not_agree_is_refused() {
     // A section: slot, first index, triangle count, first vertex, last vertex.
     let mesh = |section: &[u32], past, word| read(spoilt(made(false).bytes(), section, past, word), made(false).level_buffers());
     let (one, none) = ([1, 0, 1, 0, 2, 1, 1], [0, 0, 0, 0, 0, 1, 1]);
-    let buffers = Err(Refused::Layout("a level's buffers"));
+    let buffers = Err(Refused::Malformed("a level's buffers"));
     assert_eq!([mesh(&one, 16, 3), mesh(&one, 8, 2), mesh(&one, 4, 1), mesh(&one, 12, 1)], [buffers.clone(), buffers.clone(), buffers, Ok(true)]);
-    assert_eq!([mesh(&one, 12, 3), mesh(&one, 0, 65_536), mesh(&one, 8, u32::MAX)], ["a section's vertices", "a section's slot", "a section's triangles"].map(|what| Err(Refused::Layout(what))));
+    assert_eq!([mesh(&one, 12, 3), mesh(&one, 0, 65_536), mesh(&one, 8, u32::MAX)], ["a section's vertices", "a section's slot", "a section's triangles"].map(|what| Err(Refused::Malformed(what))));
     assert_eq!([mesh(&none, 12, u32::MAX), mesh(&none, 4, u32::MAX)], [Ok(true), Ok(true)], "one that draws nothing is held to nothing");
     let level = |whole, held: &[u32], past, word| read(made(whole).bytes(), spoilt(made(whole).level_buffers(), held, past, word));
     // Channels, vertex count, whether coordinates and vectors take the longer form, then the vectors' size and count.
     let (counts, plain) = ([2, 3, 1, 1, 16, 3], [1, 3, 0, 0, 8, 3]);
-    let vertices = Err(Refused::Layout("a level's vertices"));
+    let vertices = Err(Refused::Malformed("a level's vertices"));
     assert_eq!([level(true, &counts, 4, 2), level(true, &counts, 0, 1), level(true, &counts, 0, 3), level(false, &plain, 0, 2)], [vertices.clone(), vertices.clone(), vertices.clone(), vertices.clone()]);
-    assert_eq!(level(true, &counts, 12, 0), Err(Refused::Layout("an element's size")));
+    assert_eq!(level(true, &counts, 12, 0), Err(Refused::Malformed("an element's size")));
     // The strip flags come before the channels.
     let mut stripped = made(false).level_buffers();
     let at = stripped.windows(6).position(|held| held == [1, 0, 1, 0, 0, 0]).expect("its flags");
     stripped[at] = 3;
     assert_eq!(read(made(false).bytes(), stripped), vertices);
     // Whether an index takes four bytes, then the array's element size and count.
-    assert_eq!(level(true, &[1, 1, 12], 8, 11), Err(Refused::Layout("a level's indices")));
+    assert_eq!(level(true, &[1, 1, 12], 8, 11), Err(Refused::Malformed("a level's indices")));
 }
 
 #[test]
@@ -213,9 +213,9 @@ fn a_level_of_another_count_of_positions_vectors_coordinates_or_colours_than_of_
     assert_eq!(read(holding(12, 3, &position, 3)), Ok(true));
     // One more vertex is allowed only for an odd number of channels, and this level has two.
     for (size, count, last, held) in [(12, 3, &position[..], 2), (16, 3, &vector, 2), (8, 6, &coordinate, 5), (8, 6, &coordinate, 8)] {
-        assert_eq!(read(holding(size, count, last, held)), Err(Refused::Layout("a level's vertices")), "{held} of {size} bytes");
+        assert_eq!(read(holding(size, count, last, held)), Err(Refused::Malformed("a level's vertices")), "{held} of {size} bytes");
     }
-    assert_eq!(read(holding(4, 3, &colour, 2)), Err(Refused::Layout("a level's colours")));
+    assert_eq!(read(holding(4, 3, &colour, 2)), Err(Refused::Malformed("a level's colours")));
 }
 
 #[test]

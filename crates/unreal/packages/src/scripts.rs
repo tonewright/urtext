@@ -55,7 +55,7 @@ impl Scripts {
 
     fn listed(texts: &[Cow<str>], mut c: Cursor) -> Result<Scripts, Refused> {
         let count = c.i32()?;
-        let count = usize::try_from(count).ok().filter(|&n| n <= c.left() / ENTRY).ok_or(Refused::Layout("a count"))?;
+        let count = usize::try_from(count).ok().filter(|&n| n <= c.left() / ENTRY).ok_or(Refused::Malformed("a count"))?;
         let mut names: Vec<String> = texts.iter().map(|text| text.to_string()).collect();
         // A name is copied for each number used with it, so a few bytes could ask for much. No engine's objects need
         // more.
@@ -63,11 +63,11 @@ impl Scripts {
         let mut objects = Vec::with_capacity(count);
         for _ in 0..count {
             let (at, number) = ((c.u32()? & GLOBAL) as usize, c.u32()?);
-            let text = texts.get(at).ok_or(Refused::Layout("a name"))?;
+            let text = texts.get(at).ok_or(Refused::Malformed("a name"))?;
             let name = match number {
                 0 => at,
                 number => {
-                    most = most.checked_sub(text.len()).ok_or(Refused::Layout("the total size of an object's names"))?;
+                    most = most.checked_sub(text.len()).ok_or(Refused::Malformed("the total size of an object's names"))?;
                     names.push(spell(text, number).into_owned());
                     names.len() - 1
                 }

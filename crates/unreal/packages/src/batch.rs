@@ -3,6 +3,7 @@
 
 use std::borrow::Cow;
 use urtext_cursor::{Cursor, Refused};
+use urtext_fields::Fields;
 
 const WIDE: u16 = 0x8000;
 const HASHED: usize = 8;

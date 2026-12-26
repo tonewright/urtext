@@ -7,6 +7,7 @@ use crate::object::Located;
 use crate::{property, Header, Object};
 use bc7prep::Header as Rearranged;
 use urtext_cursor::{Cursor, Refused};
+use urtext_fields::Fields;
 
 const PROVIDER: &[&str] = &["OodleTextureStorageProviderFactory"];
 const OPT_DATA: u32 = 1 << 30;
@@ -64,7 +65,7 @@ impl Texture {
     /// The levels lie where the texture's own data says or, if that holds none, where the Oodle storage provider inside
     /// the texture does. Without either, a texture of Unreal 4 has no levels. One of Unreal 5 fails with
     /// [`Refused::Unsupported`], as does one whose package has a provider outside every texture. A virtual texture
-    /// fails with [`Refused::Virtual`].
+    /// fails so too.
     pub fn read(object: Object) -> Result<Option<Texture>, Refused> {
         if !object.is_a(Texture::CLASSES) {
             return Ok(None);
@@ -115,7 +116,7 @@ impl Texture {
                 levels.push(Level { width, height, place, prep: None });
             }
             if c.bool()? {
-                return Err(Refused::Virtual);
+                return Err(Refused::unsupported("a virtual texture"));
             }
             texture = Some(Texture { format, srgb, levels });
             Ok(())
@@ -149,7 +150,7 @@ impl Level {
     pub fn pixels<'r>(&self, bytes: &'r [u8], unprep: &'r mut Unprep) -> Result<&'r [u8], Refused> {
         match &self.prep {
             Some(header) if header.rearranged() => {
-                unprep.decoder.decode(header, bytes, &mut unprep.out).map_err(|_| Refused::Layout("a texture level packed by BC7Prep"))?;
+                unprep.decoder.decode(header, bytes, &mut unprep.out).map_err(|_| Refused::Malformed("a texture level packed by BC7Prep"))?;
                 Ok(&unprep.out)
             }
             _ => Ok(bytes),
@@ -187,7 +188,7 @@ fn formatted(mut c: Cursor) -> bool {
 fn counted(c: &mut Cursor) -> Result<usize, Refused> {
     let n = c.count()?;
     if n > MOST_LEVELS {
-        return Err(Refused::Layout("a level count"));
+        return Err(Refused::Malformed("a level count"));
     }
     Ok(n)
 }
@@ -205,7 +206,7 @@ fn each_format(c: &mut Cursor, package: &Header, cooked: u64, mut first: impl Fn
             true => here.checked_add_signed(skip),
             false => u64::try_from(skip).ok().and_then(|skip| skip.checked_sub(cooked)),
         };
-        let next = next.filter(|&next| next > here).ok_or(Refused::Layout("a format's end"))?;
+        let next = next.filter(|&next| next > here).ok_or(Refused::Malformed("a format's end"))?;
         let next = usize::try_from(next).map_err(|_| Refused::Short)?;
         if !read {
             first(c)?;

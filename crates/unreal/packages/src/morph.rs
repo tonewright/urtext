@@ -7,6 +7,7 @@ use crate::movement::{Movement, Packing};
 use crate::versions::Versions;
 use crate::{property, Buffers, Export, Header, Package, Reference, SkeletalMesh};
 use urtext_cursor::{Cursor, Refused};
+use urtext_fields::Fields;
 
 // Unreal 5.5 is the first to name the file each level was made from, and 5.7 the first that may pack the movement.
 const SOURCED: i32 = 1013;
@@ -46,7 +47,7 @@ impl SkeletalMesh {
     /// The call then fails if packed movement does not read, moves more vertices than its target states, or moves one
     /// that the level does not have. Without buffers the rest still reads.
     pub fn morphs<'a>(&self, package: &Package<'a>, moved: Option<&Buffers<'a>>) -> Result<Morphs<'a>, Refused> {
-        let (mesh, uexp) = (package.object(self.number).ok_or(Refused::Layout("a skeletal mesh of another package"))?, package.bytes());
+        let (mesh, uexp) = (package.object(self.number).ok_or(Refused::Malformed("a skeletal mesh of another package"))?, package.bytes());
         let package = package.header();
         let mut keys = vec![0u32; self.lods[0].sections.len()];
         let mut whole = BTreeMap::new();
@@ -76,7 +77,7 @@ impl SkeletalMesh {
         // Packing leaves out what rounds to zero and adds nothing.
         let more = |target: &MorphTarget, level: usize| target.moved.is_some_and(|moved| moved.len() > target.entries.get(level).map_or(0, |&moves| moves as usize));
         if asked.is_some_and(|(level, _)| targets.iter().any(|target| more(target, level))) {
-            return Err(Refused::Layout("a morph target's vertices"));
+            return Err(Refused::Malformed("a morph target's vertices"));
         }
         Ok(Morphs { moving: keys, targets })
     }
@@ -125,9 +126,9 @@ fn morph_target<'a>(package: &Header, export: &Export, uexp: &'a [u8], asked: Op
             }).collect();
             let whole = read.iter().any(|&(_, whole)| whole);
             let mut read = read.into_iter().filter(|read| read.1 == whole).map(|read| read.0);
-            let first = read.next().ok_or(Refused::Layout("a morph target"))?;
+            let first = read.next().ok_or(Refused::Malformed("a morph target"))?;
             let alike = read.all(|other| if whole { other == first } else { other.sections == first.sections });
-            if alike { Ok((first, whole)) } else { Err(Refused::Layout("a morph target")) }
+            if alike { Ok((first, whole)) } else { Err(Refused::Malformed("a morph target")) }
         }
     }
 }

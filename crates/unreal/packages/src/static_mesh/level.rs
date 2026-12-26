@@ -6,6 +6,7 @@ use crate::bulk::{self, Place};
 use crate::mesh::{Layout, Lod, Section, RAYS_HEADER};
 use crate::{stripped, vertices};
 use urtext_cursor::{Cursor, Refused};
+use urtext_fields::Fields;
 
 const NO_ADJACENCY: u8 = 1;
 const NO_REVERSED: u8 = 4;
@@ -30,13 +31,13 @@ impl Reader<'_> {
     }
 
     pub(super) fn section(&self, c: &mut Cursor) -> Result<Section, Refused> {
-        let slot = u16::try_from(c.i32()?).map_err(|_| Refused::Layout("a section's slot"))?;
+        let slot = u16::try_from(c.i32()?).map_err(|_| Refused::Malformed("a section's slot"))?;
         let first = c.u32()?;
-        let count = c.u32()?.checked_mul(3).ok_or(Refused::Layout("a section's triangles"))?;
+        let count = c.u32()?.checked_mul(3).ok_or(Refused::Malformed("a section's triangles"))?;
         let (base_vertex, last) = (c.u32()?, c.u32()?);
         // A section without triangles still states a first and a last vertex.
         let vertices = if count == 0 { Some(0) } else { last.checked_sub(base_vertex).and_then(|past| past.checked_add(1)) };
-        let vertices = vertices.ok_or(Refused::Layout("a section's vertices"))?;
+        let vertices = vertices.ok_or(Refused::Malformed("a section's vertices"))?;
         c.skip(3 * 4)?;
         if self.package.departures.listed_sections {
             c.list(4)?;

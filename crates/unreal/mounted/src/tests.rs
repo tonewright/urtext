@@ -75,7 +75,7 @@ fn a_container_is_opened_with_every_file_of_its_chunks_and_refused_where_one_is_
     let (mut reader, mut out) = (Reader::default(), Vec::new());
     assert_eq!((mounted(vec![files.clone()]).read("Game/b.uasset", &mut reader, &mut out), out), (Ok(true), vec![2; 70_000]));
     let short = archives(files.into_iter().filter(|(name, _)| !name.contains("_s1"))).remove(0);
-    assert_eq!(short.open(&Keys::default(), PakDepartures::STOCK, &All), Err(Refused::Io(std::io::ErrorKind::NotFound)));
+    assert_eq!(short.open(&Keys::default(), PakDepartures::STOCK, &All), Err(Refused::Missing("pakchunk0_s1.ucas".into())));
     let mut mounted = Mounted::default();
     mounted.mount(short);
     assert_eq!(mounted.paths().count(), 0);

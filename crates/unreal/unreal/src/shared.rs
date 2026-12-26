@@ -43,7 +43,7 @@ impl<S: ReadAt> ShaderCode for Shaders<'_, S> {
     fn group(&mut self, id: &ChunkId, out: &mut Vec<u8>) -> Result<(), Refused> {
         match self.files.chunk(id, self.reader, out)? {
             true => Ok(()),
-            false => Err(Refused::Layout("the chunk of a group of shaders, which no mounted container holds,")),
+            false => Err(Refused::Malformed("the chunk of a group of shaders, which no mounted container holds,")),
         }
     }
 }

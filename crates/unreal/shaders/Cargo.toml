@@ -13,6 +13,8 @@ publish.workspace = true
 urtext-blocks.workspace = true
 # How the engine writes a library, one read by range, and why one is not read.
 urtext-cursor.workspace = true
+# The engine's strings, booleans and GUIDs.
+urtext-fields.workspace = true
 # What names the chunk a group of shaders lies in.
 urtext-ids.workspace = true
 

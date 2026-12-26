@@ -34,12 +34,12 @@ pub(crate) fn read(c: &mut Cursor, package: &Header) -> Result<Vec<Bone>, Refuse
         let name = package.spelled(name);
         let parent = match c.i32()? {
             -1 => None,
-            at => Some(u16::try_from(at).ok().filter(|&at| usize::from(at) < bones.len()).ok_or(Refused::Layout("a bone's parent"))?),
+            at => Some(u16::try_from(at).ok().filter(|&at| usize::from(at) < bones.len()).ok_or(Refused::Malformed("a bone's parent"))?),
         };
         bones.push(Bone { name: name.into_owned(), parent, pose: Pose { rotation: [0.0; 4], translation: [0.0; 3], scale: [1.0; 3] } });
     }
     if c.count()? != bones.len() {
-        return Err(Refused::Layout("a skeleton's poses"));
+        return Err(Refused::Malformed("a skeleton's poses"));
     }
     for bone in &mut bones {
         let mut floats = [0f32; 10];

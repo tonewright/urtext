@@ -88,7 +88,7 @@ fn a_pak_of_reordered_entries_opens_with_whichever_key_fits_and_decrypts_only_wh
 #[test]
 fn a_pak_none_of_the_keys_opens_is_refused_by_its_guid() {
     let built = pak(&[File { path: "Game/a.uasset", data: patterned(10, 1), compressed: false, encrypted: None }], true, Some(&KEY));
-    assert_eq!(Pak::open(&built.bytes, &keys(&[&OTHER]), REORDERED, &All).err(), Some(Refused::NoKey(Guid::default())));
+    assert_eq!(Pak::open(&built.bytes, &keys(&[&OTHER]), REORDERED, &All).err(), Some(Refused::NoKey(Some(Guid::default().spelled()))));
 }
 
 #[test]
@@ -111,12 +111,12 @@ fn an_entry_claiming_more_than_a_block_holds_is_refused_before_it_is_made() {
     let built = pak(&[File { path: "Game/a.uexp", data: patterned(100, 1), compressed: true, encrypted: None }], false, None);
     let pak = Pak::open(&built.bytes, &Keys::default(), PakDepartures::STOCK, &All).expect("opens");
     let mut entry = pak.entry(0).expect("an entry");
-    for (size, refused) in [(1 << 45, Refused::Layout("a block's size")), (1 << 31, Refused::Corrupt)] {
+    for (size, refused) in [(1 << 45, Refused::Malformed("a block's size")), (1 << 31, Refused::Corrupt)] {
         (entry.size, entry.block_size) = (size, size);
         assert_eq!(Extractor::default().read(&pak, &built.bytes, &entry, &mut Vec::new()), Err(refused));
     }
     (entry.size, entry.method, entry.encrypted) = (u64::MAX - 5, 0, true);
-    assert_eq!(Extractor::default().read(&pak, &built.bytes, &entry, &mut Vec::new()), Err(Refused::Layout("a block")));
+    assert_eq!(Extractor::default().read(&pak, &built.bytes, &entry, &mut Vec::new()), Err(Refused::Malformed("a block")));
 }
 
 #[test]

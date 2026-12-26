@@ -91,7 +91,7 @@ fn a_property_without_a_name_is_told_by_its_number_and_one_of_zeros_has_no_bytes
     }
     assert_eq!(read(Engine::Five4, vec![], &nameless(&[])), Ok(vec![]));
     assert_eq!(read(Engine::Five4, vec![], &nameless(&[(3, true)])), Ok(vec![]), "a number of none, of zeros");
-    assert_eq!(read(Engine::Five4, vec![], &nameless(&[(3, false)])), Err(Refused::Layout("the number of a property")));
+    assert_eq!(read(Engine::Five4, vec![], &nameless(&[(3, false)])), Err(Refused::Malformed("the number of a property")));
 }
 
 #[test]
@@ -210,22 +210,22 @@ fn a_table_of_many_zeros_reads_and_an_object_may_take_more_memory_the_longer_it_
     let long = NAMES.len() as u32 + 1;
     let paths = read(1, 270_000, [long, 0, long, 0, 0].map(u32::to_le_bytes).concat()).expect("reads");
     assert!(matches!(&paths[0].value, Value::Array(paths) if paths.len() == 270_000));
-    assert_eq!(read(0, 40_000, zeros), Err(Refused::Layout("the size of an object once read")));
+    assert_eq!(read(0, 40_000, zeros), Err(Refused::Malformed("the size of an object once read")));
 }
 
 #[test]
 fn a_value_nothing_says_the_end_of_is_refused_with_the_object_it_is_in() {
     assert_eq!(value(Engine::Five4, Typed::Struct("NiagaraVariable"), &[0; 90]), Err(Refused::Unsupported("the struct NiagaraVariable".into())));
-    assert_eq!(value(Engine::Five4, Typed::Struct("Scarf"), &[0; 90]), Err(Refused::Unmapped("Scarf".into())));
+    assert_eq!(value(Engine::Five4, Typed::Struct("Scarf"), &[0; 90]), Err(Refused::NoLayoutOf("Scarf".into())));
     assert_eq!(value(Engine::Five4, Typed::Plain(200), &[0; 90]), Err(Refused::unsupported("a property of an unknown type")));
     let read = |usmap, class| in_package(Engine::Five4, class, Some(&usmap), &[], |package| package.object(0).expect("an object").properties());
-    assert_eq!(read(Usmap::default(), "/Script/Engine/Lamp"), Err(Refused::Unmapped("Lamp".into())));
+    assert_eq!(read(Usmap::default(), "/Script/Engine/Lamp"), Err(Refused::NoLayoutOf("Lamp".into())));
     assert_eq!(read(Usmap::default(), ""), Err(Refused::unsupported("a class or struct made in the game's editor")));
     let mut nameless = Bundle { flags: 0x2000, ..Bundle::default() };
     nameless.exports.push(Shown { name: "Made", outer: Held::Nothing, class: Held::Nothing, public: None, flags: 0, data: vec![] });
     let bytes = nameless.bytes();
     let package = Package::new(Header::in_container(&bytes, Shared::default(), &Departures::STOCK).expect("reads"), &bytes);
-    assert_eq!((package.header().unversioned(), package.object(0).expect("an object").properties()), (true, Err(Refused::Unversioned)));
+    assert_eq!((package.header().unversioned(), package.object(0).expect("an object").properties()), (true, Err(Refused::NoLayouts)));
 }
 
 #[test]

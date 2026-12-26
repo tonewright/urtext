@@ -44,7 +44,7 @@ pub(super) fn read(file: &mut dyn Ranges) -> Result<(Listed, Filed), Refused> {
     let indices = array(&mut c, listed, Cursor::u32)?;
     let held = file.len() - arrays.end;
     if codes.iter().any(|code| code.offset.checked_add(u64::from(code.packed)).is_none_or(|end| end > held)) {
-        return Err(Refused::Layout("a shader's place"));
+        return Err(Refused::Malformed("a shader's place"));
     }
     Ok((Listed { hashes, spans, indices }, Filed { codes, from: arrays.end }))
 }

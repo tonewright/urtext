@@ -52,7 +52,7 @@ impl Extractor {
         let (start, end) = (start + from, start + from + len);
         let (first, last) = (start / table.block_size, (end - 1) / table.block_size);
         checked(table, parts, first, last, end)?;
-        out.try_reserve_exact((len as usize).saturating_sub(out.len())).map_err(|_| Refused::Layout("a chunk's size"))?;
+        out.try_reserve_exact((len as usize).saturating_sub(out.len())).map_err(|_| Refused::Malformed("a chunk's size"))?;
 
         let (mut n, mut made) = (first, 0);
         while n <= last {
@@ -114,7 +114,7 @@ fn taken(table: &Table, block: &Block) -> u64 {
 // its part of the range, lie inside its file, and not overlap the block before it.
 fn checked<S: ReadAt>(table: &Table, parts: &[S], first: u64, last: u64, end: u64) -> Result<(), Refused> {
     if last >= table.blocks() {
-        return Err(Refused::Layout("a chunk's place"));
+        return Err(Refused::Malformed("a chunk's place"));
     }
     let mut passed = 0;
     for n in first..=last {
@@ -124,9 +124,9 @@ fn checked<S: ReadAt>(table: &Table, parts: &[S], first: u64, last: u64, end: u6
             method => table.codecs.get(method)?.most(block.stored),
         };
         if block.place < passed {
-            return Err(Refused::Layout("a block's place"));
+            return Err(Refused::Malformed("a block's place"));
         }
-        let part = parts.get((block.place / table.partition_size) as usize).ok_or(Refused::Layout("a container's part"))?;
+        let part = parts.get((block.place / table.partition_size) as usize).ok_or(Refused::Malformed("a container's part"))?;
         if block.place % table.partition_size + taken(table, &block) > part.len() {
             return Err(Refused::Short);
         }

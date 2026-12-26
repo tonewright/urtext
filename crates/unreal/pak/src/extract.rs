@@ -7,6 +7,7 @@ use crate::{Entry, Pak};
 use read_at::ReadAt;
 use urtext_blocks::{room, Blocks};
 use urtext_cursor::Refused;
+use urtext_index::unopened;
 
 /// Reads the entries of a pak. Keep one per thread, as it reuses its buffers and decoders.
 #[derive(Default)]
@@ -39,7 +40,7 @@ impl Extractor {
         if from.checked_add(len).is_none_or(|end| end > entry.size) {
             return Err(Refused::Short);
         }
-        let key = || pak.key.as_ref().ok_or(Refused::NoKey(pak.guid));
+        let key = || pak.key.as_ref().ok_or_else(|| unopened(pak.guid));
         let mut left = entry.encrypted_prefix;
         if entry.method == 0 {
             let (read, decrypt) = zone(&mut left, entry.size, entry.encrypted)?;
@@ -65,10 +66,10 @@ impl Extractor {
         }
         let codec = pak.methods.get(entry.method)?;
         if entry.blocks.is_empty() {
-            return Err(Refused::Layout("an entry with no blocks"));
+            return Err(Refused::Malformed("an entry with no blocks"));
         }
         if entry.block_size > u32::MAX as u64 {
-            return Err(Refused::Layout("a block's size"));
+            return Err(Refused::Malformed("a block's size"));
         }
         let block = entry.block_size.max(1);
         if entry.size > block * entry.blocks.len() as u64 {
@@ -92,17 +93,17 @@ impl Extractor {
         if len > codec.most(end - begin) {
             return Err(Refused::Corrupt);
         }
-        out.try_reserve_exact((len as usize).saturating_sub(out.len())).map_err(|_| Refused::Layout("a block's size"))?;
+        out.try_reserve_exact((len as usize).saturating_sub(out.len())).map_err(|_| Refused::Malformed("a block's size"))?;
         let mut made = 0;
         room(&mut self.stored, (end - begin) as usize)?;
         let held = &mut self.stored[..(end - begin) as usize];
         source.read_at(begin, held)?;
         for (n, &(at, _, decrypt, stored)) in (first..).zip(&runs) {
-            let at = at.checked_sub(begin).ok_or(Refused::Layout("a block"))? as usize;
+            let at = at.checked_sub(begin).ok_or(Refused::Malformed("a block"))? as usize;
             if decrypt > 0 {
-                key()?.decrypt(held.get_mut(at..at + decrypt as usize).ok_or(Refused::Layout("a block"))?);
+                key()?.decrypt(held.get_mut(at..at + decrypt as usize).ok_or(Refused::Malformed("a block"))?);
             }
-            let packed = held.get(at..at + stored as usize).ok_or(Refused::Layout("a block"))?;
+            let packed = held.get(at..at + stored as usize).ok_or(Refused::Malformed("a block"))?;
             let (start, stop) = (n as u64 * block, ((n as u64 + 1) * block).min(entry.size));
             made = self.blocks.put(codec, packed, stop - start, start.max(from) - start..stop.min(from + len) - start, out, made)?;
         }

@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 
 use crate::pak::sealed;
-use crate::{Packing, W};
+use crate::{codec_name, Packing, W};
 
 const NONE: u32 = u32::MAX;
 const HEADER: u32 = 144;
@@ -118,7 +118,7 @@ pub fn container(chunks: &[Cooked], shelving: &Shelving) -> (Vec<u8>, Vec<Vec<u8
     seeds.iter().chain(&apart).for_each(|&n| _ = toc.i32(n));
     toc.0.extend(blocks.0);
     let named = toc.at() as usize;
-    toc.0.extend(shelving.packing.name().as_bytes());
+    toc.0.extend(codec_name(shelving.packing).as_bytes());
     toc.0.resize(named + 32, 0);
     if shelving.signed {
         toc.u32(8).zeros(16 + 20 * count as usize);

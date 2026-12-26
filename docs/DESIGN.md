@@ -21,8 +21,8 @@ Urtext knows how the engine stores a thing. The program that uses it, the *host*
 - **No list of games.** It would need a release for every new game, and could not read a game Urtext has never heard of.
 - **Readers take bytes, not paths.** A host may have to keep files closed while a game runs, or read from memory in a
   test.
-- **An engine gets its own crates.** Another engine would share the codecs and `ReadAt`, and nothing else: an Unreal
-  package is found by its path, a Unity object by a file and a number.
+- **An engine gets its own crates.** Engines share the codecs, the reading of bytes and the reasons a file is refused.
+  They share no trait for objects: an Unreal package is found by its path, a Unity object by a file and a number.
 
 ## Interface
 
@@ -49,9 +49,10 @@ is not: a new field then shows up in every host that lists them all.
 target, or packed in the mesh's buffers for the GPU. They are decoded as they are iterated, because a face has hundreds
 and most hosts want a few.
 
-**An error says whose fault it is.** `Refused::Unsupported` names a format that Urtext does not read.
-`Refused::Unmapped` names a type that the mappings lack. `Refused::Layout` names a value that cannot be right: the file
-is damaged, or the game changed the format.
+**An error says whose fault it is, in the same words for every engine.** `Refused::Unsupported` names a format that
+Urtext does not read. `Refused::NoKey`, `NoLayouts`, `NoLayoutOf`, `Missing` and `Unsure` say what the host can still
+give: a key, the layout of a type, another file, the engine's version. `Refused::Malformed` names a value that cannot be
+right: the file is damaged, or the game changed the format.
 
 ## Reading
 

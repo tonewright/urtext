@@ -6,6 +6,7 @@ use crate::typed::{Kind, Nodes, Shape};
 use crate::value::Walk;
 use crate::{Export, Header, Value};
 use urtext_cursor::{Cursor, Refused};
+use urtext_fields::Fields;
 use urtext_names::one_name;
 
 // A stated property whose bytes are found but not read.
@@ -64,7 +65,7 @@ impl<'p> Tag<'_, 'p> {
         match (self.kind.shape(), self.value) {
             (Shape::Plain("ObjectProperty"), Some(value)) => Cursor::new(value).i32(),
             (Shape::Plain("ObjectProperty"), None) => Ok(0),
-            _ => Err(Refused::Layout("an object property")),
+            _ => Err(Refused::Malformed("an object property")),
         }
     }
 
@@ -72,7 +73,7 @@ impl<'p> Tag<'_, 'p> {
         match (self.kind.shape(), self.value) {
             (Shape::Plain("NameProperty"), Some(value)) => Ok(package.spelled(package.name(&mut Cursor::new(value))?).into_owned()),
             (Shape::Plain("NameProperty"), None) => Ok("None".to_string()),
-            _ => Err(Refused::Layout("a name property")),
+            _ => Err(Refused::Malformed("a name property")),
         }
     }
 
@@ -84,7 +85,7 @@ impl<'p> Tag<'_, 'p> {
     pub(crate) fn boolean(&self) -> Result<bool, Refused> {
         match self.kind.shape() {
             Shape::Plain("BoolProperty") => Ok(self.flag),
-            _ => Err(Refused::Layout("a boolean property")),
+            _ => Err(Refused::Malformed("a boolean property")),
         }
     }
 
@@ -92,25 +93,25 @@ impl<'p> Tag<'_, 'p> {
         match (self.kind.shape(), self.value) {
             (Shape::Struct(_), Some(value)) => stated(&mut Cursor::new(value), package, Of::kind(self.kind), seen),
             (Shape::Struct(_), None) => Ok(()),
-            _ => Err(Refused::Layout("a struct property")),
+            _ => Err(Refused::Malformed("a struct property")),
         }
     }
 
     pub(crate) fn objects(&self) -> Result<Vec<i32>, Refused> {
-        let Shape::Array(of) = self.kind.shape() else { return Err(Refused::Layout("an array of objects")) };
+        let Shape::Array(of) = self.kind.shape() else { return Err(Refused::Malformed("an array of objects")) };
         if !matches!(of.shape(), Shape::Plain("ObjectProperty")) {
-            return Err(Refused::Layout("an array of objects"));
+            return Err(Refused::Malformed("an array of objects"));
         }
         let mut c = Cursor::new(self.value.unwrap_or(&[0; 4]));
         let count = c.count()?;
         let objects = (0..count).map(|_| c.i32()).collect::<Result<Vec<i32>, Refused>>()?;
-        if c.left() == 0 { Ok(objects) } else { Err(Refused::Layout("an array's elements")) }
+        if c.left() == 0 { Ok(objects) } else { Err(Refused::Malformed("an array's elements")) }
     }
 
     pub(crate) fn elements(&self, package: &'p Header, mut seen: impl FnMut(Tag<'_, 'p>) -> Result<(), Refused>) -> Result<(), Refused> {
         let of = match self.kind.shape() {
             Shape::Array(of) if matches!(of.shape(), Shape::Struct(_)) => of,
-            _ => return Err(Refused::Layout("an array of structs")),
+            _ => return Err(Refused::Malformed("an array of structs")),
         };
         let mut c = Cursor::new(self.value.unwrap_or(&[0; 4]));
         let (count, mut nodes) = (c.count()?, Nodes::default());
@@ -127,6 +128,6 @@ impl<'p> Tag<'_, 'p> {
             walk.read(&mut c, kind, 0)?;
             seen(Tag { name: self.name, kind, flag: false, value: Some(c.since(from)) })?;
         }
-        if c.left() == 0 { Ok(()) } else { Err(Refused::Layout("an array's elements")) }
+        if c.left() == 0 { Ok(()) } else { Err(Refused::Malformed("an array's elements")) }
     }
 }

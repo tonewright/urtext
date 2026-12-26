@@ -2,7 +2,7 @@
 name = "urtext-blocks"
 version.workspace = true
 edition.workspace = true
-description = "Unreal Engine's compressed blocks decoded: Oodle, LZ4, Zlib, Gzip and Zstandard"
+description = "Game engines' compressed blocks decoded: Oodle, LZ4, Zlib, Gzip and Zstandard"
 license.workspace = true
 repository.workspace = true
 rust-version.workspace = true
@@ -15,14 +15,14 @@ kraken.workspace = true
 lz4-block.workspace = true
 # Why a block is not read.
 urtext-cursor.workspace = true
-# Zlib and Gzip, the engine's own codecs before Oodle came with it.
+# Zlib and Gzip, Unreal's codecs before Oodle came with it.
 zlib-rs.workspace = true
-# Zstandard, which studios add to the engine.
+# Zstandard, which studios add to an engine.
 zstd-safe.workspace = true
 
 [dev-dependencies]
 # The blocks its tests read, packed in memory.
-urtext-unreal-fixtures.workspace = true
+urtext-block-fixtures.workspace = true
 
 [lints]
 workspace = true

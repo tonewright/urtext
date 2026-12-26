@@ -16,7 +16,8 @@ pub use archive::{archives, Archive};
 pub use archive::read_once;
 pub use mounted::Mounted;
 pub use reader::{Member, Reader};
-pub use urtext_cursor::{Guid, Ranges, Refused};
+pub use urtext_cursor::{Ranges, Refused};
+
 pub use urtext_iostore::{ChunkId, ChunkKind, PackageId};
 pub use urtext_pak::{All, Keep, KeptNames, Key, Keys, NotAKey, PakDepartures};
 

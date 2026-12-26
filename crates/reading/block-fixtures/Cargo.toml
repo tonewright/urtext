@@ -1,0 +1,18 @@
+[package]
+name = "urtext-block-fixtures"
+version.workspace = true
+edition.workspace = true
+description = "Compressed blocks made in memory for tests"
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+# Packs with Zlib and Gzip.
+zlib-rs.workspace = true
+# Packs with Zstandard.
+zstd-safe.workspace = true
+
+[lints]
+workspace = true

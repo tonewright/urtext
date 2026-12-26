@@ -51,7 +51,7 @@ impl Entry {
                 1 => 0x20_0000,
                 2 => 0x800,
                 4 => 0,
-                _ => return Err(Refused::Layout("an entry's encrypted part")),
+                _ => return Err(Refused::Malformed("an entry's encrypted part")),
             };
         }
         let block_size = match bits & COMPRESSION_SIZE {
@@ -65,7 +65,7 @@ impl Entry {
         let compressed = if method == 0 { size } else { sized(29)? };
         let encrypted = bits & 1 << 22 != 0;
         let count = ((bits >> 6) & 0xffff) as u64;
-        let data = offset.checked_add(HEADER + if method == 0 { 0 } else { 4 + 16 * count }).ok_or(Refused::Layout("an entry's place"))?;
+        let data = offset.checked_add(HEADER + if method == 0 { 0 } else { 4 + 16 * count }).ok_or(Refused::Malformed("an entry's place"))?;
         let mut blocks = Vec::with_capacity(count as usize);
         if count == 1 && !encrypted {
             blocks.push((data, compressed));
@@ -74,7 +74,7 @@ impl Entry {
             for _ in 0..count {
                 let len = c.u32()? as u64;
                 blocks.push((at, len));
-                at = at.checked_add(if encrypted { len.next_multiple_of(16) } else { len }).ok_or(Refused::Layout("a block"))?;
+                at = at.checked_add(if encrypted { len.next_multiple_of(16) } else { len }).ok_or(Refused::Malformed("a block"))?;
             }
         }
         let block_size = if count == 1 { size } else { block_size };
@@ -101,13 +101,13 @@ impl Entry {
         if method != 0 {
             for _ in 0..c.count()? {
                 let (start, end) = (c.u64()?, c.u64()?);
-                let at = offset.checked_add(start).ok_or(Refused::Layout("a block"))?;
-                blocks.push((at, end.checked_sub(start).ok_or(Refused::Layout("a block"))?));
+                let at = offset.checked_add(start).ok_or(Refused::Malformed("a block"))?;
+                blocks.push((at, end.checked_sub(start).ok_or(Refused::Malformed("a block"))?));
             }
         }
         let encrypted = c.u8()? & 1 != 0;
         let block_size = c.u32()? as u64;
-        let data = offset.checked_add(HEADER - written.short() + if method == 0 { 0 } else { 4 + 16 * blocks.len() as u64 }).ok_or(Refused::Layout("an entry's place"))?;
+        let data = offset.checked_add(HEADER - written.short() + if method == 0 { 0 } else { 4 + 16 * blocks.len() as u64 }).ok_or(Refused::Malformed("an entry's place"))?;
         Ok(Entry { data, size, method, encrypted, encrypted_prefix: u64::MAX, block_size, blocks })
     }
 }
@@ -118,7 +118,7 @@ pub(crate) fn zone(left: &mut u64, stored: u64, encrypted: bool) -> Result<(u64,
     if !encrypted {
         return Ok((stored, 0));
     }
-    let padded = stored.checked_next_multiple_of(16).ok_or(Refused::Layout("a block"))?;
+    let padded = stored.checked_next_multiple_of(16).ok_or(Refused::Malformed("a block"))?;
     let taken = if *left > stored { (padded, padded) } else { (stored, *left) };
     *left = left.saturating_sub(padded);
     Ok(taken)

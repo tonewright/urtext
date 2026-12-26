@@ -6,6 +6,7 @@ use std::collections::hash_map::Entry;
 
 use urtext_blocks::{Blocks, Codec};
 use urtext_cursor::{Cursor, Refused};
+use urtext_fields::Fields;
 use urtext_names::folded;
 
 use crate::mappings::{Mappings, Names, Stored, Struct, Type, NONE};
@@ -34,7 +35,7 @@ const TYPES: [&str; 37] = [
 
 impl Mappings {
     /// Reads a `.usmap` file of version 0 to 5, uncompressed or packed by Oodle or Zstandard. Another packing fails
-    /// with [`Refused::Compression`], and more than 8 MB unpacked with [`Refused::Layout`].
+    /// with [`Refused::Compression`], and more than 8 MB unpacked with [`Refused::Malformed`].
     pub fn read(bytes: &[u8]) -> Result<Mappings, Refused> {
         let mut c = Cursor::new(bytes);
         if c.u16()? != MAGIC {
@@ -49,11 +50,11 @@ impl Mappings {
         let (packed, size) = (c.u32()? as usize, c.u32()?);
         let packed = c.take(packed)?;
         if size as usize > LARGEST {
-            return Err(Refused::Layout("a mappings file's size"));
+            return Err(Refused::Malformed("a mappings file's size"));
         }
         let body = match codec {
             0 if packed.len() == size as usize => Cow::Borrowed(packed),
-            0 => return Err(Refused::Layout("a mappings file's size")),
+            0 => return Err(Refused::Malformed("a mappings file's size")),
             1 => unpacked(Codec::Oodle, packed, size)?,
             2 => return Err(Refused::Compression("Brotli".to_string())),
             3 => unpacked(Codec::Zstd, packed, size)?,
@@ -92,17 +93,17 @@ impl Body<'_, '_> {
     fn name(&mut self) -> Result<u32, Refused> {
         match self.c.u32()? {
             NONE => Ok(NONE),
-            n => self.once.get(n as usize).copied().ok_or(Refused::Layout("a name")),
+            n => self.once.get(n as usize).copied().ok_or(Refused::Malformed("a name")),
         }
     }
 
     fn told(&mut self) -> Result<u32, Refused> {
-        self.name().and_then(|n| if n == NONE { Err(Refused::Layout("a name")) } else { Ok(n) })
+        self.name().and_then(|n| if n == NONE { Err(Refused::Malformed("a name")) } else { Ok(n) })
     }
 
     fn kind(&mut self, types: &mut Vec<Type>, depth: usize) -> Result<u32, Refused> {
         if depth == DEEPEST {
-            return Err(Refused::Layout("a type"));
+            return Err(Refused::Malformed("a type"));
         }
         let kind = TYPES.get(usize::from(self.c.u8()?)).copied().unwrap_or("Unknown");
         let kind = match kind {
@@ -162,11 +163,11 @@ fn names(c: &mut Cursor, format: u8) -> Result<(Names, Vec<u32>), Refused> {
     for n in 0..c.count()? as u32 {
         let len = if format >= LONG_NAMES { usize::from(c.u16()?) } else { c.u8()?.into() };
         if len > LONGEST_NAME {
-            return Err(Refused::Layout("a name's length"));
+            return Err(Refused::Malformed("a name's length"));
         }
         let name = String::from_utf8_lossy(c.take(len)?);
         names.text.push_str(&name);
-        names.ends.push(u32::try_from(names.text.len()).map_err(|_| Refused::Layout("a name's length"))?);
+        names.ends.push(u32::try_from(names.text.len()).map_err(|_| Refused::Malformed("a name's length"))?);
         once.push(match names.first.entry(folded(&name).into()) {
             Entry::Occupied(first) => *first.get(),
             Entry::Vacant(first) => *first.insert(n),

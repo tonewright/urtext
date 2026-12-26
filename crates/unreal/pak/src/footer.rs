@@ -2,8 +2,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use read_at::ReadAt;
-use urtext_blocks::{names, Codecs};
-use urtext_cursor::{Cursor, Guid, Refused};
+use urtext_index::{codec_names, Codecs};
+use urtext_cursor::{Cursor, Refused};
+use urtext_fields::{Guid, Fields};
 
 const MAGIC: u32 = 0x5a6f_12e1;
 const NAME: usize = 32;
@@ -70,7 +71,7 @@ impl Footer {
         let mut refused = if held < PLAIN { Refused::Short } else { Refused::Magic };
         for shape in SHAPES.iter().filter(|shape| shape.len <= held) {
             let mut c = Cursor::new(&last[held - shape.len..]);
-            let guid = if shape.len > PLAIN { Guid(c.guid()?) } else { Guid::default() };
+            let guid = if shape.len > PLAIN { c.guid()? } else { Guid::default() };
             let encrypted = c.u8()? != 0;
             if c.u32()? != MAGIC {
                 continue;
@@ -92,7 +93,7 @@ impl Footer {
             };
             let methods = match method {
                 Method::Flags => Codecs::new(["Zlib", "Gzip", "a game's own"]),
-                _ => Codecs::new(names(c.take(c.left())?, NAME).filter(|name| !name.is_empty())),
+                _ => Codecs::new(codec_names(c.take(c.left())?, NAME).filter(|name| !name.is_empty())),
             };
             return Ok(Footer { guid, encrypted, version, index, methods, method });
         }

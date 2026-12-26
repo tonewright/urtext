@@ -2,7 +2,7 @@
 name = "urtext-cursor"
 version.workspace = true
 edition.workspace = true
-description = "Unreal Engine's numbers, strings and lengths read from bytes, each checked, and the error every reader of Urtext gives"
+description = "Numbers and lengths read from bytes, each checked, and the error every reader of Urtext gives"
 license.workspace = true
 repository.workspace = true
 rust-version.workspace = true

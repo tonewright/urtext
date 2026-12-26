@@ -3,6 +3,7 @@
 
 use crate::stripped;
 use urtext_cursor::{Cursor, Refused};
+use urtext_fields::Fields;
 
 const POSITION: usize = 12;
 
@@ -69,7 +70,7 @@ pub(crate) fn half(bytes: [u8; 2]) -> f32 {
 }
 
 pub(crate) fn read<'a>(c: &mut Cursor<'a>) -> Result<Vertices<'a>, Refused> {
-    let refused = Refused::Layout("a level's vertices");
+    let refused = Refused::Malformed("a level's vertices");
     c.skip(4 + 4)?;
     let positions = array(c, POSITION)?;
     let stripped = stripped::read(c)?.rendering;
@@ -97,7 +98,7 @@ pub(crate) fn colours<'a>(c: &mut Cursor<'a>, vertices: usize) -> Result<&'a [u8
         return Ok(&[]);
     }
     let colours = array(c, 4)?;
-    if colours.len() / 4 == vertices { Ok(colours) } else { Err(Refused::Layout("a level's colours")) }
+    if colours.len() / 4 == vertices { Ok(colours) } else { Err(Refused::Malformed("a level's colours")) }
 }
 
 pub(crate) fn indices<'a>(c: &mut Cursor<'a>) -> Result<(u8, &'a [u8]), Refused> {
@@ -105,16 +106,16 @@ pub(crate) fn indices<'a>(c: &mut Cursor<'a>) -> Result<(u8, &'a [u8]), Refused>
     let indices = array(c, 1)?;
     c.skip(4)?;
     if indices.len() % usize::from(index) != 0 {
-        return Err(Refused::Layout("a level's indices"));
+        return Err(Refused::Malformed("a level's indices"));
     }
     Ok((index, indices))
 }
 
 // `size` is the element size to expect, or 0 for any.
 pub(crate) fn array<'a>(c: &mut Cursor<'a>, size: usize) -> Result<&'a [u8], Refused> {
-    let stated = usize::try_from(c.i32()?).map_err(|_| Refused::Layout("an element's size"))?;
+    let stated = usize::try_from(c.i32()?).map_err(|_| Refused::Malformed("an element's size"))?;
     if size != 0 && stated != size {
-        return Err(Refused::Layout("an element's size"));
+        return Err(Refused::Malformed("an element's size"));
     }
     Ok(c.elements(stated)?.1)
 }

@@ -144,7 +144,7 @@ fn a_morph_target_reads_by_the_form_of_its_version_or_where_that_is_not_known_by
         assert_eq!(read(Engine::Five6, Some(1018), morph), Ok((vec![1, 0], vec![("Root".to_string(), vec![3, 7], vec![0], kept.then(|| moved(FAR)))])), "{close} {unit}");
     }
     assert_eq!(read(Engine::Five4, Some(1012), sourced), Ok((vec![1, 0], vec![])), "of the version stated, whatever fits better");
-    assert_eq!(read(Engine::Five4, None, packed), Err(Refused::Layout("a morph target")), "of neither release's form");
+    assert_eq!(read(Engine::Five4, None, packed), Err(Refused::Malformed("a morph target")), "of neither release's form");
 }
 
 #[test]
@@ -171,9 +171,9 @@ fn movement_packed_for_the_graphics_card_of_other_targets_or_vertices_than_its_m
     let of = (Engine::Five4, Some(1012), None);
     let made = |moved| FiveMesh { moved: Some(moved), ..mesh(Engine::Five4, FiveSkin::Bytes, [FiveBuffers::Inline; 2]) };
     let read = |moved, asked| targets(of, &made(moved), &[PLAIN], Some(asked)).err();
-    let refused = Some(Refused::Layout("a morph target's packed movement"));
+    let refused = Some(Refused::Malformed("a morph target's packed movement"));
     assert_eq!([read(&[NEAR, NEAR], 0), read(&[&[(3, [1.0; 3], [0.0; 3])]], 0)], [refused.clone(), refused.clone()]);
-    assert_eq!([read(&[FAR], 0), read(&[FAR], 1)], [Some(Refused::Layout("a morph target's vertices")), None], "more than the target says it moves");
+    assert_eq!([read(&[FAR], 0), read(&[FAR], 1)], [Some(Refused::Malformed("a morph target's vertices")), None], "more than the target says it moves");
 }
 
 #[test]
@@ -190,7 +190,7 @@ fn what_a_target_packs_that_does_not_read_is_refused_only_where_it_is_asked_for(
     const PAST: &[FiveMoved] = &[(3, [1.0; 3], [0.0; 3])];
     let morph = FiveMorph { sourced: true, cooked: Some(FiveCooked::Packed { moved: PAST, close: true, unit: 1 }), ..PLAIN };
     let read = |asked| targets((Engine::Five6, Some(1018), None), &mesh(Engine::Five6, FiveSkin::Bytes, [FiveBuffers::Inline; 2]), &[morph; 2], asked).map(|(keys, targets)| (keys, targets.len()));
-    assert_eq!([read(None), read(Some(0))], [Ok((vec![2, 0], 2)), Err(Refused::Layout("a morph target's packed movement"))]);
+    assert_eq!([read(None), read(Some(0))], [Ok((vec![2, 0], 2)), Err(Refused::Malformed("a morph target's packed movement"))]);
 }
 
 #[test]
@@ -216,7 +216,7 @@ fn a_level_whose_vertices_are_not_all_moved_by_bones_it_holds_or_past_what_a_mes
             held(&mesh.lods[0], &Payloads { uexp: package.bytes(), ubulk: Some(&level), uptnl: None }).map(|read| read.is_some())
         })
     };
-    let refused = Err(Refused::Layout("a level's skin"));
+    let refused = Err(Refused::Malformed("a level's skin"));
     // The offset of the lookup table's count: three entries of four bytes, the first with one bone at offset 0.
     let looked = |level: &[u8]| level.windows(12).position(|held| held == [4, 0, 0, 0, 3, 0, 0, 0, 1, 0, 0, 0]).expect("its lookups") + 4;
     assert_eq!(read(FiveSkin::Varying, &|_| ()), Ok(true));
@@ -228,7 +228,7 @@ fn a_level_whose_vertices_are_not_all_moved_by_bones_it_holds_or_past_what_a_mes
     let at = many.windows(10).position(|held| held == [1, 0, 0, 0, 2, 0, 0, 0, 1, 0]).expect("its level count");
     many[at + 4] = 33;
     let read = holding((Engine::Five4, None, None), vec![], vec![(MESH, many)], |package| package.find(SkeletalMesh::read).map(|_| ()));
-    assert_eq!(read, Err(Refused::Layout("a mesh's level count")));
+    assert_eq!(read, Err(Refused::Malformed("a mesh's level count")));
 }
 
 #[test]

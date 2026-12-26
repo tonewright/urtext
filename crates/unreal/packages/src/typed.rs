@@ -180,7 +180,7 @@ pub(crate) fn complete(c: &mut Cursor, package: &Header, nodes: &mut Nodes) -> R
     nodes.clear();
     while span(nodes).is_none() {
         if nodes.len() == MOST {
-            return Err(Refused::Layout("a property's type"));
+            return Err(Refused::Malformed("a property's type"));
         }
         nodes.push(Node { name: package.name(c)?, inner: c.u32()? });
     }

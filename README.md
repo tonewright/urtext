@@ -42,6 +42,10 @@ are not encrypted. Name every folder that holds paks: subfolders are not searche
 that begins with `/`: write `Characters/`, or set `MSYS_NO_PATHCONV=1`.
 
 Some games ship packages without property names. These need the game's `.usmap` file, which its players make and share.
+Use the one made for your build of the game: another can give wrong values.
+
+If an Unreal 4 game's packages fail with "version 0 is not supported", state the engine's version: `--unstated 522` for
+4.26 and 4.27, or `Departures::unstated` in the library.
 
 ## Library
 
@@ -180,13 +184,13 @@ opt-level = 3
 ## Stability
 
 Urtext is new. Until 1.0 its interface may change in any minor version, and the [changelog](CHANGELOG.md) says how to
-move. It is installed from Git; there is no release on crates.io. [What is missing before 1.0](docs/BAR.md) is listed.
+move. It is installed from Git; there is no release on crates.io.
 
 ## Contributing
 
 Bug reports and fixes are welcome. Read [CONTRIBUTING](CONTRIBUTING.md) first, and [what belongs
-here](docs/BOUNDARIES.md) before a larger change. Report a security issue [in private](SECURITY.md).
-[DECISIONS](DECISIONS.md) is the index of the docs, and [CLAUDE](CLAUDE.md) has the layout and rules of the code.
+here](docs/DESIGN.md#what-belongs-in-urtext) before a larger change. Report a security issue [in private](SECURITY.md).
+[DESIGN](docs/DESIGN.md) explains the choices behind the code, and [CLAUDE](CLAUDE.md) has its layout and rules.
 
 ## Licence
 

@@ -12,6 +12,8 @@ use urtext_index::{mount_point, region, Paths};
 const ENCODED: u32 = 10;
 // The place 4.26's directory index gives a delete record, `FPakEntryLocation::Invalid`.
 const DELETED: i32 = i32::MIN;
+// The first version whose directory names its files in UTF-8, with no null after them; its folders keep theirs.
+const BARE: u32 = 12;
 
 /// A pak opened: its files' paths and where each lies, the key it was opened with kept for its entries.
 pub struct Pak {
@@ -44,7 +46,7 @@ impl Pak {
         let mount = mount_point(&c.named().map_err(|_| wrong())?).ok_or_else(wrong)?;
         match records {
             Some(written) => pak.hold(&mut c, &mount, written, keep)?,
-            None => pak.list(source, &mut c, &mount, lock, keep)?,
+            None => pak.list(source, &mut c, &mount, lock, version >= BARE, keep)?,
         }
         pak.paths.shrink();
         pak.places.shrink_to_fit();
@@ -84,7 +86,7 @@ impl Pak {
         Ok(())
     }
 
-    fn list(&mut self, source: &dyn ReadAt, c: &mut Cursor, mount: &str, lock: Option<&Key>, keep: &dyn Keep) -> Result<(), Refused> {
+    fn list(&mut self, source: &dyn ReadAt, c: &mut Cursor, mount: &str, lock: Option<&Key>, bare: bool, keep: &dyn Keep) -> Result<(), Refused> {
         c.skip(4 + 8)?;
         if c.bool()? {
             c.skip(8 + 8 + 20)?;
@@ -110,7 +112,7 @@ impl Pak {
             let folder = format!("{mount}{}", folder.strip_prefix('/').unwrap_or(&folder));
             let kept = keep.folder(&folder);
             for _ in 0..c.count()? {
-                let name = c.named()?;
+                let name = if bare { c.named_bare()? } else { c.named()? };
                 let at = c.i32()?;
                 if at == DELETED {
                     self.deleted.push(&folder, &name)?;

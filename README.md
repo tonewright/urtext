@@ -116,7 +116,7 @@ A tool depends on [`urtext-unreal`](crates/unreal/unreal), which puts the rest t
 | [`kraken`](crates/base/kraken), [`bc7prep`](crates/base/bc7prep), [`lz4-block`](crates/base/lz4-block) | The codecs, each on its own; `kraken` holds the four of Oodle's |
 
 It has been run on one game's files, cooked by 4.26, on files made for its tests, on eighteen packages of Unreal 4.27 to
-5.6, on the containers of Unreal 5.8 CUE4Parse keeps for its own tests, and on paks of versions 5 to 11 and IoStore
+5.6, on the paks and containers of Unreal 5.8 CUE4Parse keeps for its own tests, and on paks of versions 5 to 11 and IoStore
 containers that [repak](https://github.com/trumank/repak) and [retoc](https://github.com/trumank/retoc) wrote or read
 alike. No other game's files have been tried.
 

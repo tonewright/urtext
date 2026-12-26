@@ -198,7 +198,14 @@ fn encoded(pak: &mut W, files: &[File], deleted: &[&str], lying: &[Lying], layou
     directory.i32((files.len() + deleted.len()) as i32);
     for (path, at) in files.iter().map(|file| file.path).zip(places).chain(deleted.iter().map(|path| (*path, i32::MIN))) {
         let (folder, name) = path.rsplit_once('/').expect("a path in a folder");
-        directory.fstring(&format!("/{folder}/")).i32(1).fstring(name).i32(at);
+        directory.fstring(&format!("/{folder}/")).i32(1);
+        // Unreal 5's own version 12 ends a file's name in no null; the one whose entries are reordered came before it.
+        if layout.version == 12 && !layout.reordered {
+            directory.i32(name.len() as i32).0.extend(name.as_bytes());
+        } else {
+            directory.fstring(name);
+        }
+        directory.i32(at);
     }
     let directory = sealed(directory.0, layout.key);
     let directory_at = pak.at();

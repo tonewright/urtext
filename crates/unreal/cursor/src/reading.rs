@@ -131,7 +131,19 @@ impl<'a> Cursor<'a> {
     /// The next string where it is a name or a path, refused past the engine's longest: one is told once and named by
     /// many, so its length would multiply.
     pub fn named(&mut self) -> Result<Cow<'a, str>, Refused> {
-        self.fstring().and_then(|name| if name.len() <= LONGEST_NAME || name.chars().count() <= LONGEST_NAME { Ok(name) } else { Err(Refused::Layout("a name's length")) })
+        self.fstring().and_then(short)
+    }
+
+    /// [`Cursor::named`], but of a name that may have been written without the null a string ends in, as Unreal 5 writes a
+    /// UTF-8 one.
+    pub fn named_bare(&mut self) -> Result<Cow<'a, str>, Refused> {
+        let from = self.at;
+        let Ok(n) = usize::try_from(self.i32()?) else {
+            self.at = from;
+            return self.named();
+        };
+        let bytes = self.take(n)?;
+        short(narrow(bytes.strip_suffix(&[0]).unwrap_or(bytes)))
     }
 
     /// The next string: Latin-1 or UTF-8 where its length is positive, UTF-16 where it is negative.
@@ -155,6 +167,10 @@ impl<'a> Cursor<'a> {
         }
         Ok(if wide_ { wide(self.take(2 * length)?) } else { narrow(self.take(length)?) })
     }
+}
+
+fn short(name: Cow<'_, str>) -> Result<Cow<'_, str>, Refused> {
+    if name.len() <= LONGEST_NAME || name.chars().count() <= LONGEST_NAME { Ok(name) } else { Err(Refused::Layout("a name's length")) }
 }
 
 fn narrow(text: &[u8]) -> Cow<'_, str> {

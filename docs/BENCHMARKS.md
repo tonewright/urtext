@@ -32,9 +32,10 @@ mips of about a third of the textures. With the cast added, the digests match.
   system's cache. Each program was pinned to the eight fast cores at high priority, and the two took turns.
 - Each figure is the median of three rounds, and a round the median of four passes, or of five for *open*. In every row
   Urtext's slowest round was faster than CUE4Parse's fastest.
-- Urtext was built with Rust 1.95. CUE4Parse was at commit `158f7469`, on .NET 10, with its setting for this game, its
-  managed Oodle decoder and .NET's default garbage collector. In one round with the server garbage collector, on sixteen
-  threads, extracting took 1.6 s and 2,215 MB, the textures 1.5 s and 4,290 MB, and the meshes 1.0 s and 2,620 MB.
+- Urtext was built with Rust 1.95. CUE4Parse was at commit `158f7469`, on .NET 10, with its setting for this game,
+  `GAME_WutheringWaves`, its managed Oodle decoder and .NET's default garbage collector. In one round with the server
+  garbage collector, on sixteen threads, extracting took 1.6 s and 2,215 MB, the textures 1.5 s and 4,290 MB, and the
+  meshes 1.0 s and 2,620 MB.
 
 **Not measured:** Oodle's own decoder, which CUE4Parse can use and which would make it faster; an empty disk cache;
 another game or machine; Linux; and materials, of which CUE4Parse reads more than Urtext does.
@@ -50,10 +51,11 @@ dotnet build tools/bench/cue4parse -c Release -o target/cue4parse -p:Cue4Parse=<
 target/cue4parse/bench extract --game GAME_UE4_26 --keys keys.txt --threads 16 --list list.txt <folder of paks>
 ```
 
-`open`, `textures` and `meshes` take the place of `extract`; each of the last two writes a list of its own. Run both
-with `digest` first. Compare times only if the digests match, or if you know why they differ, as for the textures above.
-If the game changed the engine's formats, add the options that `cargo run -p bench -- help` lists, or keep them in a
-file and give it as `@game.txt`.
+`open`, `textures` and `meshes` take the place of `extract`; each of the last two writes a list of its own. Give
+`--game` the setting that CUE4Parse has for your game. Run both with `digest` first. Compare times only if the digests
+match, or if you know why they differ, as for the textures above. If the game changed the engine's formats, add the
+options that `cargo run -p bench -- help` lists, or keep them in a file and give it as `@game.txt`. The game measured
+here needs all of the options for a modified engine; their values are not in the repository.
 
 Without arguments, the bench times files it makes in memory. Use that for a before and after when you have no game.
 

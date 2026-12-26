@@ -13,7 +13,7 @@ Urtext knows how the engine stores a thing. The program that uses it, the *host*
 | lists, decrypts and decompresses archives, and mounts several over each other | finds the installed game and its folders |
 | sorts a folder's files into archives, and puts them in the engine's order | opens the files, through [`ReadAt`](../crates/base/read-at), and decides when they may be read |
 | tries each key it is given | finds, asks for, stores and hides keys |
-| reads a format that a game changed, when a field of `Departures` says so | knows which game made that change |
+| reads a format that a game changed, when a field of `PakDepartures` or `Departures` says so | knows which game made that change |
 | reads what an object states: a mesh's sections, a material's textures | knows what a texture or a part is for |
 | can be read from many threads | starts the threads |
 | | writes PNG, glTF or paks |
@@ -38,9 +38,9 @@ programs that open a texture want its small mips or none.
 **A reader takes an `Object`**, a reference to one object of a package, and returns `None` if it is of another class.
 Taking a header and bytes separately would let a host pair one package with another's bytes.
 
-**Properties borrow from the package; assets own their data.** One object can hold hundreds of thousands of names, and a
-string for each took half the time of reading it. A material or a skeleton is small, and is often kept after its package
-is closed.
+**Properties borrow their names from the package; assets own theirs.** One object can hold hundreds of thousands of
+names, and a string for each took half the time of reading it. A material or a skeleton is small, and is often kept
+after its package is closed.
 
 **Types that a reader returns can gain fields**, so they are `#[non_exhaustive]`. `Departures`, which a host fills in,
 is not: a new field then shows up in every host that lists them all.
@@ -50,8 +50,8 @@ target, or packed in the mesh's buffers for the GPU. They are decoded as they ar
 and most hosts want a few.
 
 **An error says whose fault it is.** `Refused::Unsupported` names a format that Urtext does not read.
-`Refused::Unmapped` names a type that the mappings lack. `Refused::Layout` names a value that cannot be right, so the
-file is probably damaged.
+`Refused::Unmapped` names a type that the mappings lack. `Refused::Layout` names a value that cannot be right: the file
+is damaged, or the game changed the format.
 
 ## Reading
 
@@ -59,9 +59,9 @@ file is probably damaged.
 hold, so a false size cannot reserve memory. A package whose objects overlap is refused, because reading each of them
 could cost its size many times over.
 
-**An index stays as the file stores it.** Most of a large game's index is text. A pak's paths are kept in one string, a
-container's table as its bytes, and entries are decoded when they are asked for. A map from path to entry would be
-simpler and use much more memory.
+**An index stays small.** Most of a large game's index is text, so an archive's paths are kept in one string. Entries
+stay as the file's bytes and are decoded when they are asked for. A map from path to entry would be simpler and use much
+more memory.
 
 **Paks and IoStore containers have separate readers under one table of paths.** They share decryption, filtering and
 decompression. One type for both would not fit: a container finds a chunk by its number, without a path, and a pak
@@ -69,8 +69,9 @@ cannot.
 
 **A version is recognised from the file.** Container packages rarely state one, and some releases share a number: 5.2
 with 5.3, and 5.7 with 5.8. Every layout that fits is tried, and a difference that only one release can have decides. If
-none does, the reader fails with `Refused::Unsure`, and the host can state the version. Always asking the host is not
-enough: it often does not know, and a wrong answer would read as a different package.
+none does, the reader fails with `Refused::Unsure`, and the host can state the version in `Departures::unstated`. An
+Unreal 4 package in a pak that states no version needs it. Always asking the host is not enough: it often does not know,
+and a wrong answer would read as a different package.
 
 **One walk reads every way of storing properties**: Unreal 4's tags, two forms in Unreal 5, and packages without names.
 A reader for each would repeat every value's layout four times. Where a tag states a value's length, an unknown value is
@@ -78,5 +79,5 @@ left unread and the next one still reads. Without a length the object is refused
 wrong bytes into values.
 
 **Zlib and Zstandard are other people's libraries**, [`zlib-rs`](https://crates.io/crates/zlib-rs) and Zstandard's own.
-Both are fast and long tested on hostile files. Oodle's codecs and LZ4 are decoded here. Only `urtext-blocks` names a
-codec, so one can be replaced without touching a reader.
+Both are fast and long tested on hostile files. Oodle's codecs and LZ4 are decoded here. Only `urtext-blocks` calls the
+decoders, so one can be replaced without touching a reader.

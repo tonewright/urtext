@@ -11,14 +11,14 @@ programs are not in the repository.
 | What | Compared with | Files | Result |
 | :--- | :--- | :--- | :--- |
 | Extracted files | CUE4Parse | the game, 5.8 | the same |
-| Packages in containers | the same packages in paks | 4.27, 5.4 to 5.6, and the game's converted by retoc | the same |
+| Packages in containers | the same packages in paks | 4.27, 5.4 to 5.6, and the game's converted by retoc | the same, except seven imports that the container names only by a hash |
 | Properties | the same objects with property names and without | 5.8 | 622 of 642 the same, 20 refused for a class or struct of unknown format |
 | Vectors, colours, rotations, GUIDs | CUE4Parse | 5.8 | the same |
 | Textures, every mip | CUE4Parse | the game, 5.8 | the same, except where [CUE4Parse's BC7Prep is wrong](BENCHMARKS.md#beside-cue4parse) |
-| Skeletal meshes | CUE4Parse | the game | the same positions, texture coordinates and indices; tangents and weights not compared |
+| Skeletal meshes | CUE4Parse | one character package in twelve of the game | the same positions, texture coordinates and indices; tangents and weights not compared |
 | Skeletal mesh, skeleton, morph target | CUE4Parse | one of 5.8 | the same |
-| Static meshes | CUE4Parse | the game, 5.5, 5.6, 5.8 | the same, but CUE4Parse removes spaces around a slot's name |
-| Materials | the same material in a pak and in a container | one of 5.6, two of 5.8 | the same |
+| Static meshes | CUE4Parse | one in four of the game's, 5.5, 5.6, 5.8 | the same, but CUE4Parse removes spaces around a slot's name |
+| Materials | the same material in its other form | one of 5.6, in a pak and in a container; two of 5.8, with property names and without | the same |
 | Shader libraries | the same library in a pak and in a container | 5.4, the lists only | the same |
 
 The game's morph targets, materials and shader libraries were read, but not compared with another tool.
@@ -30,6 +30,6 @@ The game's morph targets, materials and shader libraries were read, but not comp
 - Packages of 5.8 in paks, and Unreal 5 packages in paks with property names.
 - Textures, skeletal meshes, materials and shader libraries of 4.27, static meshes of 4.27 and 5.4, skeletal meshes of
   5.4 to 5.6, materials of 5.4 and 5.5, and an Unreal 5 static mesh with a LOD in a separate file.
-- The shaders inside an Unreal 5 shader library.
+- Shader libraries of 5.5 to 5.8, and the shaders inside any Unreal 5 library.
 - Morph targets packed for the GPU: one of two vertices, of 5.8, was the only one available. A target that packs its own
   movement, as 5.7 can, was not.

@@ -2,15 +2,13 @@
 name = "urtext-packages"
 version.workspace = true
 edition.workspace = true
-description = "Unreal Engine's cooked packages read without the engine, a pak's and a container's: names, imports and exports, and what its objects hold: any object's properties, a texture's levels, a skeletal or static mesh's sections and buffers, a skeleton, a material instance's textures, a shader library's maps and shaders"
+description = "Unreal Engine's cooked packages read without the engine, a pak's and a container's: names, imports and exports, and what its objects hold: any object's properties, a texture's levels, a skeletal or static mesh's sections and buffers, a skeleton, a material's or an instance's textures"
 license.workspace = true
 publish.workspace = true
 
 [dependencies]
 # A BC7 level Oodle Texture rearranged, put back.
 bc7prep.workspace = true
-# A shader library's shaders, each an LZ4 block.
-lz4-block.workspace = true
 # The properties of a game that ships its packages without their names.
 urtext-mappings.workspace = true
 # The number a container's package names another by.
@@ -21,8 +19,6 @@ urtext-names.workspace = true
 urtext-cursor.workspace = true
 
 [dev-dependencies]
-# A shader library read out of a pak.
-urtext-pak.workspace = true
 # The packages its tests read, made in memory.
 urtext-unreal-fixtures.workspace = true
 

@@ -9,6 +9,7 @@ use urtext_packages::{Departures, Mappings, Package, Scripts, Shared};
 
 use crate::apart::Apart;
 use crate::opened::{Opened, Work};
+use crate::shaders::Shaders;
 use crate::Worker;
 
 // What is read of a container's package at first: a block of it, which holds the header of most and the whole of many.
@@ -62,6 +63,11 @@ impl<S: ReadAt> Game<S> {
         };
         let work = Work { reader, path: held, objects, linked, bulk: Apart::new(".ubulk", bulk), optional: Apart::new(".uptnl", optional), unprep };
         Ok(Some(Opened { package, game: self, whole: whole.then_some(&header[..]), work }))
+    }
+
+    /// The shader library at `path`, a `.ushaderbytecode`; none where none is held there.
+    pub fn shaders<'w>(&'w self, path: &'w str, worker: &'w mut Worker) -> Result<Option<Shaders<'w, S>>, Refused> {
+        Shaders::of(&self.files, path, &mut worker.reader)
     }
 
     /// Names what `package` imports from the packages a container holds, read into `out`; one no container holds is passed by.

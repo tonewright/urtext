@@ -54,13 +54,15 @@ ordinary use.
 | List every package in the order they lie in | 676 ms | 179 ms |
 | Open the character files of the game, one resolution of textures | 552 ms | 66 ms |
 | The header of a made package of Unreal 4 in a pak: 80 names, 40 imports, 10 exports | 1.87 µs | 1.07 µs |
+| Look through 1 MB of noise for the hashes of 60,000 made shader maps | 11.0 ms | 5.7 ms |
 
-Names were strings of their own and are borrowed now; a struct's list grew as it was read and is given its room once, and
-each struct was looked up by its name in a table of those the engine writes its own way. The order of the packages took a
-search for each one's second file, which lies beside the first in the index. Each pak mounted searched every path held
-for those it deletes, which are looked up now. A header's lists grew as they were read, and have their
-room at once; that row is the median of 201 rounds. The tool's `show` over the character files takes 7.3 s on sixteen threads
-and 34 s on one.
+Names were strings of their own and are borrowed now; a struct's list grew as it was read and is given its room once,
+and each struct was looked up by its name in a table of those the engine writes its own way. The order of the packages
+took a search for each one's second file, which lies beside the first in the index. Each pak mounted searched every path
+held for those it deletes, which are looked up now. A header's lists grew as they were read, and have their room at
+once; that row is the median of 201 rounds. A shader map's hash was looked up in a table, and its first bits now say
+where in their order it would be. The tool's `show` over the character files takes 7.3 s on sixteen threads and 34 s on
+one.
 
 ## Urtext beside repak
 

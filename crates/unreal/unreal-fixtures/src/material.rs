@@ -208,7 +208,8 @@ fn structure(w: &mut W, name: &str, inner: &str, value: &[u8]) {
 fn cached(w: &mut W, scalars: &[&str], textures: &[(&str, i32)], unnamed: usize, misstated: bool) {
     let mut parameters = W::default();
     let names: [Vec<&str>; 3] = [scalars.to_vec(), Vec::new(), textures.iter().map(|(name, _)| *name).collect()];
-    for (at, names) in names.iter().enumerate() {
+    // The engine leaves out one that is empty.
+    for (at, names) in names.iter().enumerate().filter(|(_, names)| !names.is_empty()) {
         let mut infos = W::default();
         for name in names {
             info_fields(&mut infos, name);
@@ -300,6 +301,6 @@ mod tests {
         assert_eq!(names(Material { class: "MaterialInstanceConstant", textures: vec![("NormalMap", -6)], ..Material::default() }), ["NormalMap"]);
         let refused = |material: Material| read(material).err();
         let layout = Refused::Layout;
-        assert_eq!([refused(Material { unnamed: 1, ..master.clone() }), refused(Material { misstated: true, ..master })], [Some(layout("a material's texture defaults, named otherwise than they are listed")), Some(layout("an array of objects"))]);
+        assert_eq!([refused(Material { unnamed: 1, ..master.clone() }), refused(Material { misstated: true, ..master })], [Some(layout("a material's texture defaults, named otherwise than they are listed")), Some(layout("a material's texture defaults"))]);
     }
 }

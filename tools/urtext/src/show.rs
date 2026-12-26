@@ -4,7 +4,7 @@
 use std::io::Write;
 
 use given::in_turn;
-use urtext_unreal::{game_path, properties, rows, Export, Game, Loaded, Lod, Package, Place, Property, ReadAt, Reference, Refused, SkeletalMesh, Slot, StaticMesh, Texture, Value, Worker};
+use urtext_unreal::{game_path, properties, rows, Export, Game, Loaded, Lod, MaterialInstance, Package, Place, Property, ReadAt, Reference, Refused, SkeletalMesh, Slot, StaticMesh, Texture, Value, Worker};
 
 use crate::json::Json;
 use crate::Done;
@@ -66,6 +66,22 @@ fn held<S>(json: &mut Json, path: &str, loaded: &Loaded<S>) -> bool {
         }
     });
     refused |= seen(json, "texture", Texture::read(package, objects), texture);
+    refused |= seen(json, "material", MaterialInstance::read(package, objects), |json, material| {
+        if let Some(parent) = &material.parent {
+            reference(json.name("parent"), package, parent);
+        }
+        json.name("textures").array(|json| {
+            for bound in &material.textures {
+                json.object(|json| {
+                    json.name("name").text(&bound.name);
+                    if let Some(texture) = &bound.texture {
+                        reference(json.name("texture"), package, texture);
+                    }
+                });
+            }
+        });
+        json.name("switches").object(|json| material.switches.iter().for_each(|(name, on)| json.name(name).plain(on)));
+    });
     refused |= seen(json, "skeletal mesh", SkeletalMesh::read(package, objects), |json, mesh| {
         slots(json, &mesh.slots);
         json.name("bones").array(|json| mesh.skeleton.iter().for_each(|bone| json.text(&bone.name)));
@@ -228,7 +244,7 @@ fn place(json: &mut Json, place: Place) {
 mod tests {
     use super::*;
     use urtext_unreal::{archives, Departures, Keys, Mounted, PakDepartures};
-    use urtext_unreal_fixtures::{data_table, header_len, pak, package as cooked, texture, Bulk, Export, File};
+    use urtext_unreal_fixtures::{data_table, header_len, pak, package as cooked, texture, Bulk, Export, File, Material};
 
     #[test]
     fn a_package_is_a_line_of_what_it_holds_or_of_why_that_is_not_read() {
@@ -236,17 +252,20 @@ mod tests {
         let data = texture(false, None, &[(64, Bulk::Ubulk { at: 0, len: 90, fixed: false }), (32, Bulk::Unused)], false, header_len(1));
         let (uasset, uexp) = cooked(&[Export { class: -1, outer: 0, name: "T_Skin", flags: 0, data }], 1, 522, None);
         let (table, rows) = data_table("Hat", &[("101", "/Game/Body/SK_Hat.SK_Hat")]);
-        let files = [stored("Client/Content/T.uasset", uasset.clone()), stored("Client/Content/T.uexp", uexp), stored("Client/Content/Lone.uasset", uasset), stored("Client/Content/D.uasset", table), stored("Client/Content/D.uexp", rows)];
+        let (hair, set) = Material { class: "MaterialInstanceConstant", parent: -2, textures: vec![("BaseColor", -4), ("NormalMap", 0)], switches: vec![("NormalMap", true, true)], ..Material::default() }.package();
+        let files = [stored("Client/Content/T.uasset", uasset.clone()), stored("Client/Content/T.uexp", uexp), stored("Client/Content/Lone.uasset", uasset), stored("Client/Content/D.uasset", table), stored("Client/Content/D.uexp", rows), stored("Client/Content/M.uasset", hair), stored("Client/Content/M.uexp", set)];
         let mut mounted = Mounted::default();
         let archive = archives([("a.pak".to_string(), pak(&files, false, None).bytes)]).remove(0);
         archive.open(&Keys::default(), PakDepartures::STOCK, &|_: &str| true).expect("opens");
         mounted.mount(archive);
         let mut out = Vec::new();
         let Done { found, refused } = packages(&Game::new(mounted, Departures::STOCK), 2, &mut out).expect("written");
-        assert_eq!((found, refused), (3, 1));
+        assert_eq!((found, refused), (4, 1));
         let lines = String::from_utf8(out).expect("text");
-        let [table, lone, texture] = lines.lines().collect::<Vec<_>>()[..] else { panic!("{lines}") };
+        let [table, lone, hair, texture] = lines.lines().collect::<Vec<_>>()[..] else { panic!("{lines}") };
         assert!(table.ends_with(r#""class":"DataTable","properties":{"RowStruct":null},"rows":{"101":{"Count":1,"Hat":"/Game/Body/SK_Hat.SK_Hat"}}}]}"#), "{table}");
+        assert!(hair.contains(r#""material":{"parent":{"package":"/Game/Body/MI_Base","name":"MI_Base","class":"MaterialInstanceConstant"},"#), "{hair}");
+        assert!(hair.ends_with(r#""textures":[{"name":"BaseColor","texture":{"package":"/Game/Body/T_Hair_D","name":"T_Hair_D","class":"Texture2D"}},{"name":"NormalMap"}],"switches":{"NormalMap":true}}}"#), "{hair}");
         assert_eq!(lone, r#"{"file":"Client/Content/Lone.uasset","refused":"it ends before what it states"}"#);
         assert!(texture.starts_with(r#"{"file":"Client/Content/T.uasset","package":"/Game/T","imports":["#), "{texture}");
         assert!(texture.ends_with(r#""texture":{"format":"PF_BC7","srgb":true,"levels":[{"width":64,"height":64,"held":".ubulk","bytes":90},{"width":32,"height":32,"held":null}]}}"#), "{texture}");

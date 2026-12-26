@@ -1,0 +1,24 @@
+[package]
+name = "urtext-shaders"
+version.workspace = true
+edition.workspace = true
+description = "Unreal Engine's shader libraries read without the engine, a file's and a container's: which shaders each shader map holds, each shader's code, and what an Unreal 4 shader binds"
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+# The codecs a library's code is in.
+urtext-blocks.workspace = true
+# How the engine writes a library, one read by range, and why one is not read.
+urtext-cursor.workspace = true
+# What names the chunk a group of shaders lies in.
+urtext-ids.workspace = true
+
+[dev-dependencies]
+# A shader library read out of a pak.
+urtext-pak.workspace = true
+# The libraries its tests read, made in memory.
+urtext-unreal-fixtures.workspace = true
+
+[lints]
+workspace = true

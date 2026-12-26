@@ -19,6 +19,7 @@ urtext-packages.workspace = true
 urtext-iostore.workspace = true
 urtext-mounted.workspace = true
 urtext-pak.workspace = true
+urtext-shaders.workspace = true
 urtext-unreal.workspace = true
 # The files that are spoilt, and the key of the encrypted ones.
 urtext-unreal-fixtures.workspace = true

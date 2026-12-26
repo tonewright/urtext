@@ -48,6 +48,7 @@ urtext-names = { path = "crates/unreal/names" }
 urtext-cursor = { path = "crates/unreal/cursor" }
 urtext-packages = { path = "crates/unreal/packages" }
 urtext-pak = { path = "crates/unreal/pak" }
+urtext-shaders = { path = "crates/unreal/shaders" }
 urtext-unreal = { path = "crates/unreal/unreal" }
 urtext-unreal-fixtures = { path = "crates/unreal/unreal-fixtures" }
 

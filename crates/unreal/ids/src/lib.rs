@@ -1,7 +1,11 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The numbers an IoStore container tells packages and their objects by, each a hash of its name.
+//! What an IoStore container tells packages, their objects and its chunks by.
+
+mod chunk;
+
+pub use chunk::{ChunkId, ChunkKind};
 
 /// The number a container knows a package by: [`hashed`] of the path the game names it by.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]

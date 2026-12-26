@@ -38,3 +38,8 @@ fn a_material_keeping_no_maps_has_none_and_one_whose_maps_are_frozen_otherwise_i
     miscounted[0] = 2;
     assert!(read(miscounted, &DEPARTING).1.is_err());
 }
+
+#[test]
+fn a_texture_resource_is_its_inline_maps_entry_at_half_its_place_and_a_samplers_is_none() {
+    assert_eq!([0, 14, 15].map(crate::parameter_of), [Some(0), Some(7), None]);
+}

@@ -58,6 +58,11 @@ pub fn most(stored: u64) -> u64 {
     (stored / QUANTUM_LEAST).saturating_mul(QUANTUM as u64).saturating_add(stored)
 }
 
+/// Whether `packed` begins as a block of one of these codecs does. Bytes of another kind may too.
+pub fn marked(packed: &[u8]) -> bool {
+    Header::read(packed, &mut 0).is_ok()
+}
+
 // A codec of the family. All cut a block into the same quanta and chunks and pack their streams alike, and differ in how a
 // chunk states its runs: each is a module whose `chunk` makes one.
 #[derive(Clone, Copy, Default)]

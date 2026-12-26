@@ -112,6 +112,14 @@ music an urtext is an edition that gives a score as its composer wrote it.
     `#[non_exhaustive]`: a host matches what it knows and says what it does with the rest. Departures, which a host
     states, are not, so a new one shows in every host that spells them all out.
 
+21. **A shader library is one type, wherever its code lies.** A file keeps each shader after its list; an Unreal 5
+    container keeps them in chunks, a group packed as one. The list is read by range as any file is, and the code
+    through a `ShaderCode`, which a `Game` gives for either, so a host that could not reach a container's chunks does
+    not compile. Neither form states its codec or how long a hash is: a block is told by the mark it begins with, and
+    is LZ4's where it has none or does not decode as marked; the length is the one its arrays add up by, 20 bytes or,
+    from 5.8 on, 8. Against a type for each: what a library is asked, which map a hash names and which shaders it
+    holds, is the same, and a host would write its search twice.
+
 ## Steps
 
 | Step | Lands | Gate |
@@ -150,7 +158,10 @@ Unity reader is marked early until it meets the same rows.
 
 Not read yet, and asked by the bar:
 
-- **A master material Unreal 5 cooked**, and its shader libraries.
+- **The shader maps a material Unreal 5 cooked keeps**, whose frozen layout each release changes, and what a shader of its
+  binds. A library finds a map by the hash the material's bytes hold (`maps_in`), as in Unreal 4;
+  that has been tried on no game of Unreal 5.
+
 - **A morph target's movement packed for the graphics card**, as Unreal 5 cooks it for a computer: how many vertices it moves
   and in which sections is read, how far is not.
 - **An object of a class its package makes**, as a game's editor does, in a package without property names: the class says

@@ -5,9 +5,9 @@ use std::io::{Error, ErrorKind};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
 use std::sync::Arc;
 
-use crate::{archives, Departures, Game, Keys, Mappings, Mounted, PackageId, PakDepartures, ReadAt, Reference, Refused, StaticMesh, Texture, Worker};
+use crate::{archives, Departures, Game, Keys, Mappings, Mounted, PackageId, PakDepartures, ReadAt, Reference, Refused, ShaderLibrary, StaticMesh, Texture, Worker};
 use urtext_unreal_fixtures::{
-    container, five_mappings, header_len, listing, package, pak, scripts, texture, Bulk, Bundle, Cooked, Engine, Export, File, Filed, Held, Shelving, Shown, StillBuffers, StillMesh, BULK_START, FIVE_NAMES,
+    container, five_mappings, header_len, listing, package, pak, scripts, texture, Bulk, Bundle, Cooked, Engine, Export, File, Filed, Held, Packing, Shelved, Shelving, Shown, StillBuffers, StillMesh, BULK_START, FIVE_NAMES,
 };
 
 #[derive(Clone)]
@@ -197,4 +197,32 @@ fn a_container_whose_files_fail_to_read_once_reads_the_next_time() {
         let opened = game.package("Client/Content/Body/Top.uasset", &mut worker).expect("reads").expect("held");
         assert_eq!(opened.package.class(&opened.package.exports()[0]), Some("StaticMesh"));
     }
+}
+
+#[test]
+fn a_shader_library_gives_a_maps_code_from_a_container_as_from_a_pak() {
+    const PATH: &str = "Client/Content/ShaderArchive-Client.ushaderbytecode";
+    let shaders: Vec<_> = (0..4u8).map(|n| (vec![n; 9_000 + usize::from(n)], 3)).collect();
+    let of = Shelved { maps: vec![(vec![7; 20], vec![1, 3])], shaders: shaders.clone(), packing: Some(Packing::Oodle) };
+    let (list, groups) = of.grouped(&[vec![0, 1], vec![2, 3]]);
+    let chunk = |id, path, data| Cooked { id, path, data, compressed: false };
+    let library = |groups: Vec<([u8; 12], Vec<u8>)>| {
+        let mut chunks = vec![chunk([[5; 11].as_slice(), &[8]].concat().try_into().expect("twelve"), Some(PATH), list.clone())];
+        chunks.extend(groups.into_iter().map(|(id, data)| chunk(id, None, data)));
+        let (toc, mut parts) = container(&chunks, &Shelving::default());
+        game([("a.utoc".into(), Disk::holding(toc)), ("a.ucas".into(), Disk::holding(parts.remove(0)))], Departures::STOCK)
+    };
+    let packed = game([("a.pak".into(), Disk::holding(pak(&[stored(PATH, of.filed())], false, None).bytes))], Departures::STOCK);
+    let mut worker = Worker::default();
+    for game in [packed, library(groups.clone())] {
+        let mut code = game.shaders(PATH, &mut worker).expect("reads").expect("held");
+        let (library, mut got) = (ShaderLibrary::read(&mut code).expect("reads"), Vec::new());
+        library.fetch(&mut code, library.shaders(library.map(&[7; 20]).expect("held")), &mut |n, bytes| got.push((n, bytes.to_vec()))).expect("fetches");
+        assert_eq!(got, [1, 3].map(|n| (n as u32, shaders[n].0.clone())));
+        assert!(game.shaders("Client/Content/Other.ushaderbytecode", &mut worker).expect("reads").is_none());
+    }
+    let missing = library(groups[..1].to_vec());
+    let mut code = missing.shaders(PATH, &mut worker).expect("reads").expect("held");
+    let library = ShaderLibrary::read(&mut code).expect("reads");
+    assert_eq!(library.fetch(&mut code, &[3], &mut |_, _| ()), Err(Refused::Layout("a group of shaders no container holds")));
 }

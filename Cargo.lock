@@ -238,6 +238,7 @@ dependencies = [
  "urtext-mounted",
  "urtext-packages",
  "urtext-pak",
+ "urtext-shaders",
  "urtext-unreal",
  "urtext-unreal-fixtures",
 ]
@@ -332,12 +333,10 @@ name = "urtext-packages"
 version = "0.1.0"
 dependencies = [
  "bc7prep",
- "lz4-block",
  "urtext-cursor",
  "urtext-ids",
  "urtext-mappings",
  "urtext-names",
- "urtext-pak",
  "urtext-unreal-fixtures",
 ]
 
@@ -353,6 +352,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "urtext-shaders"
+version = "0.1.0"
+dependencies = [
+ "urtext-blocks",
+ "urtext-cursor",
+ "urtext-ids",
+ "urtext-pak",
+ "urtext-unreal-fixtures",
+]
+
+[[package]]
 name = "urtext-unreal"
 version = "0.1.0"
 dependencies = [
@@ -360,6 +370,7 @@ dependencies = [
  "urtext-mounted",
  "urtext-names",
  "urtext-packages",
+ "urtext-shaders",
  "urtext-unreal-fixtures",
 ]
 

@@ -2,11 +2,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use read_at::ReadAt;
+use urtext_ids::{ChunkId, ChunkKind};
 use urtext_cursor::{Guid, Refused};
 use urtext_index::{region, Keep, Key, Keys, Paths};
 
 use crate::directory::walk;
-use crate::id::{ChunkId, ChunkKind};
 use crate::table::Table;
 
 /// A chunk of a container.

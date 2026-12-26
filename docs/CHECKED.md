@@ -24,6 +24,17 @@ without, stating the version and not, 280 in all: each read, every export at its
 5.3, 5.7 or 5.8 was at hand, nor one with property names; 5.8's longer imports, which retoc does not write, are read
 from files made here alone. Of the game, what the tool shows of every character package is as it was to the byte.
 
+## Materials and shader libraries of Unreal 5
+
+A shader library Unreal 5.4 cooked, which retoc keeps as a file and as a container's chunk, lists the same from both:
+every shader map by its hash, its shaders and their stages; the chunk of a second reads too. Both are lists alone, so
+no shader's code of Unreal 5 has been decoded but what files made here hold, by Oodle, LZ4, Zlib, Zstandard and none.
+That a hash is 8 bytes from 5.8 on is CUE4Parse's word. The one material at hand, cooked by 5.6, gives the same from
+its two forms: three parameters, each with the texture its name says, read by mappings written by hand from its bytes,
+as none of 5.6 were at hand. Of the game, every shader map and a sample of the shaders of each library read as they
+did, and so did every
+character's material; a few once refused, as they leave an empty list of parameters out, read now.
+
 ## Properties with names and without
 
 CUE4Parse keeps for its own tests the same packages cooked by Unreal 5.8 twice, with property names and without, and

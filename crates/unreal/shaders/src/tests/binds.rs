@@ -11,7 +11,7 @@ fn table(words: &[u32]) -> Vec<u8> {
     out
 }
 
-pub(super) fn head(textures: &[u32]) -> Vec<u8> {
+fn head(textures: &[u32]) -> Vec<u8> {
     let mut out = 0x11u32.to_le_bytes().to_vec();
     out.extend(table(&[0, 0, END]));
     out.extend(table(&[2, 0, 0x0000_0100, END]));
@@ -21,7 +21,7 @@ pub(super) fn head(textures: &[u32]) -> Vec<u8> {
     out
 }
 
-pub(super) fn tail(names: &[&str]) -> Vec<u8> {
+fn tail(names: &[&str]) -> Vec<u8> {
     let mut entry = (names.len() as u32).to_le_bytes().to_vec();
     for name in names {
         entry.extend((name.len() as u32 + 1).to_le_bytes());
@@ -61,9 +61,4 @@ fn a_shader_whose_tables_stop_short_of_its_container_or_bind_an_unnamed_buffer_i
 #[test]
 fn a_shader_binding_no_texture_from_a_buffer_has_none() {
     assert_eq!(texture_binds(&[0; 24], &tail(&[])), Ok(Vec::new()));
-}
-
-#[test]
-fn a_texture_resource_is_its_inline_maps_entry_at_half_its_place_and_a_samplers_is_none() {
-    assert_eq!([0, 14, 15].map(crate::parameter_of), [Some(0), Some(7), None]);
 }

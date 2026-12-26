@@ -23,6 +23,13 @@ pub struct InlineMap {
     pub textures: Vec<Option<String>>,
 }
 
+/// The place among a material's inline shader map's textures ([`InlineMap::textures`]) of the material resource
+/// `resource` a shader's bind names: each texture's resource is followed by its sampler's, so resource `2k` is texture `k`; none
+/// for a sampler's.
+pub fn parameter_of(resource: u32) -> Option<usize> {
+    resource.is_multiple_of(2).then_some(resource as usize / 2)
+}
+
 /// The shader maps the cooked material whose export's bytes are `data` keeps inline; none where it
 /// keeps none, refused where the package's [`crate::Departures`] do not say how its engine froze them.
 pub fn inline_maps(package: &Package, data: &[u8]) -> Result<Vec<InlineMap>, Refused> {

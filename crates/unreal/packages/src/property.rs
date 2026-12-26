@@ -4,7 +4,7 @@
 use crate::stated::{each, head, Held, Of, Word};
 use crate::typed::{Kind, Nodes, Shape};
 use crate::value::Walk;
-use crate::{Export, Package};
+use crate::{Export, Package, Value};
 use urtext_cursor::{Cursor, Refused};
 use urtext_names::one_name;
 
@@ -76,6 +76,12 @@ impl<'p> Tag<'_, 'p> {
             (Shape::Plain("NameProperty"), None) => Ok("None".to_string()),
             _ => Err(Refused::Layout("a name property")),
         }
+    }
+
+    /// It, read whole; none where every byte of it is zero.
+    pub(crate) fn value(&self, package: &'p Package) -> Result<Option<Value<'p>>, Refused> {
+        let Some(value) = self.value else { return Ok(None) };
+        Walk::new(package, value.len()).read(&mut Cursor::new(value), self.kind, 0).map(Some)
     }
 
     pub(crate) fn boolean(&self) -> Result<bool, Refused> {

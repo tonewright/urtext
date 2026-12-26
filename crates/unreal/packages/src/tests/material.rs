@@ -1,9 +1,9 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use urtext_unreal_fixtures::{Material, Named};
+use urtext_unreal_fixtures::{nameless, scripts, Bundle, Engine, Filed, Master, Material, Named, Typed};
 use super::DEPARTING;
-use crate::{MaterialInstance, Package, Reference, Refused, TextureParameter};
+use crate::{Departures, Mappings, MaterialInstance, Package, Reference, Refused, Scripts, Shared, TextureParameter};
 
 fn read(material: Material) -> Option<MaterialInstance> {
     let (uasset, uexp) = material.package();
@@ -75,5 +75,57 @@ fn a_material_overrides_nothing_binds_each_texture_parameters_default_by_its_thi
     let (uasset, uexp) = unnamed.package();
     assert!(matches!(MaterialInstance::read(&Package::read(&uasset, &DEPARTING).expect("reads"), &uexp), Err(Refused::Layout(_))));
     let (uasset, uexp) = Material { class: "Material", cached: Some((Vec::new(), vec![("NormalMap", -6)])), misstated: true, ..Material::default() }.package();
-    assert_eq!(MaterialInstance::read(&Package::read(&uasset, &DEPARTING).expect("reads"), &uexp), Err(Refused::Layout("an array of objects")));
+    assert_eq!(MaterialInstance::read(&Package::read(&uasset, &DEPARTING).expect("reads"), &uexp), Err(Refused::Layout("a material's texture defaults")));
+}
+
+#[test]
+fn a_material_of_unreal_5_binds_each_texture_parameters_default_by_the_path_it_lists_after_its_properties() {
+    let (five, _, _) = scripts(&["/Script/Engine", "/Script/Engine/Material"]);
+    let (scripts, mappings) = (Scripts::read(&five).expect("reads"), Mappings::read(&Master::mappings().bytes()).expect("reads"));
+    let read = |master: &Master| {
+        let bytes = master.bundle().bytes();
+        let shared = Shared { scripts: Some(&scripts), imported: None };
+        MaterialInstance::read(&Package::in_container(&bytes, shared, &Departures::STOCK).expect("reads").mapped(&mappings), &bytes)
+    };
+    let felt = Reference::Imported { class: None, package: "/Game/Hats/T_Felt".into(), name: "T_Felt".into() };
+    let parameter = |name: &str, texture| TextureParameter { name: name.into(), texture };
+    let kinds = [(Engine::Five0, true, 1004), (Engine::Five0, false, 1004), (Engine::Five3, true, 1009), (Engine::Five4, false, 1012), (Engine::Five6, false, 1018)];
+    for (engine, named, version) in kinds {
+        let master = |textures, unnamed| Master { engine, named, scalars: vec!["Roughness"], textures, unnamed };
+        let bound = MaterialInstance { parent: None, textures: vec![parameter("BaseColor", Some(felt.clone())), parameter("NormalMap", None)], switches: vec![], master: true };
+        let whole = master(vec![("BaseColor", true), ("NormalMap", false)], 0);
+        assert_eq!(read(&whole), Ok(Some(bound.clone())), "{engine:?} {named}");
+        let (uasset, uexp) = whole.bundle().filed(&Filed::of(version));
+        assert_eq!(MaterialInstance::read(&Package::read(&uasset, &Departures::STOCK).expect("reads").mapped(&mappings), &uexp), Ok(Some(bound)), "{engine:?} {named} in a pak");
+        assert_eq!(read(&master(vec![], 0)), Ok(Some(MaterialInstance { master: true, ..MaterialInstance::default() })), "{engine:?} {named}");
+        let mut none = whole.bundle();
+        none.exports[0].data = [&none.exports[0].data[..whole.properties()], &[0; 8]].concat();
+        assert_eq!(MaterialInstance::read(&Package::in_container(&none.bytes(), Shared { scripts: Some(&scripts), imported: None }, &Departures::STOCK).expect("reads").mapped(&mappings), &none.bytes()), Ok(Some(MaterialInstance { master: true, ..MaterialInstance::default() })), "one that keeps nothing of them");
+        assert_eq!(read(&master(vec![("BaseColor", true)], 1)), Err(Refused::Layout("a material's texture defaults, named otherwise than they are listed")), "{engine:?} {named}");
+    }
+}
+
+#[test]
+fn a_materials_parameters_of_nothing_but_zeros_are_none_and_a_list_of_them_that_does_not_read_is_refused() {
+    let (five, _, _) = scripts(&["/Script/Engine", "/Script/Engine/Material"]);
+    let mut usmap = Master::mappings();
+    usmap.structs[0].3 = vec![(0, 1, "CachedExpressionData", Typed::Struct("Cached"))];
+    usmap.structs.push(("Cached", None, 1, vec![(0, 1, "Parameters", Typed::Struct("MaterialCachedExpressionData"))]));
+    let (scripts, mappings) = (Scripts::read(&five).expect("reads"), Mappings::read(&usmap.bytes()).expect("reads"));
+    let master = |named| Master { engine: Engine::Five0, named, scalars: vec![], textures: vec![], unnamed: 0 }.bundle();
+    let read = |bundle: Bundle| {
+        let bytes = bundle.bytes();
+        MaterialInstance::read(&Package::in_container(&bytes, Shared { scripts: Some(&scripts), imported: None }, &Departures::STOCK).expect("reads").mapped(&mappings), &bytes)
+    };
+    for zeros in [nameless(&[(0, true)]), [nameless(&[(0, false)]), nameless(&[(0, true)])].concat()] {
+        let mut bundle = master(false);
+        bundle.exports[0].data = [zeros, vec![0; 8]].concat();
+        assert_eq!(read(bundle), Ok(Some(MaterialInstance { master: true, ..MaterialInstance::default() })));
+    }
+    let mut bundle = master(true);
+    let set = bundle.names.iter().position(|name| *name == "SetProperty").expect("a name") as u32 + 1;
+    let data = &mut bundle.exports[0].data;
+    let at = data.windows(8).rposition(|held| held == [set.to_le_bytes(), [0; 4]].concat()).expect("a set") + 8;
+    data[at..at + 4].fill(0xff);
+    assert_eq!(read(bundle), Err(Refused::Layout("a material's texture defaults")));
 }

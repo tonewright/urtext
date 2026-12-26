@@ -34,7 +34,8 @@ pub enum ChunkKind {
 const SHARED: [ChunkKind; 4] = [ChunkKind::Package, ChunkKind::Bulk, ChunkKind::OptionalBulk, ChunkKind::MappedBulk];
 
 impl ChunkKind {
-    pub(crate) fn told(number: u8, renumbered: bool) -> ChunkKind {
+    /// The kind a container gives `number`, `renumbered` from Unreal 5 on.
+    pub fn told(number: u8, renumbered: bool) -> ChunkKind {
         let first = if renumbered { 1 } else { 2 };
         if let Some(&kind) = number.checked_sub(first).and_then(|n| SHARED.get(n as usize)) {
             return kind;
@@ -54,7 +55,8 @@ impl ChunkKind {
         }
     }
 
-    pub(crate) fn number(self, renumbered: bool) -> Option<u8> {
+    /// The number a container gives it, as [`ChunkKind::told`] takes it; none where one so numbered has none.
+    pub fn number(self, renumbered: bool) -> Option<u8> {
         match self {
             ChunkKind::Other(number) => Some(number),
             _ => (0..=12).find(|&number| ChunkKind::told(number, renumbered) == self),

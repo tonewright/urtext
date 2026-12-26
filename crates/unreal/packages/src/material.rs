@@ -3,11 +3,19 @@
 
 use crate::property::{self, Tag};
 use crate::stated::Of;
-use crate::{Package, Reference};
+use crate::value::Walk;
+use crate::{Export, Package, Property, Reference, Value};
 use urtext_cursor::{Cursor, Refused};
+use urtext_names::one_name;
 
 const CLASS: &str = "MaterialInstanceConstant";
 const MASTER: &str = "Material";
+
+// Which of a material's parameters its textures are, as it lists them by type: after its scalars and its vectors, and in
+// Unreal 5 its vectors of doubles.
+const FOURS_TEXTURES: u32 = 2;
+const FIVES_TEXTURES: u32 = 3;
+const DEFAULTS: Refused = Refused::Layout("a material's texture defaults");
 
 /// The classes a material's package exports one of: an instance, or the material it overrides.
 pub const CLASSES: [&str; 2] = [CLASS, MASTER];
@@ -45,11 +53,11 @@ impl MaterialInstance {
         CLASSES.iter().any(|class| package.exported(class).is_some())
     }
 
-    /// The material instance or material `package` exports, read from its `uexp`; none where it exports neither.
+    /// The material instance or material `package` exports, read from its `uexp`; none where it exports neither. A material
+    /// that says it keeps nothing of its parameters, as one of Unreal 5 may, is one without textures.
     pub fn read(package: &Package, uexp: &[u8]) -> Result<Option<MaterialInstance>, Refused> {
         if let Some(export) = package.exported(MASTER) {
-            package.four()?;
-            return master(package.data(export, uexp)?, package, property::of(package, export)).map(Some);
+            return master(package.data(export, uexp)?, package, export).map(Some);
         }
         let Some(export) = package.exported(CLASS) else { return Ok(None) };
         let mut instance = MaterialInstance::default();
@@ -82,43 +90,86 @@ fn referred(package: &Package, index: i32) -> Option<Reference<'static>> {
     package.reference(index).map(Reference::into_owned)
 }
 
-fn master(data: &[u8], package: &Package, of: Of) -> Result<MaterialInstance, Refused> {
-    let (mut entries, mut defaults): (Vec<Vec<String>>, Vec<i32>) = (Vec::new(), Vec::new());
-    property::stated(&mut Cursor::new(data), package, of, |tag| {
-        if !tag.is(package, "CachedExpressionData") {
-            return Ok(());
-        }
-        tag.fields(package, |cached| {
-            if !cached.is(package, "Parameters") {
-                return Ok(());
-            }
-            cached.fields(package, |field| {
-                if field.is(package, "RuntimeEntries") {
-                    let mut names = Vec::new();
-                    field.fields(package, |entry| {
-                        if entry.is(package, "ParameterInfos") {
-                            entry.elements(package, |element| {
-                                names.push(info(&element, package)?.unwrap_or_default());
-                                Ok(())
-                            })?;
-                        }
-                        Ok(())
-                    })?;
-                    entries.push(names);
-                } else if field.is(package, "TextureValues") {
-                    defaults = field.objects()?;
-                }
-                Ok(())
-            })
-        })
-    })?;
-    // The engine lists a material's runtime parameters by type, scalars, vectors, then textures.
-    let names = entries.get(2).cloned().unwrap_or_default();
-    if names.len() != defaults.len() {
+fn master(data: &[u8], package: &Package, export: &Export) -> Result<MaterialInstance, Refused> {
+    let (cached, runtime) = (cached(&mut Cursor::new(data), package, export)?, if package.versions.five() { FIVES_TEXTURES } else { FOURS_TEXTURES });
+    // Unreal 4 keeps what is cached of its parameters in a struct of its own.
+    let cached = match value(&cached, "Parameters", 0) {
+        Some(_) => structure(package, &cached, "Parameters", 0)?.unwrap_or_default(),
+        None => &cached,
+    };
+    let infos = match structure(package, cached, "RuntimeEntries", runtime)? {
+        Some(entry) => [listed(entry, "ParameterInfoSet")?, listed(entry, "ParameterInfos")?].concat(),
+        None => Vec::new(),
+    };
+    let defaults = listed(cached, "TextureValues")?;
+    if infos.len() != defaults.len() {
         return Err(Refused::Layout("a material's texture defaults, named otherwise than they are listed"));
     }
-    let textures = names.into_iter().zip(defaults).map(|(name, texture)| TextureParameter { name, texture: referred(package, texture) }).collect();
-    Ok(MaterialInstance { parent: None, textures, switches: Vec::new(), master: true })
+    let named = |info: &Value| match info {
+        Value::Struct(info) => match value(info, "Name", 0) {
+            Some(Value::Name(name)) => Ok(name.to_string()),
+            _ => Err(DEFAULTS),
+        },
+        _ => Err(DEFAULTS),
+    };
+    let textures = infos.iter().zip(defaults).map(|(info, default)| Ok(TextureParameter { name: named(info)?, texture: bound(default)? }));
+    Ok(MaterialInstance { parent: None, textures: textures.collect::<Result<_, Refused>>()?, switches: Vec::new(), master: true })
+}
+
+// What the engine keeps of a material's expressions: a property in Unreal 4, and after them all in Unreal 5.
+fn cached<'p>(c: &mut Cursor, package: &'p Package, export: &Export) -> Result<Vec<Property<'p>>, Refused> {
+    let mut held = None;
+    property::tagged(c, package, export, |tag| {
+        if tag.is(package, "CachedExpressionData") {
+            held = Some(tag.value(package)?.unwrap_or(Value::Struct(Vec::new())));
+        }
+        Ok(())
+    })?;
+    match held {
+        Some(Value::Struct(held)) => Ok(held),
+        Some(_) => Err(DEFAULTS),
+        None if package.versions.five() && c.bool()? => {
+            let schema = package.mappings.and_then(|mappings| mappings.schema("MaterialCachedExpressionData"));
+            Walk::new(package, c.left()).fields(c, Of { schema, object: false }, 0)
+        }
+        None => Ok(Vec::new()),
+    }
+}
+
+fn value<'v, 'p>(held: &'v [Property<'p>], name: &str, index: u32) -> Option<&'v Value<'p>> {
+    held.iter().find(|property| property.index == index && one_name(&property.name, name)).map(|property| &property.value)
+}
+
+// The struct `held` states as `name`, none where it states none: every value of it is then the engine's own.
+fn structure<'v, 'p>(package: &Package, held: &'v [Property<'p>], name: &str, index: u32) -> Result<Option<&'v [Property<'p>]>, Refused> {
+    match value(held, name, index) {
+        Some(Value::Struct(fields)) => Ok(Some(fields)),
+        None => Ok(None),
+        // One of nothing but zeros; where a tag stated it, one that did not read.
+        Some(Value::Unread(_)) if package.unversioned => Ok(None),
+        Some(_) => Err(DEFAULTS),
+    }
+}
+
+fn listed<'v, 'p>(held: &'v [Property<'p>], name: &str) -> Result<&'v [Value<'p>], Refused> {
+    match value(held, name, 0) {
+        Some(Value::Array(elements)) => Ok(elements),
+        None => Ok(&[]),
+        Some(_) => Err(DEFAULTS),
+    }
+}
+
+// A parameter's default: an object in Unreal 4, and in Unreal 5 the path of one, which its package may not import.
+fn bound(default: &Value) -> Result<Option<Reference<'static>>, Refused> {
+    match default {
+        Value::Object(texture) => Ok(texture.clone().map(Reference::into_owned)),
+        Value::Soft(path) if path.is_empty() || path == "None" => Ok(None),
+        Value::Soft(path) => {
+            let (package, name) = path.split_once('.').ok_or(DEFAULTS)?;
+            Ok(Some(Reference::Imported { class: None, package: package.to_string().into(), name: name.to_string().into() }))
+        }
+        _ => Err(DEFAULTS),
+    }
 }
 
 fn switch(element: &Tag, package: &Package) -> Result<Option<(String, bool)>, Refused> {

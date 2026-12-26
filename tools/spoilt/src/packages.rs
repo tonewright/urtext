@@ -5,7 +5,8 @@ use std::borrow::Cow;
 use std::sync::LazyLock;
 
 use urtext_iostore::Header;
-use urtext_packages::{dxgi, find, inline_maps, parameter_of, properties, rows, texture_binds, Departures, Frozen, Lod, Mappings, MaterialInstance, Package, PackageId, Payloads, Scripts, ShaderLibrary, Shared, SkeletalMesh, StaticMesh, Texture, Unprep};
+use urtext_packages::{dxgi, find, inline_maps, parameter_of, properties, rows, Departures, Frozen, Lod, Mappings, MaterialInstance, Package, PackageId, Payloads, Scripts, Ranges, Refused, Shared, SkeletalMesh, StaticMesh, Texture, Unprep};
+use urtext_shaders::{texture_binds, ChunkId, ShaderCode, ShaderLibrary};
 use urtext_unreal_fixtures::{five_mappings, LONGER_SECTIONS, STILL_DEPARTS};
 
 use crate::parted;
@@ -132,16 +133,44 @@ pub fn mappings(input: &[u8]) -> bool {
     true
 }
 
-/// The reader of a shader library: its maps looked for in its own bytes, and every map's shaders fetched.
+// A container's shader library, each of its groups the one chunk.
+struct Grouped<'a>(&'a [u8], &'a [u8]);
+
+impl Ranges for Grouped<'_> {
+    fn len(&self) -> u64 {
+        self.0.len() as u64
+    }
+
+    fn range(&mut self, from: u64, len: usize, out: &mut Vec<u8>) -> Result<(), Refused> {
+        self.0.range(from, len, out)
+    }
+}
+
+impl ShaderCode for Grouped<'_> {
+    fn group(&mut self, _: &ChunkId, out: &mut Vec<u8>) -> Result<(), Refused> {
+        *out = self.1.to_vec();
+        Ok(())
+    }
+}
+
+/// The reader of a shader library: its maps looked for in its own bytes, and every map's shaders fetched. One of a
+/// container is [`crate::joined`]'s flags 6, its list, and the group its shaders lie in.
 pub fn library(input: &[u8]) -> bool {
-    let Ok(library) = ShaderLibrary::read(&mut &input[..]) else { return false };
+    match parted(input) {
+        Some((6, list, group)) => listed(&mut Grouped(list, group), input),
+        _ => listed(&mut &input[..], input),
+    }
+}
+
+fn listed(code: &mut impl ShaderCode, input: &[u8]) -> bool {
+    let Ok(library) = ShaderLibrary::read(code) else { return false };
     _ = library.maps_in(input);
     for map in 0..library.maps().min(16) {
         let shaders = library.shaders(map);
         shaders.iter().for_each(|&shader| _ = library.stage(shader));
-        _ = library.fetch(&mut &input[..], shaders, &mut |_, _| ());
+        _ = library.fetch(code, shaders, &mut |_, _| ());
     }
-    _ = library.fetch(&mut &input[..], &[0, 1], &mut |_, _| ());
+    _ = library.fetch(code, &[0, 1], &mut |_, _| ());
     true
 }
 

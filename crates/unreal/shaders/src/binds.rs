@@ -18,7 +18,7 @@ pub struct TextureBind {
     pub resource: u32,
 }
 
-/// The textures a library's shader binds from its uniform buffers, read from `head`, the resource table Unreal writes
+/// The textures a library's shader binds from its uniform buffers, read from `head`, the resource table Unreal 4 writes
 /// before the shader's container, its buffers named by the `u` entry of `tail`, the optional data written after it.
 pub fn texture_binds(head: &[u8], tail: &[u8]) -> Result<Vec<TextureBind>, Refused> {
     let names = buffers(tail)?;
@@ -39,13 +39,6 @@ pub fn texture_binds(head: &[u8], tail: &[u8]) -> Result<Vec<TextureBind>, Refus
         Ok(TextureBind { register: register.into(), buffer: buffer.clone(), resource: u16::from_le_bytes([low, high]).into() })
     };
     entries.iter().filter(|entry| **entry != END).map(bind).collect()
-}
-
-/// The place among a material's inline shader map's textures ([`crate::InlineMap::textures`]) of the material resource
-/// `resource` a bind names: each texture's resource is followed by its sampler's, so resource `2k` is texture `k`; none
-/// for a sampler's.
-pub fn parameter_of(resource: u32) -> Option<usize> {
-    resource.is_multiple_of(2).then_some(resource as usize / 2)
 }
 
 fn table(at: &mut Cursor<'_>) -> Result<Vec<u32>, Refused> {

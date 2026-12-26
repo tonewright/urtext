@@ -15,6 +15,8 @@ urtext-mounted.workspace = true
 urtext-names.workspace = true
 # What a package holds.
 urtext-packages.workspace = true
+# What a shader library holds.
+urtext-shaders.workspace = true
 
 [dev-dependencies]
 # The files its tests read, made in memory.

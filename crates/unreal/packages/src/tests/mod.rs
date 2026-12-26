@@ -8,13 +8,11 @@ use super::*;
 
 mod bundle;
 mod five;
-mod library;
 mod material;
 mod mesh;
 mod nameless;
 mod package;
 mod properties;
-mod shader_code;
 mod shader_maps;
 mod static_mesh;
 mod texture;

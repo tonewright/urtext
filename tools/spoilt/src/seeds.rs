@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use urtext_packages::PackageId;
-use urtext_unreal_fixtures::{bulk, container, data_table, five_mappings, five_texture, formatted, header_len, inline_maps, library, listing, morph_target, nameless, object, package, pak, pak_as, pak_deleting, scripts, skeletal_mesh_listing, texture, Bulk, Bundle, Cooked, Engine, Export, File, Filed, FiveBuffers, FiveMesh, FiveMorph, FiveSkin, FixtureLod, FixtureSection, FrozenMap, Held, KEY, Layout, Material, Packing, Shelving, Shown, StillBuffers, StillMesh, Typed, Usmap, FIVE_NAMES, W};
+use urtext_unreal_fixtures::{bulk, container, data_table, five_mappings, five_texture, formatted, header_len, inline_maps, listing, morph_target, nameless, object, package, pak, pak_as, pak_deleting, scripts, skeletal_mesh_listing, texture, Bulk, Bundle, Cooked, Engine, Export, File, Filed, FiveBuffers, FiveMesh, FiveMorph, FiveSkin, FixtureLod, FixtureSection, FrozenMap, Held, KEY, Layout, Master, Material, Packing, Shelved, Shelving, Shown, StillBuffers, StillMesh, Typed, Usmap, FIVE_NAMES, W};
 
 use kraken_fixtures::{arrays, huffman, quantum, stream, Back, Distances, Leviathan, Lz, Mermaid, Run, Step, Written, KRAKEN};
 
@@ -23,7 +23,7 @@ pub fn seeds(reader: &str) -> Vec<Vec<u8>> {
         "package" => packages(),
         "bundle" => bundles(),
         "mappings" => [None, Some(Packing::Oodle), Some(Packing::Zstd)].map(|packing| Usmap { packing, ..usmap() }.bytes()).to_vec(),
-        "library" => vec![library(&[([1; 20], vec![0, 1]), ([2; 20], vec![1])], &[(vec![3; 60], 5), (vec![4; 90], 0)])],
+        "library" => libraries(),
         "shader" => vec![shader()],
         other => panic!("no reader is named {other}"),
     }
@@ -78,6 +78,15 @@ fn paks() -> Vec<Vec<u8>> {
     made.chain(older.map(|pak| (0, pak))).chain([(0, skin)]).map(|(flags, pak)| [&[flags][..], &pak].concat()).collect()
 }
 
+// Each as either form keeps it: Unreal 4's hashes and codec, Unreal 5's, and 5.8's shorter hashes.
+fn libraries() -> Vec<Vec<u8>> {
+    [(20, Some(Packing::Lz4)), (20, Some(Packing::Oodle)), (8, Some(Packing::Zlib)), (8, Some(Packing::Zstd)), (20, None)].into_iter().flat_map(|(width, packing)| {
+        let of = Shelved { maps: vec![(vec![1; width], vec![0, 1]), (vec![2; width], vec![1])], shaders: vec![(vec![3; 60], 5), (vec![4; 90], 0)], packing };
+        let (list, groups) = of.grouped(&[vec![0, 1]]);
+        [of.filed(), joined(6, &list, &groups[0].1)]
+    }).collect()
+}
+
 fn containers() -> Vec<Vec<u8>> {
     let cooked = |number: u8, path, len: usize, compressed| Cooked { id: [number, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1], path, data: vec![number; len], compressed };
     let chunks = [cooked(1, Some("Game/Hats/Top.uasset"), 90, true), cooked(2, Some("Game/Hats/Top.ubulk"), 40, false), cooked(3, None, 20, true), cooked(4, Some("Game/Hats/Tall/Silk.uasset"), 0, true), cooked(5, Some("loose.uasset"), 64, false)];
@@ -111,7 +120,7 @@ fn packages() -> Vec<Vec<u8>> {
     // Of Unreal 5: each release whose header differs, its properties named by the game's mappings, and one that names them.
     let filed = |of: &Bundle, version| of.filed(&Filed { placed: version == 1018, celled: version == 1018, ..Filed::of(version) });
     let named = Bundle { exports: vec![Shown { name: "Root", outer: Held::Nothing, class: Held::Script("/Script/Engine/Texture2D"), public: None, flags: 0, data: vec![0; 40] }], stated: Some(1012), ..Bundle::default() };
-    let five: Vec<_> = fives().iter().zip([1004, 1009, 1013, 1018]).map(|(of, version)| filed(of, version)).chain([filed(&named, 1012)]).collect();
+    let five: Vec<_> = fives().iter().zip([1004, 1009, 1013, 1018]).map(|(of, version)| filed(of, version)).chain([filed(&named, 1012), filed(&five_master(Engine::Five0, true), 1004)]).collect();
     four.chain(five.iter().map(|(uasset, uexp)| joined(1, uasset, uexp))).collect()
 }
 
@@ -146,7 +155,14 @@ fn bundles() -> Vec<Vec<u8>> {
     let apart = joined(5, &five_mappings().bytes(), &five);
     made.extend(fives().iter().map(|of| joined(1, &of.bytes(), &apart)));
     made.extend(stills());
+    let (five, ..) = scripts(&["/Script/Engine", "/Script/Engine/Material"]);
+    let apart = joined(5, &Master::mappings().bytes(), &five);
+    made.extend([(Engine::Five0, true), (Engine::Five4, false)].map(|(engine, named)| joined(1, &five_master(engine, named).bytes(), &apart)));
     made
+}
+
+fn five_master(engine: Engine, named: bool) -> Bundle {
+    Master { engine, named, scalars: vec!["Roughness"], textures: vec![("BaseColor", true), ("NormalMap", false)], unnamed: 0 }.bundle()
 }
 
 // A container of a static mesh with a level apart, the package it draws in and the engine's own objects, of Unreal 4 and 5.

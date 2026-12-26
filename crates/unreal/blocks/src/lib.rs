@@ -35,6 +35,16 @@ impl Codec {
         codecs.into_iter().find(|(known, _)| known.eq_ignore_ascii_case(name)).map(|(_, codec)| codec)
     }
 
+    /// The codec whose mark `packed` begins with, where its container names none; LZ4 has none, and may begin as another does.
+    pub fn marked(packed: &[u8]) -> Option<Codec> {
+        match *packed {
+            [first, second, ..] if first & 0x8f == 8 && u16::from_be_bytes([first, second]) % 31 == 0 => Some(Codec::Zlib),
+            [0x1f, 0x8b, ..] => Some(Codec::Gzip),
+            [0x28, 0xb5, 0x2f, 0xfd, ..] => Some(Codec::Zstd),
+            _ => kraken::marked(packed).then_some(Codec::Oodle),
+        }
+    }
+
     /// The most bytes a block of `packed` bytes could hold, so no room is made for more.
     pub fn most(self, packed: u64) -> u64 {
         match self {
@@ -74,7 +84,7 @@ pub fn names(bytes: &[u8], width: usize) -> impl Iterator<Item = Cow<'_, str>> {
 /// What decodes blocks, keeping each codec's state from one to the next: one a worker.
 #[derive(Default)]
 pub struct Blocks {
-    kraken: kraken::Decoder,
+    kraken: Option<kraken::Decoder>,
     zlib: Option<Inflate>,
     zstd: Option<DCtx<'static>>,
     whole: Vec<u8>,
@@ -107,7 +117,7 @@ impl Blocks {
     /// more.
     pub fn decode(&mut self, codec: Codec, packed: &[u8], out: &mut [u8]) -> Result<(), Refused> {
         let filled = match codec {
-            Codec::Oodle => self.kraken.decode(packed, out).is_ok_and(|made| made == out.len()),
+            Codec::Oodle => self.kraken.get_or_insert_default().decode(packed, out).is_ok_and(|made| made == out.len()),
             Codec::Lz4 => lz4_block::decode(packed, out).is_ok(),
             Codec::Zlib => {
                 let zlib = self.zlib.get_or_insert_with(|| Inflate::new(true, WINDOW));
@@ -149,6 +159,7 @@ mod tests {
             let codec = Codec::named(&packing.name().to_ascii_uppercase()).expect("a codec");
             let packed = packing.pack(&data);
             assert!(codec.most(packed.len() as u64) >= data.len() as u64);
+            assert_eq!(Codec::marked(&packed), (codec != Codec::Lz4).then_some(codec));
             let under = if codec == Codec::Oodle { Ok(()) } else { Err(Refused::Corrupt) };
             for (size, read) in [(data.len(), Ok(())), (data.len() + 1, Err(Refused::Corrupt)), (data.len() - 1, under)] {
                 let mut out = vec![0xa5; size];

@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+use std::fmt;
 use crate::Refused;
 use std::borrow::Cow;
 
@@ -12,6 +13,12 @@ const LONGEST_NAME: usize = 1024;
 pub struct Cursor<'a> {
     bytes: &'a [u8],
     at: usize,
+}
+
+impl fmt::Debug for Cursor<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Cursor").field("at", &self.at).field("len", &self.bytes.len()).finish_non_exhaustive()
+    }
 }
 
 impl<'a> Cursor<'a> {

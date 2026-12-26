@@ -3,6 +3,8 @@
 
 //! What an IoStore container tells packages, their objects and its chunks by.
 
+#![warn(missing_debug_implementations)]
+
 mod chunk;
 
 pub use chunk::{ChunkId, ChunkKind};

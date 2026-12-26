@@ -7,6 +7,8 @@
 //! CUE4Parse's decoder (Apache-2.0, `LICENSE-APACHE`), rewritten in Rust and checked against it on synthetic payloads
 //! but for mode 7's p-bits in the switched colour space, which it truncates.
 
+#![warn(missing_debug_implementations)]
+
 mod bits;
 mod modes;
 

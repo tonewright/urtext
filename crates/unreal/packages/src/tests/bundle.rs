@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use crate::{Departures, Package, PackageId, Place, Reference, Refused, Scripts, Shared};
+use crate::{Package, Departures, Header, PackageId, Place, Reference, Refused, Scripts, Shared};
 use urtext_unreal_fixtures::{scripts, Bundle, Engine, Held, Shown};
 
 const OBJECTS: [&str; 4] = ["/Script/Engine", "/Script/Engine/Texture2D", "/Script/Engine/Default__Texture2D=/Script/Engine/Texture2D", "/Script/Engine/Default__Texture2D/Inner_2=/Script/Engine/Texture2D"];
@@ -22,8 +22,8 @@ fn top(engine: Engine) -> Bundle {
     }
 }
 
-fn read<'a>(bytes: &'a [u8], scripts: &'a Scripts, imported: &'a [PackageId]) -> Package<'a> {
-    Package::in_container(bytes, Shared { scripts: Some(scripts), imported: Some(imported.to_vec()) }, &Departures::STOCK).expect("reads")
+fn read<'a>(bytes: &'a [u8], scripts: &'a Scripts, imported: &'a [PackageId]) -> Header<'a> {
+    Header::in_container(bytes, Shared { scripts: Some(scripts), imported: Some(imported.to_vec()) }, &Departures::STOCK).expect("reads")
 }
 
 fn imported<'a>(class: Option<&'a str>, package: &'a str, name: &'a str) -> Option<Reference<'a>> {
@@ -44,6 +44,10 @@ fn a_containers_package_of_every_engine_names_its_exports_their_classes_and_oute
         assert_eq!((package.outer(top), package.outer(ribbon)), (None, Some(0)), "{engine:?}");
         assert_eq!((package.class(top), package.class(ribbon)), (Some("Texture2D"), None), "{engine:?}");
         assert_eq!((scripts.len(), package.unlinked()), (4, ids.to_vec()), "{engine:?}");
+        let package = Package::new(package, &bytes);
+        let seen: Vec<_> = package.objects().map(|object| (object.number(), object.name(), object.outer().map(|outer| outer.name()), object.data())).collect();
+        assert_eq!(seen, [(0, "Top".into(), None, Ok(&[1; 7][..])), (1, "Ruban_Écru".into(), Some("Top".into()), Ok(&[2; 5][..]))], "{engine:?}");
+        assert!(package.object(2).is_none());
     }
 }
 
@@ -89,7 +93,7 @@ fn a_payload_is_found_by_its_place_in_the_header_or_where_its_object_states_it()
         let mut c = urtext_cursor::Cursor::new(&of);
         let mut place = || crate::bulk::bulk(&mut c, &package, 0);
         assert_eq!([place(), place()], [Ok(Place::Ubulk(64, 4)), Ok(Place::Ubulk(64, 4))], "{engine:?}");
-        assert_eq!(place(), Err(Refused::Layout(if tabled { "a payload in a numbered file" } else { "a payload's place" })), "{engine:?}");
+        assert_eq!(place(), Err(if tabled { Refused::unsupported("a payload in a numbered file") } else { Refused::Layout("a payload's place") }), "{engine:?}");
         if tabled {
             assert_eq!([place(), place()], [Err(Refused::Layout("a payload's number")), Ok(Place::Absent)], "{engine:?}");
         }
@@ -101,7 +105,7 @@ fn an_engines_version_is_the_packages_own_then_its_departures_then_what_its_head
     let given = Departures { unstated: Some(1013), ..Departures::STOCK };
     let version = |engine, stated, departures| {
         let bytes = Bundle { engine, stated, ..Bundle::default() }.bytes();
-        Package::in_container(&bytes, Shared::default(), departures).map(|package| package.versions.oldest())
+        Header::in_container(&bytes, Shared::default(), departures).map(|package| package.versions.oldest())
     };
     assert_eq!(Engine::ALL.map(|engine| version(engine, None, &Departures::STOCK)), [522, 1004, 1009, 1009, 1012, 1017].map(Ok));
     assert_eq!([version(Engine::Five4, None, &given), version(Engine::Four, None, &given)], [Ok(1013), Ok(522)]);
@@ -115,13 +119,13 @@ fn an_engines_version_is_the_packages_own_then_its_departures_then_what_its_head
 fn a_containers_package_cut_anywhere_or_naming_what_it_does_not_hold_is_refused() {
     for engine in Engine::ALL {
         let bytes = top(engine).bytes();
-        let whole = Package::in_container(&bytes, Shared::default(), &Departures::STOCK).expect("reads").exports().iter().map(|export| export.start).min().expect("exports") as usize;
+        let whole = Header::in_container(&bytes, Shared::default(), &Departures::STOCK).expect("reads").exports().iter().map(|export| export.start).min().expect("exports") as usize;
         for len in 0..whole {
-            assert!(Package::in_container(&bytes[..len], Shared::default(), &Departures::STOCK).is_err(), "{engine:?} at {len}");
+            assert!(Header::in_container(&bytes[..len], Shared::default(), &Departures::STOCK).is_err(), "{engine:?} at {len}");
         }
         let mut named = bytes.clone();
         named[if engine == Engine::Four { 0 } else { 8 }] = 9;
-        assert_eq!(Package::in_container(&named, Shared::default(), &Departures::STOCK).err(), Some(Refused::Layout("a name")), "{engine:?}");
+        assert_eq!(Header::in_container(&named, Shared::default(), &Departures::STOCK).err(), Some(Refused::Layout("a name")), "{engine:?}");
     }
     assert_eq!(Scripts::read(&[0, 0, 0, 0, 9, 0, 0, 0]).err(), Some(Refused::Layout("a count")));
 }
@@ -136,7 +140,7 @@ fn a_package_imported_from_twice_is_listed_once_and_linked_for_both() {
         let held = Bundle { engine, path: PACKAGES[0], exports: vec![shown("Lace", Held::Nothing, Held::Nothing, vec![])], ..Bundle::default() }.bytes();
         let mut package = read(&bytes, &scripts, &twice);
         assert_eq!(package.unlinked(), [id], "{engine:?}");
-        package.link(id, &read(&held[..Package::header_len(&held[..Package::STARTS]).expect("states it") as usize], &scripts, &[]));
+        package.link(id, &read(&held[..Header::header_len(&held[..Header::STARTS]).expect("states it") as usize], &scripts, &[]));
         assert_eq!((package.unlinked(), package.imports().collect::<Vec<_>>()), (vec![], vec![imported(None, PACKAGES[0], "Lace").unwrap(); 3]), "{engine:?}");
     }
 }
@@ -146,7 +150,7 @@ fn an_import_of_a_package_or_a_hash_not_listed_is_refused_where_the_list_is_ther
     for engine in &Engine::ALL[1..] {
         let bytes = top(*engine).bytes();
         let scripts = Scripts::default();
-        let open = |imported: Option<&[PackageId]>| Package::in_container(&bytes, Shared { scripts: Some(&scripts), imported: imported.map(<[_]>::to_vec) }, &Departures::STOCK).map(|package| package.unlinked().len());
+        let open = |imported: Option<&[PackageId]>| Header::in_container(&bytes, Shared { scripts: Some(&scripts), imported: imported.map(<[_]>::to_vec) }, &Departures::STOCK).map(|package| package.unlinked().len());
         let stated = *engine >= Engine::Five3;
         assert_eq!(open(None), Ok(if stated { 2 } else { 0 }), "{engine:?}");
         assert_eq!(open(Some(&[PackageId(4)])), if stated { Ok(2) } else { Err(Refused::Layout("an imported object")) }, "{engine:?}");
@@ -156,12 +160,12 @@ fn an_import_of_a_package_or_a_hash_not_listed_is_refused_where_the_list_is_ther
 #[test]
 fn a_header_of_the_next_engine_is_refused_however_it_tells() {
     let bytes = Bundle { engine: Engine::Five6, stated: Some(1016), ..Bundle::default() }.bytes();
-    let open = |bytes: &[u8]| Package::in_container(bytes, Shared::default(), &Departures::STOCK).err();
+    let open = |bytes: &[u8]| Header::in_container(bytes, Shared::default(), &Departures::STOCK).err();
     let mut newer = bytes.clone();
     newer[52] = 4;
     assert_eq!((open(&bytes), open(&newer)), (None, Some(Refused::Version(4))));
     let untabled = Bundle { engine: Engine::Five6, tabled: false, ..Bundle::default() }.bytes();
-    assert_eq!(open(&untabled), Some(Refused::Layout("a package's payloads, listed after its exports")));
+    assert_eq!(open(&untabled), Some(Refused::unsupported("a package's payloads, listed after its exports")));
 }
 
 #[test]

@@ -2,8 +2,10 @@
 name = "urtext-mappings"
 version.workspace = true
 edition.workspace = true
-description = "A game's mappings read from the .usmap file its players make: each class's and struct's properties in the order the engine numbers them, and each enumeration's values; no file of the game read"
+description = "Reads .usmap files, which name the properties of an Unreal Engine game's classes and structs"
 license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]

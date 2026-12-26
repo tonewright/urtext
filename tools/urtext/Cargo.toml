@@ -2,8 +2,13 @@
 name = "urtext"
 version.workspace = true
 edition.workspace = true
-description = "Lists, takes out and shows what a game's files hold, as their engine wrote them"
+description = "Lists, extracts and shows the files of games made with Unreal Engine 4.20 to 5.8"
 license.workspace = true
+repository.workspace = true
+readme = "../../README.md"
+keywords = ["unreal", "pak", "iostore", "uasset", "modding"]
+categories = ["command-line-utilities", "game-development"]
+rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]

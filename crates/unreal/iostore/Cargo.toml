@@ -2,8 +2,10 @@
 name = "urtext-iostore"
 version.workspace = true
 edition.workspace = true
-description = "Unreal Engine's IoStore containers read without the engine: a table of contents opened with the caller's keys, a chunk found by its path or its id, and read whole or a range of it"
+description = "Reads Unreal Engine's IoStore containers (.utoc and .ucas): a chunk by its path or id, whole or in part"
 license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]

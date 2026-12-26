@@ -4,12 +4,14 @@
 //! What the index of every container of Unreal's shares, a pak's and an IoStore's alike: the keys a caller brings to
 //! open it, which of its files a walk keeps, and their paths held once.
 
+#![warn(missing_debug_implementations)]
+
 mod keep;
 mod key;
 mod paths;
 
-pub use keep::{Keep, KeptNames};
-pub use key::{Key, Keys};
+pub use keep::{All, Keep, KeptNames};
+pub use key::{Key, Keys, NotAKey};
 pub use paths::{mount_point, Paths};
 
 use read_at::ReadAt;

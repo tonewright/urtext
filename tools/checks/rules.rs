@@ -5,13 +5,12 @@
 
 use metronome::{House, Order};
 
-const UNSAID: [&str; 15] = [
-    "runtime/overtone", "overtone_", "overtone-", "fnv-hash", "Timbre", "Kuro", "kuro", "KURO", "Wuthering", "wuthering", "Zenless", "zenless", "ZENLESS",
-    "Game/Aki", "Content/Aki",
-];
-const HOUSE: House = House { root: concat!(env!("CARGO_MANIFEST_DIR"), "/../.."), checks: "tools/checks", order: Order::Layers(&["base", "unreal"]), prefix: Some("urtext-"), unsaid: &UNSAID };
+const ROOT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
 
 #[test]
 fn the_repository_holds_its_rules() {
-    HOUSE.hold();
+    // The games a maintainer measures over, a word a line: kept out of the repository, as naming them here would.
+    let unsaid = std::fs::read_to_string(format!("{ROOT}/local/unsaid.txt")).unwrap_or_default();
+    let unsaid: Vec<&str> = unsaid.lines().filter(|word| !word.is_empty()).collect();
+    House { root: ROOT, checks: "tools/checks", order: Order::Layers(&["base", "unreal"]), prefix: Some("urtext-"), unsaid: &unsaid }.hold();
 }

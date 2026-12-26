@@ -83,7 +83,7 @@ impl Footer {
             let index = (c.u64()?, c.u64()?);
             c.skip(20)?;
             if version == 9 && c.u8()? != 0 {
-                return Err(Refused::Layout("a frozen index"));
+                return Err(Refused::unsupported("a pak with a frozen index"));
             }
             let method = match version {
                 ..8 => Method::Flags,

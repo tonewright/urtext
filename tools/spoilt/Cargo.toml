@@ -4,6 +4,8 @@ version.workspace = true
 edition.workspace = true
 description = "Every reader of Urtext over any bytes at all: what the tests over spoilt files and the fuzzer both run"
 license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]

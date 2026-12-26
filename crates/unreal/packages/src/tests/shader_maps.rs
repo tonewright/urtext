@@ -3,15 +3,13 @@
 
 use urtext_unreal_fixtures::{inline_maps, Material};
 use super::DEPARTING;
-use crate::{Departures, InlineMap, Package, Refused};
+use crate::{Departures, Header, InlineMap, Material as Read, Package, Refused};
 
 fn read(maps: Vec<u8>, departures: &'static Departures) -> (Vec<u8>, Result<Vec<InlineMap>, Refused>) {
     let (uasset, uexp) = Material { class: "MaterialInstanceConstant", textures: vec![("BaseColor", -4)], maps, ..Material::default() }.package();
-    let package = Package::read(&uasset, departures).expect("reads");
-    let export = package.exported("MaterialInstanceConstant").expect("an instance");
-    let data = package.data(export, &uexp).expect("its data").to_vec();
-    let read = crate::inline_maps(&package, &data);
-    (data, read)
+    let package = Package::new(Header::read(&uasset, departures).expect("reads"), &uexp);
+    let instance = package.objects().find(|object| object.is_a(Read::CLASSES)).expect("an instance");
+    (instance.data().expect("its data").to_vec(), InlineMap::read(instance).map(|maps| maps.expect("a material")))
 }
 
 #[test]
@@ -28,7 +26,7 @@ fn each_inline_map_names_its_textures_by_parameter_in_resource_order_and_lies_wh
 fn a_material_keeping_no_maps_has_none_and_one_whose_maps_are_frozen_otherwise_is_refused() {
     assert_eq!(read(Vec::new(), &DEPARTING).1, Ok(Vec::new()));
     let maps = inline_maps(&[([1; 20], 0, vec![Some("MainTex")])]);
-    assert_eq!(read(maps.clone(), &Departures::STOCK).1, Err(Refused::Layout("a shader map frozen in a layout not stated")));
+    assert_eq!(read(maps.clone(), &Departures::STOCK).1, Err(Refused::unsupported("a shader map frozen in a layout not stated")));
     let mut twice = inline_maps(&[([1; 20], 0, vec![Some("MainTex")]), ([2; 20], 0, vec![Some("MainTex")])]);
     // The maps, the names, then the places are counted.
     let located = (0..twice.len() - 4).filter(|&at| twice[at..at + 4] == [2, 0, 0, 0]).nth(2).expect("the places are counted") + 4;
@@ -41,5 +39,5 @@ fn a_material_keeping_no_maps_has_none_and_one_whose_maps_are_frozen_otherwise_i
 
 #[test]
 fn a_texture_resource_is_its_inline_maps_entry_at_half_its_place_and_a_samplers_is_none() {
-    assert_eq!([0, 14, 15].map(crate::parameter_of), [Some(0), Some(7), None]);
+    assert_eq!([0, 14, 15].map(crate::texture_parameter_of), [Some(0), Some(7), None]);
 }

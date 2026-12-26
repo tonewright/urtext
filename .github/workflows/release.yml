@@ -1,0 +1,64 @@
+name: Release
+
+# A tag drafts a release with the program for each system; a person reads it and publishes it.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - { os: windows-latest, target: x86_64-pc-windows-msvc, program: urtext.exe }
+          - { os: ubuntu-24.04, target: x86_64-unknown-linux-gnu, program: urtext }
+          - { os: macos-latest, target: aarch64-apple-darwin, program: urtext }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/sisters
+        with:
+          client-id: ${{ vars.DEPENDENCIES_APP_CLIENT_ID }}
+          private-key: ${{ secrets.DEPENDENCIES_APP_PRIVATE_KEY }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: cargo build --locked --release -p urtext
+      - name: Pack
+        run: |
+          set -euo pipefail
+          mkdir "urtext-${{ matrix.target }}"
+          cp "target/release/${{ matrix.program }}" LICENSE NOTICES.md "urtext-${{ matrix.target }}/"
+          python .github/licences.py ${{ matrix.target }} "urtext-${{ matrix.target }}/licences"
+          tar -czf "urtext-${{ matrix.target }}.tar.gz" "urtext-${{ matrix.target }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: urtext-${{ matrix.target }}
+          path: urtext-${{ matrix.target }}.tar.gz
+
+  draft:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          merge-multiple: true
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          sha256sum urtext-*.tar.gz > SHA256SUMS
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --draft --title "Urtext $TAG" --notes "See CHANGELOG.md." urtext-*.tar.gz SHA256SUMS

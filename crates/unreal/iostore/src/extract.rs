@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+use std::fmt;
 use read_at::ReadAt;
 use urtext_blocks::{room, Blocks};
 use urtext_cursor::Refused;
@@ -17,6 +18,12 @@ const GAP: u64 = 4 << 10;
 pub struct Extractor {
     stored: Vec<u8>,
     blocks: Blocks,
+}
+
+impl fmt::Debug for Extractor {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Extractor").finish_non_exhaustive()
+    }
 }
 
 impl Extractor {

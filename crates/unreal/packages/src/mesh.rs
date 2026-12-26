@@ -3,7 +3,7 @@
 
 use crate::bulk::Place;
 use crate::versions::Versions;
-use crate::{bulk, property, skeleton, Bone, Package, Reference};
+use crate::{bulk, property, skeleton, Bone, Header, Object, Reference};
 use urtext_cursor::{Cursor, Refused};
 
 const MORPH_TARGETS: &str = "MorphTargets";
@@ -33,7 +33,7 @@ pub struct Section {
     pub first: u32,
     /// How many indices it draws.
     pub count: u32,
-    /// Its first vertex in the level's buffers.
+    /// Its first vertex in the level's buffers. The indices count from the level's first already, and need it not.
     pub base_vertex: u32,
     /// How many vertices it holds.
     pub vertices: u32,
@@ -82,7 +82,7 @@ pub struct Slot {
     /// Its name (`MI_Bangs`).
     pub name: String,
     /// The path of the package its material lies in; none where it names no imported material, or one of a package not
-    /// linked yet ([`Package::unlinked`]).
+    /// linked yet ([`Header::unlinked`]).
     pub material: Option<String>,
 }
 
@@ -98,13 +98,21 @@ pub struct SkeletalMesh {
     /// Its levels of detail, most detailed first.
     pub lods: Vec<Lod>,
     pub(crate) morphs: Vec<i32>,
+    // Its own number in its package, which its morph targets lie in.
+    pub(crate) number: usize,
 }
 
 impl SkeletalMesh {
-    /// The skeletal mesh `package` exports; none where it exports none.
-    pub fn read(package: &Package, uexp: &[u8]) -> Result<Option<SkeletalMesh>, Refused> {
-        let Some(export) = package.exported("SkeletalMesh") else { return Ok(None) };
-        let crate::package::Located { data, at, .. } = package.located(export, uexp)?;
+    /// The classes it is read from.
+    pub const CLASSES: &[&str] = &["SkeletalMesh"];
+
+    /// The skeletal mesh `object` is; none where it is none.
+    pub fn read(object: Object) -> Result<Option<SkeletalMesh>, Refused> {
+        if !object.is_a(SkeletalMesh::CLASSES) {
+            return Ok(None);
+        }
+        let (package, export, uexp) = (object.header(), object.export(), object.package().bytes());
+        let crate::header::Located { data, at, .. } = package.located(export, uexp)?;
         let mut c = Cursor::new(data);
         let (mut morphs, mut coloured) = (Vec::new(), false);
         property::tagged(&mut c, package, export, |tag| {
@@ -122,24 +130,24 @@ impl SkeletalMesh {
         let slots = slots(&mut c, package, true, package.versions.since(OVERLAID)?)?;
         let skeleton = skeleton::read(&mut c, package)?;
         if !c.bool()? {
-            return Err(Refused::Layout("a mesh not cooked"));
+            return Err(Refused::unsupported("a mesh not cooked"));
         }
         let count = c.count()?;
         if !(1..=MOST_LEVELS).contains(&count) {
             return Err(Refused::Layout("a mesh's level count"));
         }
-        let longer = package.departures().longer_sections.as_deref().is_some_and(|mark| package.holds(mark));
+        let longer = package.longer_sections();
         let mut lods = Vec::new();
         for level in 0..count {
             lods.push(lod(&mut c, package, at, level, [longer, coloured], [slots.len(), skeleton.len()])?);
         }
-        Ok(Some(SkeletalMesh { slots, skeleton, lods, morphs }))
+        Ok(Some(SkeletalMesh { slots, skeleton, lods, morphs, number: object.number() }))
     }
 }
 
 // `sourced` is whether each may say what it was named in the file it was made from, `overlaid` whether it names an overlay's
 // material.
-pub(crate) fn slots(c: &mut Cursor, package: &Package, sourced: bool, overlaid: bool) -> Result<Vec<Slot>, Refused> {
+pub(crate) fn slots(c: &mut Cursor, package: &Header, sourced: bool, overlaid: bool) -> Result<Vec<Slot>, Refused> {
     let count = c.count()?;
     if count > MOST_SLOTS {
         return Err(Refused::Layout("a mesh's slot count"));
@@ -147,7 +155,7 @@ pub(crate) fn slots(c: &mut Cursor, package: &Package, sourced: bool, overlaid: 
     (0..count).map(|_| slot(c, package, sourced, overlaid)).collect()
 }
 
-fn slot(c: &mut Cursor, package: &Package, sourced: bool, overlaid: bool) -> Result<Slot, Refused> {
+fn slot(c: &mut Cursor, package: &Header, sourced: bool, overlaid: bool) -> Result<Slot, Refused> {
     let material = match package.reference(c.i32()?) {
         Some(Reference::Imported { package, .. }) => Some(package.into_owned()),
         _ => None,
@@ -160,10 +168,10 @@ fn slot(c: &mut Cursor, package: &Package, sourced: bool, overlaid: bool) -> Res
     Ok(Slot { name: package.spelled(name).into_owned(), material })
 }
 
-fn lod(c: &mut Cursor, package: &Package, at: u64, level: usize, [longer, coloured]: [bool; 2], [slots, bones]: [usize; 2]) -> Result<Lod, Refused> {
+fn lod(c: &mut Cursor, package: &Header, at: u64, level: usize, [longer, coloured]: [bool; 2], [slots, bones]: [usize; 2]) -> Result<Lod, Refused> {
     c.skip(2)?;
     if c.bool()? {
-        return Err(Refused::Layout("a level cooked out"));
+        return Err(Refused::unsupported("a mesh's level cooked out"));
     }
     let inlined = c.bool()?;
     let five = package.versions.five();
@@ -196,7 +204,7 @@ fn lod(c: &mut Cursor, package: &Package, at: u64, level: usize, [longer, colour
         }
         place
     } else {
-        return Err(Refused::Layout("a level streamed apart"));
+        return Err(Refused::unsupported("a level streamed apart"));
     };
     let headed = package.versions.since(RAYS_HEADED)?;
     let tail = five.then_some(Tail { coloured, cloth, paid: !inlined || paid, headed });

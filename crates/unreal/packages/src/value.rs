@@ -5,9 +5,9 @@ use crate::native::{native, Native};
 use crate::stated::{each, head, Held, Marks, Of, Stated};
 use crate::text::text;
 use crate::typed::{Kind, Nodes, Shape};
-use crate::{Name, Package, Property, Reference};
+use crate::{Header, Name, Numbers, Property, Reference};
 use std::borrow::Cow;
-use urtext_cursor::{Cursor, Refused};
+use urtext_cursor::{Cursor, Guid, Refused};
 
 // Deeper than any object's, and shallow enough for a small thread's stack.
 const DEEPEST: usize = 64;
@@ -31,7 +31,8 @@ const PATHS_IN_UTF8: i32 = 1018;
 pub enum Value<'p> {
     /// A boolean.
     Bool(bool),
-    /// An integer of any width, but an unsigned one of eight bytes.
+    /// An integer of any width, but an unsigned one of eight bytes; and a time (`DateTime`, `Timespan`), in ten-millionths of a
+    /// second.
     Int(i64),
     /// An unsigned integer of eight bytes.
     Unsigned(u64),
@@ -47,7 +48,11 @@ pub enum Value<'p> {
     Object(Option<Reference<'p>>),
     /// An asset named without importing it, by the object's path (`/Game/…/SK_Hat.SK_Hat`).
     Soft(Cow<'p, str>),
-    /// A struct's own properties.
+    /// A struct of a few numbers: a vector, a rotation, a colour.
+    Numbers(Numbers),
+    /// A GUID.
+    Guid(Guid),
+    /// A struct's own properties; none where a package that keeps no property's name says that all of it is zero.
     Struct(Vec<Property<'p>>),
     /// An array's or a set's elements.
     Array(Vec<Value<'p>>),
@@ -57,13 +62,13 @@ pub enum Value<'p> {
     Map(Vec<(Value<'p>, Value<'p>)>),
     /// What may be there or not.
     Optional(Option<Box<Value<'p>>>),
-    /// A value of a kind this reader does not read, by its kind (`DelegateProperty`, `LinearColor`).
+    /// A value of a kind this reader does not read, by its kind (`DelegateProperty`, `NiagaraVariable`).
     Unread(Cow<'p, str>),
 }
 
 /// Reads values, or passes over them, and holds what they take to a bound.
 pub(crate) struct Walk<'p, 'a> {
-    pub(crate) package: &'p Package<'a>,
+    pub(crate) package: &'p Header<'a>,
     keep: bool,
     left: usize,
     // The properties of the structs being read, each struct's after those of the one it lies in.
@@ -73,12 +78,12 @@ pub(crate) struct Walk<'p, 'a> {
 }
 
 impl<'p, 'a> Walk<'p, 'a> {
-    pub(crate) fn new(package: &'p Package<'a>, len: usize) -> Self {
+    pub(crate) fn new(package: &'p Header<'a>, len: usize) -> Self {
         Walk { package, keep: true, stated: Vec::new(), natives: [("", None); 16], left: len.saturating_mul(MOST_A_BYTE).saturating_add(LEAST).min(MOST.max(len.saturating_mul(MOST_A_BYTE_OF_LONG))) }
     }
 
     /// What passes over values and makes none.
-    pub(crate) fn passing(package: &'p Package<'a>) -> Self {
+    pub(crate) fn passing(package: &'p Header<'a>) -> Self {
         Walk { package, keep: false, stated: Vec::new(), natives: [("", None); 16], left: MOST }
     }
 
@@ -190,7 +195,15 @@ impl<'p, 'a> Walk<'p, 'a> {
             Shape::Array(_) | Shape::Set(_) => Value::Array(Vec::new()),
             Shape::Map(..) => Value::Map(Vec::new()),
             Shape::Optional(_) => Value::Optional(None),
-            Shape::Struct(_) | Shape::Plain(_) => self.unread(kind)?,
+            Shape::Struct(_) => match self.native(kind) {
+                Some(Native::Few(width, names)) => Value::Numbers(Numbers::zero(names, width, self.package.versions.five())),
+                Some(Native::Named) => Value::Guid(Guid::default()),
+                Some(Native::Ticks) => Value::Int(0),
+                Some(Native::Soft) => Value::Soft("".into()),
+                Some(_) => self.unread(kind)?,
+                None => Value::Struct(Vec::new()),
+            },
+            Shape::Plain(_) => self.unread(kind)?,
         })
     }
 
@@ -305,23 +318,25 @@ impl<'p, 'a> Walk<'p, 'a> {
     fn structure(&mut self, c: &mut Cursor, kind: Kind<'_, 'p>, depth: usize) -> Result<Value<'p>, Refused> {
         match self.native(kind) {
             Some(Native::Soft) => return self.soft(c),
+            Some(Native::Few(width, names)) => return Numbers::read(c, names, width, self.package.versions.five()).map(Value::Numbers),
+            Some(Native::Named) => return c.guid().map(|guid| Value::Guid(Guid(guid))),
+            Some(Native::Ticks) => return c.i64().map(Value::Int),
             Some(native) => {
-                native.pass(c, self.package.versions)?;
+                let passed = native.pass(c, self.package.versions);
+                // A tag says where one ends, and none is refused for it.
+                passed.map_err(|why| if self.package.unversioned && matches!(why, Refused::Unsupported(_)) { Refused::Unsupported(format!("the struct {}", kind.called()).into()) } else { why })?;
                 return self.unread(kind);
             }
             None => {}
         }
-        if self.package.unversioned && kind.schema().is_none() {
-            return Err(Refused::Layout("a struct the mappings do not hold"));
-        }
-        let fields = self.fields(c, Of { schema: kind.schema(), object: false }, depth + 1)?;
+        let fields = self.fields(c, Of::kind(kind), depth + 1)?;
         Ok(self.kept(|| Value::Struct(fields)))
     }
 
     pub(crate) fn soft(&mut self, c: &mut Cursor) -> Result<Value<'p>, Refused> {
         let package = self.package;
         if package.paths_listed {
-            return Err(Refused::Layout("a path its package lists in its header"));
+            return Err(Refused::unsupported("a path its package lists in its header"));
         }
         let in_two = package.versions.since(PATHS_IN_TWO)?;
         let mut path = self.named(c)?;
@@ -404,7 +419,7 @@ impl<'p, 'a> Walk<'p, 'a> {
                 }
                 Value::Object(held)
             }
-            _ => return Err(Refused::Layout("a property of a kind not read")),
+            _ => return Err(Refused::unsupported("a property of its kind")),
         })
     }
 

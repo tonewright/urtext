@@ -1,7 +1,8 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use crate::Package;
+use std::fmt;
+use crate::Header;
 use urtext_cursor::{Cursor, Refused};
 
 const AT_END: u32 = 0x1;
@@ -39,6 +40,12 @@ pub struct Payloads<'a> {
     pub uptnl: Option<&'a [u8]>,
 }
 
+impl fmt::Debug for Payloads<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Payloads").field("uexp", &self.uexp.len()).field("ubulk", &self.ubulk.map(<[u8]>::len)).field("uptnl", &self.uptnl.map(<[u8]>::len)).finish_non_exhaustive()
+    }
+}
+
 impl<'a> Payloads<'a> {
     /// The bytes at `place`; none where it is nowhere or the file it lies in is not there.
     pub fn at(&self, place: Place) -> Result<Option<&'a [u8]>, Refused> {
@@ -53,14 +60,14 @@ impl<'a> Payloads<'a> {
     }
 }
 
-pub(crate) fn bulk(c: &mut Cursor, package: &Package, at: u64) -> Result<Place, Refused> {
+pub(crate) fn bulk(c: &mut Cursor, package: &Header, at: u64) -> Result<Place, Refused> {
     let (flags, len, offset) = match package.resources.is_empty() {
         true => stated(c, package)?,
         false => match c.i32()? {
             -1 => return Ok(Place::Absent),
             n => match usize::try_from(n).ok().and_then(|n| package.resources.get(n)) {
                 Some(held) if held.file == 0 => (held.flags, held.len, held.offset),
-                Some(_) => return Err(Refused::Layout("a payload in a numbered file")),
+                Some(_) => return Err(Refused::unsupported("a payload in a numbered file")),
                 None => return Err(Refused::Layout("a payload's number")),
             },
         },
@@ -81,7 +88,7 @@ pub(crate) fn bulk(c: &mut Cursor, package: &Package, at: u64) -> Result<Place, 
     })
 }
 
-fn stated(c: &mut Cursor, package: &Package) -> Result<(u32, u64, u64), Refused> {
+fn stated(c: &mut Cursor, package: &Header) -> Result<(u32, u64, u64), Refused> {
     let flags = c.u32()?;
     let wide = flags & WIDE != 0;
     let mut sized = || if wide { c.u64() } else { c.u32().map(u64::from) };

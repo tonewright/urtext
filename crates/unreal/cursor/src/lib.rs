@@ -4,15 +4,19 @@
 //! What every reader of Unreal's files stands on: how the engine writes a number, a string and a count, a file read by
 //! range, and why a file is not read.
 
+#![warn(missing_debug_implementations)]
+
 mod reading;
 mod ranges;
 
 pub use reading::Cursor;
 pub use ranges::Ranges;
 
+use std::borrow::Cow;
 use std::fmt;
 
-/// The GUID a pak or a container names its key by; zero for one opened with its game's main key.
+/// A GUID, as the engine writes one: an object's own, or what a pak or a container names its key by, all zero where that is
+/// its game's main key.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub struct Guid(pub [u8; 16]);
 
@@ -20,6 +24,12 @@ impl Guid {
     /// Spelled as key lists name it: its four little-endian words in upper-case hex.
     pub fn spelled(&self) -> String {
         self.0.as_chunks::<4>().0.iter().map(|word| format!("{:08X}", u32::from_le_bytes(*word))).collect()
+    }
+}
+
+impl fmt::Display for Guid {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.spelled())
     }
 }
 
@@ -47,8 +57,14 @@ pub enum Refused {
     Compression(String),
     /// A compressed block that does not decode.
     Corrupt,
-    /// A field that cannot hold what it states, by what it is.
+    /// A field that cannot hold what it states, by what it is: the file is damaged, or its engine writes it another way.
     Layout(&'static str),
+    /// Something this reader knows of and does not read, by what it is.
+    Unsupported(Cow<'static, str>),
+    /// A class or a struct the game's mappings do not hold, by its name.
+    Unmapped(String),
+    /// A container's package, whose classes only the game's global container (`global.utoc`) names, where none is mounted.
+    NoScripts,
     /// A package whose properties need the game's mappings to read.
     Unversioned,
     /// What the releases that could have cooked its package write differently, where nothing says which did: stating the
@@ -66,11 +82,14 @@ impl fmt::Display for Refused {
             Refused::Short => f.write_str("it ends before what it states"),
             Refused::Magic => f.write_str("it is not an Unreal file of this kind"),
             Refused::Version(version) => write!(f, "version {version} is not read"),
-            Refused::NoKey(guid) => write!(f, "no key for what {guid:?} names"),
+            Refused::NoKey(guid) => write!(f, "none of the keys opens it; it names its key {guid}"),
             Refused::WrongKey => f.write_str("the key does not open it"),
             Refused::Compression(name) => write!(f, "{name} compression is not read"),
             Refused::Corrupt => f.write_str("a block does not decompress"),
-            Refused::Layout(what) => write!(f, "{what} holds what it cannot"),
+            Refused::Layout(what) => write!(f, "{what} is malformed"),
+            Refused::Unsupported(what) => write!(f, "{what} is not read yet"),
+            Refused::Unmapped(name) => write!(f, "the mappings do not hold {name}"),
+            Refused::NoScripts => f.write_str("the game's global container, global.utoc, is not mounted, and it alone names the classes"),
             Refused::Unversioned => f.write_str("its properties need the game's mappings"),
             Refused::Unsure => f.write_str("releases that could have written it write this differently, and nothing says which did"),
             Refused::Virtual => f.write_str("a virtual texture is not read"),
@@ -80,6 +99,13 @@ impl fmt::Display for Refused {
 }
 
 impl std::error::Error for Refused {}
+
+impl Refused {
+    /// [`Refused::Unsupported`], of `what`.
+    pub const fn unsupported(what: &'static str) -> Refused {
+        Refused::Unsupported(Cow::Borrowed(what))
+    }
+}
 
 impl From<std::io::Error> for Refused {
     fn from(error: std::io::Error) -> Self {

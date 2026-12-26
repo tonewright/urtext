@@ -128,6 +128,12 @@ pub struct Schema<'m> {
     held: &'m Struct,
 }
 
+impl fmt::Debug for Schema<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Schema").finish_non_exhaustive()
+    }
+}
+
 /// A property a [`Schema`] numbers.
 #[derive(Clone, Copy, Debug)]
 pub struct Field<'m> {

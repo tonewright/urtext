@@ -14,11 +14,14 @@ use std::process::ExitCode;
 
 use given::{Given, OPTIONS};
 
+const COMMANDS: &str = "list, extract or show";
 const USAGE: &str = "usage: urtext <command> [options] <folder or @file>...
 
   list                     the path of every file, one a line
   extract --to <folder>    writes each file there, at its path, over what is there
   show                     what each package holds, an object of JSON a line
+  help                     this
+  version                  the version of this program
 
 Options:";
 
@@ -29,7 +32,13 @@ struct Done {
 }
 
 fn main() -> ExitCode {
-    match run(std::env::args().skip(1)) {
+    let mut words = std::env::args().skip(1).peekable();
+    match words.peek().map(String::as_str) {
+        Some("help" | "--help" | "-h") => return said(&format!("{USAGE}\n{OPTIONS}")),
+        Some("version" | "--version" | "-V") => return said(concat!("urtext ", env!("CARGO_PKG_VERSION"))),
+        _ => {}
+    }
+    match run(words) {
         Ok(Done { refused: 0, .. }) => ExitCode::SUCCESS,
         Ok(_) => ExitCode::FAILURE,
         Err(why) => {
@@ -39,10 +48,17 @@ fn main() -> ExitCode {
     }
 }
 
+fn said(text: &str) -> ExitCode {
+    // Whoever reads it may have seen enough.
+    _ = writeln!(std::io::stdout(), "{text}");
+    ExitCode::SUCCESS
+}
+
 fn run(mut words: impl Iterator<Item = String>) -> Result<Done, String> {
     let command = words.next().unwrap_or_default();
     if !["list", "extract", "show"].contains(&&command[..]) {
-        return Err(format!("{USAGE}\n{OPTIONS}"));
+        let why = if command.is_empty() { "say what to do".to_string() } else { format!("{command} is no command") };
+        return Err(format!("{why}: {COMMANDS}; `urtext help` says more"));
     }
     let (mut given, mut to) = (Given::default(), None);
     while let Some(word) = words.next() {
@@ -70,8 +86,9 @@ fn run(mut words: impl Iterator<Item = String>) -> Result<Done, String> {
         std::io::ErrorKind::BrokenPipe => Ok(Done { found: 1, refused: 0 }),
         _ => Err(why.to_string()),
     })?;
-    if done.found == 0 {
+    if done.found == 0 && unopened.is_empty() {
         eprintln!("no file there is one asked for");
+        done.refused += 1;
     }
     done.refused += unopened.len();
     Ok(done)

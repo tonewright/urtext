@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use crate::{Package, Reference, Scripts};
+use crate::{Header, Reference, Scripts};
 use std::borrow::Cow;
 use std::collections::HashMap;
 use urtext_ids::{hashed, PackageId};
@@ -127,7 +127,7 @@ impl<'a> Links<'a> {
         wanted
     }
 
-    pub(crate) fn link(&mut self, id: PackageId, held: &Package, imports: impl Iterator<Item = u64>) {
+    pub(crate) fn link(&mut self, id: PackageId, held: &Header, imports: impl Iterator<Item = u64>) {
         let Some(&package) = self.numbered.get(&id) else { return };
         if self.wanted.is_none() {
             self.wanted = Some(self.sorted(imports));
@@ -139,13 +139,14 @@ impl<'a> Links<'a> {
         let Some(wanted) = self.wanted.as_ref().and_then(|wanted| wanted.get(&of)) else { return };
         for export in held.exports.iter().filter(|export| export.public != 0) {
             let from = wanted.partition_point(|&(public, _)| public < export.public);
-            let objects = wanted[from..].iter().take_while(|&&(public, _)| public == export.public);
-            let told = self.told.len() as u32;
-            // Where two exports show one hash, the first is taken.
-            objects.for_each(|&(_, object)| _ = self.found.entry(object).or_insert(told));
-            if wanted.get(from).is_some_and(|&(public, object)| public == export.public && self.found[&object] == told) {
-                self.told.push(Told { package, class: held.class(export).map(str::to_string), name: held.spelled(export.name).into_owned() });
+            let mut objects = wanted[from..].iter().take_while(|&&(public, _)| public == export.public).peekable();
+            // Where two exports show one hash, the first is taken, for all that ask for it.
+            if objects.peek().is_none_or(|(_, object)| self.found.contains_key(object)) {
+                continue;
             }
+            let told = self.told.len() as u32;
+            objects.for_each(|&(_, object)| _ = self.found.insert(object, told));
+            self.told.push(Told { package, class: held.class(export).map(str::to_string), name: held.spelled(export.name).into_owned() });
         }
     }
 }

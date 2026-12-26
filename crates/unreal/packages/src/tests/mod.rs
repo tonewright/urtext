@@ -18,6 +18,11 @@ mod shader_maps;
 mod static_mesh;
 mod texture;
 
+// The buffers of `lod`, of the files `payloads` holds.
+fn held<'p>(lod: &Lod, payloads: &Payloads<'p>) -> Result<Option<Buffers<'p>>, Refused> {
+    payloads.at(lod.place)?.map(|bytes| lod.buffers(bytes)).transpose()
+}
+
 static DEPARTING: Departures = Departures {
     unstated: Some(522),
     levels_flagged: true,

@@ -1,7 +1,8 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use crate::{Departures, Mappings, Moved, Movement, Package, Payloads, Place, Refused, Scripts, Shared, SkeletalMesh, Slot, Texture, Unprep};
+use super::held;
+use crate::{Departures, Mappings, Moved, Movement, Header, Package, Payloads, Place, Refused, Scripts, Shared, SkeletalMesh, Slot, Texture, Unprep, Morphs};
 use urtext_unreal_fixtures::{five_mappings, five_texture, scripts, Bundle, Engine, Filed, FiveBuffers, FiveCooked, FiveMesh, FiveMorph, FiveMoved, FiveSkin, Held, Payload, Shown, W, FIVE_NAMES};
 
 // The engine that cooked a package, the version its departures say it is of, and the version of the files a pak keeps it in,
@@ -41,10 +42,10 @@ fn moved(held: &[FiveMoved]) -> Vec<Moved> {
 }
 
 // What `seen` makes of a nameless package holding `exports`, of a class and their bytes each, that states nothing.
-fn holding<T>((engine, stated, filed): Of, payloads: Vec<Payload>, exports: Vec<(&'static str, Vec<u8>)>, seen: impl FnOnce(&Package, &[u8]) -> T) -> T {
+fn holding<T>((engine, stated, filed): Of, payloads: Vec<Payload>, exports: Vec<(&'static str, Vec<u8>)>, seen: impl FnOnce(&Package) -> T) -> T {
     let (five, ..) = scripts(&["/Script/Engine", "/Script/Engine/SkeletalMesh", "/Script/Engine/MorphTarget", "/Script/Engine/Texture2D"]);
     let scripts = Scripts::read(&five).expect("reads");
-    let shown = |(class, data)| Shown { name: "Root", outer: Held::Nothing, class: Held::Script(class), public: None, flags: 0, data };
+    let shown = |(class, data)| Shown { name: "Root", outer: if class == MORPH { Held::Export(0) } else { Held::Nothing }, class: Held::Script(class), public: None, flags: 0, data };
     let bundle = Bundle {
         engine,
         names: FIVE_NAMES.to_vec(),
@@ -59,11 +60,11 @@ fn holding<T>((engine, stated, filed): Of, payloads: Vec<Payload>, exports: Vec<
     let mappings = Mappings::read(&five_mappings().bytes()).expect("reads");
     if let Some(version) = filed {
         let (uasset, uexp) = bundle.filed(&Filed::of(version));
-        return seen(&Package::read(&uasset, &departures).expect("reads").mapped(&mappings), &uexp);
+        return seen(&Package::new(Header::read(&uasset, &departures).expect("reads").with_mappings(&mappings), &uexp));
     }
     let bytes = bundle.bytes();
-    let package = Package::in_container(&bytes, Shared { scripts: Some(&scripts), imported: None }, &departures).expect("reads");
-    seen(&package.mapped(&mappings), &bytes)
+    let package = Header::in_container(&bytes, Shared { scripts: Some(&scripts), imported: None }, &departures).expect("reads");
+    seen(&Package::new(package.with_mappings(&mappings), &bytes))
 }
 
 const MESH: &str = "/Script/Engine/SkeletalMesh";
@@ -84,8 +85,8 @@ fn a_mesh_of_every_unreal_5_reads_its_buffers_where_each_level_keeps_them() {
                 let level = made.level_buffers(true);
                 let paid = (0, level.len() as u64);
                 let payloads = if engine < Engine::Five2 { vec![] } else { vec![(paid.0, paid.1, 0x1_0100, 0), (0, paid.1, 0x40, 0)] };
-                holding(of, payloads, vec![(MESH, made.bytes(&[]))], |package, bytes| {
-                    let mesh = SkeletalMesh::read(package, bytes).unwrap_or_else(|e| panic!("{made:?}: {e}")).expect("a mesh");
+                holding(of, payloads, vec![(MESH, made.bytes(&[]))], |package| {
+                    let mesh = package.find(SkeletalMesh::read).unwrap_or_else(|e| panic!("{made:?}: {e}")).expect("a mesh");
                     // A container's package names the ones it imports itself from 5.3 on, and a pak's always.
                     let material = (engine >= Engine::Five3 || filed.is_some()).then(|| "/Game/Body/MI_Hair".to_string());
                     assert_eq!(mesh.slots, [Slot { name: "MI_Hair".into(), material }, Slot { name: "MI_Face".into(), material: None }]);
@@ -94,18 +95,18 @@ fn a_mesh_of_every_unreal_5_reads_its_buffers_where_each_level_keeps_them() {
                         let [section, none] = &lod.sections[..] else { panic!("two sections") };
                         assert_eq!((none.slot, none.count), (0, 0));
                         assert_eq!((section.slot, section.count, section.vertices, &section.bones[..]), (1, 3, 3, &[0, 1][..]));
-                        let read = lod.buffers(&Payloads { uexp: bytes, ubulk: Some(&level), uptnl: None }).expect("reads");
+                        let read = held(lod, &Payloads { uexp: package.bytes(), ubulk: Some(&level), uptnl: None }).expect("reads");
                         let Some(read) = read.filter(|_| place != FiveBuffers::Gone) else {
                             assert_eq!(place, FiveBuffers::Gone);
                             continue;
                         };
-                        assert_eq!((read.vertices(), read.indices()), (3, &[2, 0, 1, 0, 0, 0][..]));
+                        assert_eq!((read.vertex_count(), read.indices()), (3, &[2, 0, 1, 0, 0, 0][..]));
                         let moved = |vertex| read.influences(section, vertex).map(|i| (i.bone, i.weight)).collect::<Vec<_>>();
                         let whole = vec![(1, 65_535)];
                         let last = if skin == FiveSkin::Varying { vec![(1, 253 * 257), (0, 257), (0, 257)] } else { whole.clone() };
                         assert_eq!([moved(0), moved(2), moved(3)], [whole, last, vec![]], "{made:?}");
                     }
-                    let apart = mesh.lods.iter().filter(|lod| matches!(lod.buffers(&Payloads { uexp: bytes, ubulk: None, uptnl: None }), Ok(None))).count();
+                    let apart = mesh.lods.iter().filter(|lod| matches!(held(lod, &Payloads { uexp: package.bytes(), ubulk: None, uptnl: None }), Ok(None))).count();
                     assert_eq!(apart, buffers.iter().filter(|place| matches!(place, FiveBuffers::Apart(_) | FiveBuffers::Gone)).count());
                 });
             }
@@ -122,10 +123,10 @@ fn targets(of: Of, made: &FiveMesh, morphs: &[FiveMorph], asked: Option<usize>) 
     let payloads = if of.0 < Engine::Five2 { vec![] } else { vec![(0, level.len() as u64, 0x1_0100, 0), (0, level.len() as u64, 0x40, 0)] };
     let listed: Vec<i32> = (0..morphs.len() as i32).map(|n| n + 2).collect();
     let exports = std::iter::once((MESH, made.bytes(&listed))).chain(morphs.iter().map(|morph| (MORPH, morph.bytes(0)))).collect();
-    holding(of, payloads, exports, |package, bytes| {
-        let mesh = SkeletalMesh::read(package, bytes).expect("reads").expect("a mesh");
-        let buffers = asked.map(|asked| mesh.lods[asked].buffers(&Payloads { uexp: bytes, ubulk: Some(&level), uptnl: None }).expect("reads").expect("buffers"));
-        let (keys, targets) = mesh.morphs(package, bytes, buffers.as_ref())?;
+    holding(of, payloads, exports, |package| {
+        let mesh = package.find(SkeletalMesh::read).expect("reads").expect("a mesh");
+        let buffers = asked.map(|asked| held(&mesh.lods[asked], &Payloads { uexp: package.bytes(), ubulk: Some(&level), uptnl: None }).expect("reads").expect("buffers"));
+        let Morphs { moving: keys, targets } = mesh.morphs(package, buffers.as_ref())?;
         let kept = |moved: &Movement| {
             let held: Vec<Moved> = moved.iter().collect();
             assert_eq!((moved.len(), moved.is_empty(), moved.iter().len()), (held.len(), held.is_empty(), held.len()));
@@ -211,7 +212,7 @@ fn a_morph_target_spoilt_past_its_first_level_keeps_its_count_whether_its_versio
     // Six bytes cut its last text, and twelve end it where that text's length would begin.
     for (stated, cut) in [(None, 6), (None, 12), (Some(1013), 6), (Some(1013), 12)] {
         let morph = whole[..whole.len() - cut].to_vec();
-        let read = holding((Engine::Five4, stated, None), vec![], vec![(MESH, mesh.bytes(&[2])), (MORPH, morph)], |package, bytes| SkeletalMesh::read(package, bytes).expect("reads").expect("a mesh").morphs(package, bytes, None).map(|(keys, targets)| (keys, targets.len())));
+        let read = holding((Engine::Five4, stated, None), vec![], vec![(MESH, mesh.bytes(&[2])), (MORPH, morph)], |package| package.find(SkeletalMesh::read).expect("reads").expect("a mesh").morphs(package, None).map(|read| (read.moving, read.targets.len())));
         assert_eq!(read, Ok((vec![1, 0], 0)), "{stated:?} {cut}");
     }
 }
@@ -222,9 +223,9 @@ fn a_level_whose_vertices_are_not_all_moved_by_bones_it_holds_or_past_what_a_mes
     let read = |skin, spoil: &dyn Fn(&mut Vec<u8>)| {
         let mut level = made(skin).level_buffers(true);
         spoil(&mut level);
-        holding((Engine::Five4, None, None), vec![(0, level.len() as u64, 0x1_0100, 0)], vec![(MESH, made(skin).bytes(&[]))], |package, bytes| {
-            let mesh = SkeletalMesh::read(package, bytes).expect("reads").expect("a mesh");
-            mesh.lods[0].buffers(&Payloads { uexp: bytes, ubulk: Some(&level), uptnl: None }).map(|read| read.is_some())
+        holding((Engine::Five4, None, None), vec![(0, level.len() as u64, 0x1_0100, 0)], vec![(MESH, made(skin).bytes(&[]))], |package| {
+            let mesh = package.find(SkeletalMesh::read).expect("reads").expect("a mesh");
+            held(&mesh.lods[0], &Payloads { uexp: package.bytes(), ubulk: Some(&level), uptnl: None }).map(|read| read.is_some())
         })
     };
     let refused = Err(Refused::Layout("a level's skin"));
@@ -238,7 +239,7 @@ fn a_level_whose_vertices_are_not_all_moved_by_bones_it_holds_or_past_what_a_mes
     let mut many = made(FiveSkin::Bytes).bytes(&[]);
     let at = many.windows(10).position(|held| held == [1, 0, 0, 0, 2, 0, 0, 0, 1, 0]).expect("its level count");
     many[at + 4] = 33;
-    let read = holding((Engine::Five4, None, None), vec![], vec![(MESH, many)], |package, bytes| SkeletalMesh::read(package, bytes).map(|_| ()));
+    let read = holding((Engine::Five4, None, None), vec![], vec![(MESH, many)], |package| package.find(SkeletalMesh::read).map(|_| ()));
     assert_eq!(read, Err(Refused::Layout("a mesh's level count")));
 }
 
@@ -263,22 +264,22 @@ fn a_texture_of_every_unreal_5_finds_its_levels_by_its_packages_payloads_or_thei
             _ => &[Some(true)],
         };
         for (&kept, copied) in kept.iter().flat_map(|kept| [(kept, false), (kept, engine >= Engine::Five4)]) {
-            holding(of, payloads.clone(), vec![(TEXTURE, five_texture(kept, copied, &levels))], |package, bytes| {
-                let texture = Texture::read(package, bytes).unwrap_or_else(|e| panic!("{engine:?} {kept:?}: {e}")).expect("a texture");
+            holding(of, payloads.clone(), vec![(TEXTURE, five_texture(kept, copied, &levels))], |package| {
+                let texture = package.find(Texture::read).unwrap_or_else(|e| panic!("{engine:?} {kept:?}: {e}")).expect("a texture");
                 assert_eq!((&texture.format[..], texture.srgb, texture.levels.len(), texture.levels[0].place, texture.levels[1].width), ("PF_BC7", false, levels.len(), Place::Ubulk(3, 4), 32));
-                let payloads = Payloads { uexp: bytes, ubulk: Some(&[0, 0, 0, 1, 2, 3, 4]), uptnl: None };
+                let payloads = Payloads { uexp: package.bytes(), ubulk: Some(&[0, 0, 0, 1, 2, 3, 4]), uptnl: None };
                 let mut unprep = Unprep::default();
-                let mut level = |n| texture.level(n, &payloads, &mut unprep).expect("in range").map(<[u8]>::to_vec);
+                let mut level = |n: usize| payloads.at(texture.levels[n].place).expect("in range").map(|bytes| texture.levels[n].pixels(bytes, &mut unprep).expect("in range").to_vec());
                 assert_eq!([level(0), level(1)], [Some(vec![1, 2, 3, 4]), Some(vec![8, 9])]);
             });
         }
     }
-    let read = |data| holding((Engine::Five4, None, None), vec![], vec![(TEXTURE, data)], Texture::read);
-    assert_eq!(read(five_texture(Some(false), false, &[(64, vec![])])), Err(Refused::Layout("a texture whose levels another object keeps")));
+    let read = |data| holding((Engine::Five4, None, None), vec![], vec![(TEXTURE, data)], |package| package.find(Texture::read));
+    assert_eq!(read(five_texture(Some(false), false, &[(64, vec![])])), Err(Refused::unsupported("a texture whose levels another object keeps")));
     // A flag of none before a name past the first reads as the first name, of that number.
-    assert_eq!(holding((Engine::Five3, None, None), vec![], vec![(TEXTURE, five_texture(Some(false), false, &[(64, vec![])]))], Texture::read), Err(Refused::Layout("a texture whose levels another object keeps")));
+    assert_eq!(holding((Engine::Five3, None, None), vec![], vec![(TEXTURE, five_texture(Some(false), false, &[(64, vec![])]))], |package| package.find(Texture::read)), Err(Refused::unsupported("a texture whose levels another object keeps")));
     let mut derived = five_texture(Some(true), false, &[]);
     let at = derived.windows(9).position(|held| held[..4] == 6u32.to_le_bytes() && held[4..8] == [0; 4]).expect("its format") + 16;
     derived[at] = 1;
-    assert_eq!(read(derived), Err(Refused::Layout("a texture whose levels are not cooked")));
+    assert_eq!(read(derived), Err(Refused::unsupported("a texture whose levels are not cooked")));
 }

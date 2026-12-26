@@ -1,12 +1,13 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+use std::fmt;
 use crate::bulk::{bulk, Place};
-use crate::{property, Export, Package, Payloads};
-use bc7prep::Header;
+use crate::{property, Header, Object};
+use bc7prep::Header as Rearranged;
 use urtext_cursor::{Cursor, Refused};
 
-const NUMBER: Refused = Refused::Layout("a level's number");
+const PROVIDER: &[&str] = &["OodleTextureStorageProviderFactory"];
 const OPT_DATA: u32 = 1 << 30;
 const CPU_COPY: u32 = 1 << 29;
 // The version Unreal 5.2 and 5.3 share: the later, and every one after, says whether a texture's levels are its own.
@@ -25,7 +26,7 @@ pub struct Level {
     /// Where its bytes lie.
     pub place: Place,
     // What its bytes are rearranged under, where they are.
-    pub(crate) prep: Option<Header>,
+    pub(crate) prep: Option<Rearranged>,
 }
 
 /// A cooked `UTexture2D`: its pixel format and its levels, largest first.
@@ -47,14 +48,24 @@ pub struct Unprep {
     out: Vec<u8>,
 }
 
+impl fmt::Debug for Unprep {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Unprep").finish_non_exhaustive()
+    }
+}
+
 impl Texture {
-    /// The texture `package` exports, its levels where its own platform data places them or, where it keeps none,
-    /// where the Oodle storage provider beside it does; none where it exports no `Texture2D`. Where neither does, Unreal 4's
-    /// has no levels, and Unreal 5's is refused.
-    pub fn read(package: &Package, uexp: &[u8]) -> Result<Option<Texture>, Refused> {
-        let Some((n, export)) = package.exports().iter().enumerate().find(|(_, e)| !e.is_default() && package.class(e) == Some("Texture2D")) else {
+    /// The classes it is read from.
+    pub const CLASSES: &[&str] = &["Texture2D"];
+
+    /// The texture `object` is, its levels where its own platform data places them or, where it keeps none, where the Oodle
+    /// storage provider in it does; none where it is no `Texture2D`. Where neither does, Unreal 4's has no levels, and
+    /// Unreal 5's is refused.
+    pub fn read(object: Object) -> Result<Option<Texture>, Refused> {
+        if !object.is_a(Texture::CLASSES) {
             return Ok(None);
-        };
+        }
+        let (package, export, uexp) = (object.header(), object.export(), object.package().bytes());
         let five = package.versions.five();
         let located = package.located(export, uexp)?;
         let (data, at) = (located.data, located.at);
@@ -68,7 +79,7 @@ impl Texture {
         })?;
         c.skip(2 + 2)?;
         if !c.bool()? {
-            return Err(Refused::Layout("a texture not cooked"));
+            return Err(Refused::unsupported("a texture not cooked"));
         }
         // The flag is written only where what follows is not a format's name and offset.
         let flagged = (package.departures().levels_flagged || package.versions.since(FLAGGED)?) && !formatted(c.clone());
@@ -77,7 +88,7 @@ impl Texture {
         each_format(&mut c, package, located.cooked, |c| {
             // Whether the levels lie in the editor's own store, and room for its key.
             if five && c.take(DERIVED)?[0] != 0 {
-                return Err(Refused::Layout("a texture whose levels are not cooked"));
+                return Err(Refused::unsupported("a texture whose levels are not cooked"));
             }
             let (_, _, packed) = (c.i32()?, c.i32()?, c.u32()?);
             let format = c.fstring()?.into_owned();
@@ -108,25 +119,32 @@ impl Texture {
         })?;
         let Some(mut texture) = texture else { return Ok(None) };
         if !with_data {
-            texture.levels = match provided(package, uexp, n)? {
+            texture.levels = match provided(object)? {
                 Some(levels) => levels,
                 None if !five => Vec::new(),
-                None => return Err(Refused::Layout("a texture whose levels another object keeps")),
+                None => return Err(Refused::unsupported("a texture whose levels another object keeps")),
             };
         }
         Ok(Some(texture))
     }
 
-    /// Level `n`'s bytes as the GPU reads them, read from `payloads` and put back where Oodle Texture rearranged
-    /// them; none where the cook kept none or the file it lies in is not there.
-    pub fn level<'p: 'r, 'r>(&self, n: usize, payloads: &Payloads<'p>, unprep: &'r mut Unprep) -> Result<Option<&'r [u8]>, Refused> {
-        let place = self.levels.get(n).ok_or(NUMBER)?.place;
-        payloads.at(place)?.map(|bytes| self.level_in(n, bytes, unprep)).transpose()
+    /// The DXGI format its levels are in, the sRGB one where it is sampled so and there is one; none for a format this reader
+    /// does not map.
+    pub fn dxgi(&self) -> Option<u32> {
+        let format = dxgi(&self.format)?;
+        Some(match format {
+            28 | 71 | 74 | 77 | 98 if self.srgb => format + 1,
+            87 if self.srgb => 91,
+            _ => format,
+        })
     }
+}
 
-    /// [`Texture::level`] out of the bytes at its [`Level::place`] alone.
-    pub fn level_in<'r>(&self, n: usize, bytes: &'r [u8], unprep: &'r mut Unprep) -> Result<&'r [u8], Refused> {
-        match &self.levels.get(n).ok_or(NUMBER)?.prep {
+impl Level {
+    /// Its pixels as the GPU reads them, out of the bytes at its [`place`](Level::place): put back where Oodle Texture
+    /// rearranged them.
+    pub fn pixels<'r>(&self, bytes: &'r [u8], unprep: &'r mut Unprep) -> Result<&'r [u8], Refused> {
+        match &self.prep {
             Some(header) if header.rearranged() => {
                 unprep.decoder.decode(header, bytes, &mut unprep.out).map_err(|_| Refused::Layout("a rearranged level"))?;
                 Ok(&unprep.out)
@@ -136,8 +154,8 @@ impl Texture {
     }
 }
 
-/// The DXGI format a pixel format's levels are laid out in, as a game creates its textures; none for one this
-/// reader does not map.
+/// The DXGI format the levels of a pixel format (`PF_BC7`) are in, never an sRGB one: [`Texture::dxgi`] knows which it is;
+/// none for one this reader does not map.
 pub fn dxgi(format: &str) -> Option<u32> {
     Some(match format {
         "PF_DXT1" => 71,
@@ -171,7 +189,7 @@ fn counted(c: &mut Cursor) -> Result<usize, Refused> {
     Ok(n)
 }
 
-fn each_format(c: &mut Cursor, package: &Package, cooked: u64, mut first: impl FnMut(&mut Cursor) -> Result<(), Refused>) -> Result<(), Refused> {
+fn each_format(c: &mut Cursor, package: &Header, cooked: u64, mut first: impl FnMut(&mut Cursor) -> Result<(), Refused>) -> Result<(), Refused> {
     let mut read = false;
     loop {
         let name = package.name(c)?;
@@ -194,14 +212,17 @@ fn each_format(c: &mut Cursor, package: &Package, cooked: u64, mut first: impl F
     }
 }
 
-fn provided(package: &Package, uexp: &[u8], texture: usize) -> Result<Option<Vec<Level>>, Refused> {
-    let providers: Vec<&Export> = package.exports().iter().filter(|e| !e.is_default() && package.class(e) == Some("OodleTextureStorageProviderFactory")).collect();
-    let provider = match providers.iter().find(|e| package.outer(e) == Some(texture)) {
-        Some(provider) => *provider,
-        None if providers.len() == 1 => providers[0],
-        None => return Ok(None),
+fn provided(texture: Object) -> Result<Option<Vec<Level>>, Refused> {
+    let Some(provider) = texture.inner().find(|object| object.is_a(PROVIDER)) else {
+        // Which texture it is for, nothing says.
+        let stray = |object: Object| object.is_a(PROVIDER) && !object.outer().is_some_and(|outer| outer.is_a(Texture::CLASSES));
+        return match *texture.package().strays.get_or_init(|| texture.package().objects().any(stray)) {
+            true => Err(Refused::unsupported("a texture whose levels another object keeps")),
+            false => Ok(None),
+        };
     };
-    let located = package.located(provider, uexp)?;
+    let (package, provider) = (texture.header(), provider.export());
+    let located = package.located(provider, texture.package().bytes())?;
     let (at, mut c) = (located.at, Cursor::new(located.data));
     property::object(&mut c, package, provider)?;
     let mut levels = None;
@@ -218,7 +239,7 @@ fn provided(package: &Package, uexp: &[u8], texture: usize) -> Result<Option<Vec
                     for mode in &mut modes {
                         *mode = c.u32()?;
                     }
-                    Some(Header { modes, flags })
+                    Some(Rearranged { modes, flags })
                 }
                 false => None,
             };

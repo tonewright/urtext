@@ -1,18 +1,25 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+use std::fmt;
 use read_at::ReadAt;
 use urtext_mounted::{ChunkId, Mounted, Ranges, Reader, Refused};
 use urtext_shaders::ShaderCode;
 
-/// A shader library of a game's files, as [`ShaderLibrary::read`](crate::ShaderLibrary::read) and its
-/// [`fetch`](crate::ShaderLibrary::fetch) take it: a pak's, whose code follows its list, or a container's, whose code lies in
+/// A shader library of a game's files, as [`ShaderLibrary::read`](crate::shaders::ShaderLibrary::read) and its
+/// [`fetch`](crate::shaders::ShaderLibrary::fetch) take it: a pak's, whose code follows its list, or a container's, whose code lies in
 /// chunks of its own.
 pub struct Shaders<'w, S> {
     files: &'w Mounted<S>,
     path: &'w str,
     size: u64,
     reader: &'w mut Reader,
+}
+
+impl<S> fmt::Debug for Shaders<'_, S> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Shaders").field("path", &self.path).field("len", &self.size).finish_non_exhaustive()
+    }
 }
 
 impl<'w, S: ReadAt> Shaders<'w, S> {

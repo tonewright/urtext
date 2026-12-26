@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+use std::fmt;
 use read_at::ReadAt;
 use urtext_cursor::{Ranges, Refused};
 
@@ -11,6 +12,12 @@ pub struct Member<'a, S> {
     extractor: &'a mut Extractor,
     parts: &'a [S],
     chunk: Chunk<'a>,
+}
+
+impl<S> fmt::Debug for Member<'_, S> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Member").finish_non_exhaustive()
+    }
 }
 
 impl<'a, S: ReadAt> Member<'a, S> {

@@ -131,7 +131,7 @@ fn a_file_that_is_no_pak_is_refused_for_what_it_lacks() {
     let mut frozen = pak_as(&[], &[], &Layout { version: 9, ..Layout::default() }).bytes;
     let at = frozen.len() - 161;
     frozen[at] = 1;
-    assert_eq!(open(&frozen), Some(Refused::Layout("a frozen index")));
+    assert_eq!(open(&frozen), Some(Refused::unsupported("a pak with a frozen index")));
 }
 
 #[test]

@@ -4,6 +4,8 @@
 //! Unreal Engine's shader libraries read without the engine, a file's and a container's: which shaders each shader map holds
 //! and each shader's code; and what a shader of Unreal 4 binds.
 
+#![warn(missing_debug_implementations)]
+
 mod binds;
 mod library;
 

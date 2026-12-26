@@ -32,7 +32,7 @@ impl Reader<'_> {
         c.skip(if self.since(6) { 1 } else { 4 })?;
         for _ in 0..MOST_LEVELS {
             if !c.bool()? {
-                return Err(Refused::Layout("a screen size not cooked"));
+                return Err(Refused::unsupported("a screen size not cooked"));
             }
             c.skip(4)?;
         }

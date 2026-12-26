@@ -1,8 +1,9 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+use std::fmt;
 use crate::batch::{batch, run};
-use crate::package::spell;
+use crate::header::spell;
 use std::borrow::Cow;
 use urtext_cursor::{Cursor, Refused};
 
@@ -18,6 +19,12 @@ const GLOBAL: u32 = 0x3fff_ffff;
 pub struct Scripts {
     names: Vec<String>,
     objects: Vec<Object>,
+}
+
+impl fmt::Debug for Scripts {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Scripts").field("len", &self.len()).finish_non_exhaustive()
+    }
 }
 
 struct Object {

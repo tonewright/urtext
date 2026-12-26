@@ -4,7 +4,6 @@
 use crate::mesh::{Layout, Lod, Section, Tail, RAYS_HEADER};
 use crate::packed::Packed;
 use crate::vertices::{self, Vertices};
-use crate::Payloads;
 use urtext_cursor::{Cursor, Refused};
 
 const MOST_INFLUENCES: usize = 12;
@@ -83,23 +82,23 @@ impl<'a> Skin<'a> {
 }
 
 impl<'a> Buffers<'a> {
-    /// The bytes of one index, 2 or 4.
-    pub fn index(&self) -> u8 {
+    /// The bytes one index takes, 2 or 4.
+    pub fn index_size(&self) -> u8 {
         self.index
     }
 
-    /// Its indices.
+    /// Its indices, three a triangle, of every section: [`Buffers::section_indices`] reads one's.
     pub fn indices(&self) -> &'a [u8] {
         self.indices
     }
 
-    /// Its positions, three floats a vertex.
+    /// Its positions, three floats a vertex: in centimetres, Z up, in the engine's left-handed space.
     pub fn positions(&self) -> &'a [u8] {
         self.vertices.positions
     }
 
     /// How many vertices it holds.
-    pub fn vertices(&self) -> u32 {
+    pub fn vertex_count(&self) -> u32 {
         self.vertices.count() as u32
     }
 
@@ -108,23 +107,23 @@ impl<'a> Buffers<'a> {
         self.vertices.tangents
     }
 
-    /// The bytes of one tangent or normal: 4, a signed byte a number, or 8, two bytes a number.
-    pub fn tangent(&self) -> u8 {
+    /// The bytes one tangent or normal takes: 4, a signed byte a number, or 8, two bytes a number.
+    pub fn tangent_size(&self) -> u8 {
         if self.vertices.fine { 8 } else { 4 }
     }
 
     /// How many texture coordinates each vertex has.
-    pub fn channels(&self) -> u32 {
+    pub fn uv_channels(&self) -> u32 {
         self.vertices.channels
     }
 
     /// Its texture coordinates, all of a vertex's together.
-    pub fn coordinates(&self) -> &'a [u8] {
+    pub fn uvs(&self) -> &'a [u8] {
         self.vertices.coordinates
     }
 
-    /// The bytes of one texture coordinate: 4, two halves, or 8, two floats.
-    pub fn coordinate(&self) -> u8 {
+    /// The bytes one texture coordinate takes: 4, two halves, or 8, two floats.
+    pub fn uv_size(&self) -> u8 {
         if self.vertices.whole { 8 } else { 4 }
     }
 
@@ -132,6 +131,44 @@ impl<'a> Buffers<'a> {
     /// mesh, whose own are not read.
     pub fn colours(&self) -> &'a [u8] {
         self.colours
+    }
+
+    /// The indices `section` draws, three a triangle, each a vertex's number in the whole level: its
+    /// [`base_vertex`](Section::base_vertex) is in them. They are the file's word: one may lie past the last vertex, for which
+    /// [`Buffers::position`] gives none.
+    pub fn section_indices(&self, section: &Section) -> impl ExactSizeIterator<Item = u32> + use<'a> {
+        let wide = usize::from(self.index);
+        let drawn = section.first as usize * wide..(section.first as usize + section.count as usize) * wide;
+        self.indices.get(drawn).unwrap_or_default().chunks_exact(wide).map(|index| match *index {
+            [a, b] => u16::from_le_bytes([a, b]).into(),
+            [a, b, c, d] => u32::from_le_bytes([a, b, c, d]),
+            _ => 0,
+        })
+    }
+
+    /// The position of vertex `n`; none past the last, as with what follows.
+    pub fn position(&self, n: u32) -> Option<[f32; 3]> {
+        self.vertices.position(n as usize)
+    }
+
+    /// The tangent of vertex `n`.
+    pub fn tangent(&self, n: u32) -> Option<[f32; 3]> {
+        self.vertices.vector(2 * n as usize).map(|[x, y, z, _]| [x, y, z])
+    }
+
+    /// The normal of vertex `n`, and its bitangent's sign: the bitangent is the normal crossed with the tangent, times it.
+    pub fn normal(&self, n: u32) -> Option<[f32; 4]> {
+        self.vertices.vector(2 * n as usize + 1)
+    }
+
+    /// The texture coordinate of vertex `n` in `channel`, from the top left.
+    pub fn uv(&self, n: u32, channel: u32) -> Option<[f32; 2]> {
+        self.vertices.uv(n as usize, channel)
+    }
+
+    /// The colour of vertex `n`, red, green, blue and alpha; none where [`Buffers::colours`] has none.
+    pub fn colour(&self, n: u32) -> Option<[u8; 4]> {
+        self.colours.as_chunks().0.get(n as usize).map(|&[b, g, r, a]| [r, g, b, a])
     }
 
     pub(crate) fn level(&self) -> Option<usize> {
@@ -192,14 +229,8 @@ impl<'a> Buffers<'a> {
 }
 
 impl Lod {
-    /// Its buffers, read from `payloads`; none where the file they lie in is not there or the cook kept none,
-    /// refused where a section's vertices or indices lie past them.
-    pub fn buffers<'p>(&self, payloads: &Payloads<'p>) -> Result<Option<Buffers<'p>>, Refused> {
-        payloads.at(self.place)?.map(|bytes| self.buffers_in(bytes)).transpose()
-    }
-
-    /// [`Lod::buffers`] out of the bytes at its [`Lod::place`] alone.
-    pub fn buffers_in<'p>(&self, bytes: &'p [u8]) -> Result<Buffers<'p>, Refused> {
+    /// Its buffers, out of the bytes at its [`Lod::place`]; refused where a section's vertices or indices lie past them.
+    pub fn buffers<'p>(&self, bytes: &'p [u8]) -> Result<Buffers<'p>, Refused> {
         let mut c = Cursor::new(bytes);
         c.skip(2)?;
         let read = match self.layout {
@@ -222,7 +253,7 @@ impl Lod {
             }
         };
         let indexed = |s: &Section| s.count == 0 || s.first.checked_add(s.count).is_some_and(|end| end as usize <= read.indices.len() / usize::from(read.index).max(1));
-        let within = |s: &Section| indexed(s) && (s.vertices == 0 || s.base_vertex.checked_add(s.vertices).is_some_and(|end| end <= read.vertices()));
+        let within = |s: &Section| indexed(s) && (s.vertices == 0 || s.base_vertex.checked_add(s.vertices).is_some_and(|end| end <= read.vertex_count()));
         if !matches!(read.index, 2 | 4) || !self.sections.iter().all(within) {
             return Err(Refused::Layout("a level's buffers"));
         }

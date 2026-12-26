@@ -1,9 +1,10 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+use std::fmt;
 use read_at::ReadAt;
 use urtext_mounted::{Mounted, Reader, Refused};
-use urtext_packages::{Buffers, Lod, Package, Place, Texture, Unprep};
+use urtext_packages::{Buffers, Header, Level, Lod, Package, Place, Unprep};
 
 use crate::apart::{beside, part, Apart};
 use crate::Game;
@@ -11,11 +12,17 @@ use crate::Game;
 /// A package of a game with its header read: what tells a caller whether it wants the rest.
 pub struct Opened<'w, S> {
     /// Its header.
-    pub package: Package<'w>,
+    pub header: Header<'w>,
     pub(crate) game: &'w Game<S>,
     // A container's package that was read whole with its header.
     pub(crate) whole: Option<&'w [u8]>,
     pub(crate) work: Work<'w>,
+}
+
+impl<S> fmt::Debug for Opened<'_, S> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Opened").field("header", &self.header).finish_non_exhaustive()
+    }
 }
 
 /// What of a worker goes on reading a package once its header is.
@@ -31,12 +38,16 @@ pub(crate) struct Work<'w> {
 
 /// A package of a game with its objects read, and what lies in other files as it is asked for.
 pub struct Loaded<'w, S> {
-    /// Its header.
+    /// It, its objects ready to be read.
     pub package: Package<'w>,
-    /// The bytes its objects lie in, which every reader of one takes: its `.uexp`, or the whole of a container's.
-    pub objects: &'w [u8],
     /// What its textures and meshes keep apart from them.
     pub streams: Streams<'w, S>,
+}
+
+impl<S> fmt::Debug for Loaded<'_, S> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Loaded").field("package", &self.package).finish_non_exhaustive()
+    }
 }
 
 /// A package's payloads, each read once it is asked for, where it lies in another file, over the one before it.
@@ -50,17 +61,23 @@ pub struct Streams<'w, S> {
     unprep: &'w mut Unprep,
 }
 
+impl<S> fmt::Debug for Streams<'_, S> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Streams").finish_non_exhaustive()
+    }
+}
+
 impl<'w, S: ReadAt> Opened<'w, S> {
     /// Names what a container's package imports, by the headers of the packages it imports from: a read of each. A pak's says
     /// so itself.
     pub fn link(&mut self) -> Result<(), Refused> {
-        self.game.link(&mut self.package, self.work.reader, self.work.linked)
+        self.game.link(&mut self.header, self.work.reader, self.work.linked)
     }
 
-    /// Reads its objects too, and [links](Opened::link) it. Refused as short where a pak's has no `.uexp`.
-    pub fn objects(mut self) -> Result<Loaded<'w, S>, Refused> {
+    /// Reads the rest of it, its objects' bytes, and [links](Opened::link) it. Refused as short where a pak's has no `.uexp`.
+    pub fn load(mut self) -> Result<Loaded<'w, S>, Refused> {
         self.link()?;
-        let Opened { package, game, whole, work: Work { reader, path, objects, bulk, optional, unprep, .. } } = self;
+        let Opened { header, game, whole, work: Work { reader, path, objects, bulk, optional, unprep, .. } } = self;
         let files = game.files();
         let held = match whole {
             Some(whole) => whole,
@@ -72,7 +89,7 @@ impl<'w, S: ReadAt> Opened<'w, S> {
                 &objects[..]
             }
         };
-        Ok(Loaded { package, objects: held, streams: Streams { objects: held, files, reader, path, bulk, optional, unprep } })
+        Ok(Loaded { package: Package::new(header, held), streams: Streams { objects: held, files, reader, path, bulk, optional, unprep } })
     }
 }
 
@@ -82,18 +99,17 @@ impl<S: ReadAt> Streams<'_, S> {
         Ok(self.with(place)?.0)
     }
 
-    /// Level `n` of `texture`, one of the package's objects, as [`Texture::level_in`] gives it; none where the cook kept no
-    /// bytes for it or the file it lies in is not there.
-    pub fn level(&mut self, texture: &Texture, n: usize) -> Result<Option<&[u8]>, Refused> {
-        let place = texture.levels.get(n).ok_or(Refused::Layout("a level's number"))?.place;
-        let (bytes, unprep) = self.with(place)?;
-        bytes.map(|bytes| texture.level_in(n, bytes, unprep)).transpose()
+    /// The pixels of `level`, one of the levels of one of its textures, as [`Level::pixels`] gives them; none where the cook
+    /// kept no bytes for it or the file it lies in is not there.
+    pub fn pixels(&mut self, level: &Level) -> Result<Option<&[u8]>, Refused> {
+        let (bytes, unprep) = self.with(level.place)?;
+        bytes.map(|bytes| level.pixels(bytes, unprep)).transpose()
     }
 
-    /// The buffers of `lod`, a level of one of its meshes, as [`Lod::buffers_in`] gives them; none where [`Streams::level`]
+    /// The buffers of `lod`, a level of one of its meshes, as [`Lod::buffers`] gives them; none where [`Streams::pixels`]
     /// gives none.
     pub fn buffers(&mut self, lod: &Lod) -> Result<Option<Buffers<'_>>, Refused> {
-        self.at(lod.place)?.map(|bytes| lod.buffers_in(bytes)).transpose()
+        self.at(lod.place)?.map(|bytes| lod.buffers(bytes)).transpose()
     }
 
     fn with(&mut self, place: Place) -> Result<(Option<&[u8]>, &mut Unprep), Refused> {

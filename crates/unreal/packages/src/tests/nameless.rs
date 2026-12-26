@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use crate::{find, properties, rows, Departures, MaterialInstance, Mappings, Package, Property, Reference, Refused, Shared, TextureParameter, Value};
+use crate::{find_value, DataTable, Departures, Material, Mappings, Numbers, Header, Package, Property, Reference, Refused, Shared, TextureParameter, Value};
 use urtext_unreal_fixtures::{complete, nameless, scripts, Bundle, Engine, Held, Shown, Slot, Typed, Usmap, W};
 
 const BYTE: Typed = Typed::Plain(0);
@@ -38,11 +38,11 @@ fn usmap(slots: Vec<Slot>) -> Usmap {
     }
 }
 
-// What `seen` makes of a package of `engine` whose one object is `data`, of the class `class`.
-fn in_package<T>(engine: Engine, class: &'static str, usmap: Option<&Usmap>, data: &[u8], seen: impl FnOnce(&'static Package<'static>, &'static [u8]) -> T) -> T {
+// What `seen` makes of a package of `engine` whose one object is `data`, of the class `class`, none where that is empty.
+fn in_package<T>(engine: Engine, class: &'static str, usmap: Option<&Usmap>, data: &[u8], seen: impl FnOnce(&'static Package<'static>) -> T) -> T {
     let (five, names, load) = scripts(&["/Script/Engine", "/Script/Engine/Lamp", "/Script/Engine/MaterialInstanceConstant", "/Script/Engine/DataTable", "/Script/Engine/Hat"]);
     let scripts = if engine == Engine::Four { crate::Scripts::read_apart(&names, &load) } else { crate::Scripts::read(&five) }.expect("reads");
-    let shown = |class| Shown { name: "Made", outer: Held::Nothing, class: Held::Script(class), public: None, flags: 0, data: data.to_vec() };
+    let shown = |class: &'static str| Shown { name: "Made", outer: Held::Nothing, class: if class.is_empty() { Held::Nothing } else { Held::Script(class) }, public: None, flags: 0, data: data.to_vec() };
     let bundle = Bundle {
         engine,
         names: NAMES.to_vec(),
@@ -53,14 +53,14 @@ fn in_package<T>(engine: Engine, class: &'static str, usmap: Option<&Usmap>, dat
         ..Bundle::default()
     };
     let bytes: &[u8] = bundle.bytes().leak();
-    let package = Package::in_container(bytes, Shared { scripts: Some(Box::leak(Box::new(scripts))), imported: None }, &Departures::STOCK).expect("reads");
+    let package = Header::in_container(bytes, Shared { scripts: Some(Box::leak(Box::new(scripts))), imported: None }, &Departures::STOCK).expect("reads");
     let mappings = usmap.map(|usmap| &*Box::leak(Box::new(Mappings::read(&usmap.bytes()).expect("reads"))));
-    let package = if let Some(mappings) = mappings { package.mapped(mappings) } else { package };
-    seen(Box::leak(Box::new(package)), bytes)
+    let package = if let Some(mappings) = mappings { package.with_mappings(mappings) } else { package };
+    seen(Box::leak(Box::new(Package::new(package, bytes))))
 }
 
 fn read(engine: Engine, slots: Vec<Slot>, data: &[u8]) -> Result<Vec<Property<'static>>, Refused> {
-    in_package(engine, "/Script/Engine/Lamp", Some(&usmap_of(engine, slots)), data, |package, bytes| properties(package, &package.exports()[0], bytes))
+    in_package(engine, "/Script/Engine/Lamp", Some(&usmap_of(engine, slots)), data, |package| package.object(0).expect("an object").properties())
 }
 
 fn named(name: &str) -> u32 {
@@ -99,6 +99,8 @@ fn every_kind_of_value_reads_to_its_end_by_its_mappings() {
     let brimmed = |brim| Value::Struct(vec![Property { name: "Brim".into(), stored: None, index: 0, value: Value::Int(brim) }]);
     let felt = || Value::Object(Some(Reference::Imported { class: None, package: "/Game/Hats/T_Felt".into(), name: "T_Felt".into() }));
     let localized = |kind: i8, rest: Vec<u8>| [int(0), vec![kind as u8], rest].concat();
+    let numbers = |names, held| Value::Numbers(Numbers { names, held, single: false });
+    let singles = |names, held| Value::Numbers(Numbers { names, held, single: true });
     let cases = [
         (Typed::Plain(1), vec![1], Value::Bool(true)),
         (Typed::Plain(7), 1.5f64.to_le_bytes().to_vec(), Value::Double(1.5)),
@@ -124,8 +126,15 @@ fn every_kind_of_value_reads_to_its_end_by_its_mappings() {
         (Typed::Plain(6), vec![0; 12], Value::Unread("DelegateProperty".into())),
         (Typed::Plain(13), [int(1), vec![0; 12]].concat(), Value::Unread("MulticastDelegateProperty".into())),
         (Typed::Plain(27), [int(1), vec![0; 12]].concat(), Value::Unread("FieldPathProperty".into())),
-        (Typed::Struct("Vector"), vec![0; 24], Value::Unread("Vector".into())),
-        (Typed::Struct("LinearColor"), vec![0; 16], Value::Unread("LinearColor".into())),
+        (Typed::Struct("Vector"), [1.5f64, -2.0, 1e9].map(f64::to_le_bytes).concat(), numbers(&["X", "Y", "Z"], [1.5, -2.0, 1e9, 0.0])),
+        (Typed::Struct("Rotator3f"), [90f32, 0.5, 0.0].map(f32::to_le_bytes).concat(), singles(&["Pitch", "Yaw", "Roll"], [90.0, 0.5, 0.0, 0.0])),
+        (Typed::Struct("LinearColor"), [0.25f32, 0.5, 2.0, 1.0].map(f32::to_le_bytes).concat(), singles(&["R", "G", "B", "A"], [0.25, 0.5, 2.0, 1.0])),
+        (Typed::Struct("Color"), vec![1, 2, 3, 255], numbers(&["B", "G", "R", "A"], [1.0, 2.0, 3.0, 255.0])),
+        (Typed::Struct("IntPoint"), [int(-3), int(4)].concat(), numbers(&["X", "Y"], [-3.0, 4.0, 0.0, 0.0])),
+        (Typed::Struct("UintVector4"), [int(-1), int(1), int(2), int(3)].concat(), numbers(&["X", "Y", "Z", "W"], [4_294_967_295.0, 1.0, 2.0, 3.0])),
+        (Typed::Struct("Guid"), (1..=16).collect(), Value::Guid(crate::Guid(std::array::from_fn(|n| n as u8 + 1)))),
+        (Typed::Struct("DateTime"), i64::MAX.to_le_bytes().to_vec(), Value::Int(i64::MAX)),
+        (Typed::Struct("Box"), vec![0; 49], Value::Unread("Box".into())),
         (Typed::Struct("GameplayTagContainer"), [int(1), name("Felt")].concat(), Value::Unread("GameplayTagContainer".into())),
         (Typed::Struct("SkeletalMeshSamplingLODBuiltData"), [int(1), int(7), int(2), int(0), int(1), int(9)].concat(), Value::Unread("SkeletalMeshSamplingLODBuiltData".into())),
         (Typed::Struct("SkeletalMeshSamplingRegionBuiltData"), [int(0), int(1), int(7), int(0), int(0), int(9), int(1), int(5)].concat(), Value::Unread("SkeletalMeshSamplingRegionBuiltData".into())),
@@ -149,7 +158,7 @@ fn every_kind_of_value_reads_to_its_end_by_its_mappings() {
     assert_eq!(value(Engine::Five4, soft, &[name("/Game/Hats/T_Felt"), name("T_Felt"), int(0)].concat()), Ok(path), "a path in two names");
     assert_eq!(value(Engine::Five0, soft, &[name("/Game/Hats/T_Felt"), int(0)].concat()), Ok(Value::Soft("/Game/Hats/T_Felt".into())));
     for (engine, name, len) in [
-        (Engine::Four, "Vector", 12),
+        (Engine::Four, "Box", 25),
         (Engine::Four, "MovieSceneFloatChannel", 2 + 8 + 8 + 4 + 4 + 8),
         (Engine::Five0, "MovieSceneFloatChannel", 2 + 8 + 8 + 4 + 4 + 8 + 4),
         (Engine::Five0, "InstancedStruct", 1 + 4 + 4),
@@ -157,6 +166,7 @@ fn every_kind_of_value_reads_to_its_end_by_its_mappings() {
     ] {
         assert_eq!(value(engine, Typed::Struct(name), &vec![0; len]), Ok(Value::Unread(name.into())), "{engine:?}");
     }
+    assert_eq!(value(Engine::Four, Typed::Struct("Vector"), &[1.5f32, -2.0, 4.0].map(f32::to_le_bytes).concat()), Ok(singles(&["X", "Y", "Z"], [1.5, -2.0, 4.0, 0.0])));
     assert_eq!(value(Engine::Five3, Typed::Struct("InstancedStruct"), &[0; 9]), Err(Refused::Unsure), "nothing tells 5.2 from 5.3");
 }
 
@@ -165,7 +175,7 @@ fn an_engine_a_package_does_not_state_is_its_mappings_where_it_could_be_and_a_pa
     let path = [&nameless(&[(0, false)])[..], &named("/Game/Hats/T_Felt").to_le_bytes(), &[0; 4], &named("T_Felt").to_le_bytes(), &[0; 8]].concat();
     let read = |five| {
         let usmap = Usmap { stated: Some((522, five)), ..usmap(vec![(0, 1, "It", Typed::Plain(17))]) };
-        in_package(Engine::Five0, "/Script/Engine/Lamp", Some(&usmap), &path, |package, bytes| properties(package, &package.exports()[0], bytes)).map(|mut read| read.remove(0).value)
+        in_package(Engine::Five0, "/Script/Engine/Lamp", Some(&usmap), &path, |package| package.object(0).expect("an object").properties()).map(|mut read| read.remove(0).value)
     };
     assert_eq!(read(1008), Ok(Value::Soft("/Game/Hats/T_Felt.T_Felt".into())));
     for unlike in [0, 1009, 1012, 1019] {
@@ -188,7 +198,7 @@ fn a_table_of_many_zeros_reads_and_a_long_one_of_small_structs_and_a_small_objec
     of.structs[0].3 = vec![(0, 1, "Rows", Typed::Array(&Typed::Struct("Wide")))];
     let read = |rows: u32, row: Vec<u8>| {
         let data = [&nameless(&[(0, false)])[..], &rows.to_le_bytes(), &row.repeat(rows as usize)].concat();
-        in_package(Engine::Five4, "/Script/Engine/Lamp", Some(&of), &data, |package, bytes| properties(package, &package.exports()[0], bytes))
+        in_package(Engine::Five4, "/Script/Engine/Lamp", Some(&of), &data, |package| package.object(0).expect("an object").properties())
     };
     let zeros = nameless(&(0..100).map(|n| (n, true)).collect::<Vec<_>>());
     let Value::Array(rows) = &read(3_000, zeros.clone()).expect("reads")[0].value else { panic!("an array") };
@@ -200,16 +210,17 @@ fn a_table_of_many_zeros_reads_and_a_long_one_of_small_structs_and_a_small_objec
 
 #[test]
 fn a_value_nothing_says_the_end_of_is_refused_with_the_object_it_is_in() {
-    assert_eq!(value(Engine::Five4, Typed::Struct("NiagaraVariable"), &[0; 90]), Err(Refused::Layout("a struct written its own way")));
-    assert_eq!(value(Engine::Five4, Typed::Struct("Scarf"), &[0; 90]), Err(Refused::Layout("a struct the mappings do not hold")));
-    assert_eq!(value(Engine::Five4, Typed::Plain(200), &[0; 90]), Err(Refused::Layout("a property of a kind not read")));
-    let read = |usmap, class| in_package(Engine::Five4, class, Some(&usmap), &[], |package, bytes| properties(package, &package.exports()[0], bytes));
-    assert_eq!(read(Usmap::default(), "/Script/Engine/Lamp"), Err(Refused::Layout("a class the mappings do not hold")));
+    assert_eq!(value(Engine::Five4, Typed::Struct("NiagaraVariable"), &[0; 90]), Err(Refused::Unsupported("the struct NiagaraVariable".into())));
+    assert_eq!(value(Engine::Five4, Typed::Struct("Scarf"), &[0; 90]), Err(Refused::Unmapped("Scarf".into())));
+    assert_eq!(value(Engine::Five4, Typed::Plain(200), &[0; 90]), Err(Refused::unsupported("a property of its kind")));
+    let read = |usmap, class| in_package(Engine::Five4, class, Some(&usmap), &[], |package| package.object(0).expect("an object").properties());
+    assert_eq!(read(Usmap::default(), "/Script/Engine/Lamp"), Err(Refused::Unmapped("Lamp".into())));
+    assert_eq!(read(Usmap::default(), ""), Err(Refused::unsupported("a class or struct made in the game's editor")));
     let mut nameless = Bundle { flags: 0x2000, ..Bundle::default() };
     nameless.exports.push(Shown { name: "Made", outer: Held::Nothing, class: Held::Nothing, public: None, flags: 0, data: vec![] });
     let bytes = nameless.bytes();
-    let package = Package::in_container(&bytes, Shared::default(), &Departures::STOCK).expect("reads");
-    assert_eq!((package.unversioned(), properties(&package, &package.exports()[0], &bytes)), (true, Err(Refused::Unversioned)));
+    let package = Package::new(Header::in_container(&bytes, Shared::default(), &Departures::STOCK).expect("reads"), &bytes);
+    assert_eq!((package.header().unversioned(), package.object(0).expect("an object").properties()), (true, Err(Refused::Unversioned)));
 }
 
 #[test]
@@ -218,17 +229,16 @@ fn a_material_and_a_table_of_a_package_without_names_read_as_one_with_them() {
     let instance = [nameless(&[(0, true), (1, false), (2, false)]), 1i32.to_le_bytes().to_vec(), texture].concat();
     let switch = [nameless(&[(0, false), (1, false)]), nameless(&[(0, false)]), named("Felt").to_le_bytes().to_vec(), vec![0; 4], vec![1]].concat();
     let instance = [instance, nameless(&[(0, false)]), 1i32.to_le_bytes().to_vec(), switch].concat();
-    let read = in_package(Engine::Five4, "/Script/Engine/MaterialInstanceConstant", Some(&usmap(vec![])), &instance, MaterialInstance::read);
+    let read = in_package(Engine::Five4, "/Script/Engine/MaterialInstanceConstant", Some(&usmap(vec![])), &instance, |package| package.find(Material::read));
     let felt = Reference::Imported { class: None, package: "/Game/Hats/T_Felt".into(), name: "T_Felt".into() };
     let read = read.expect("reads").expect("one");
     assert_eq!(read.textures, [TextureParameter { name: "BaseColor".into(), texture: Some(felt) }]);
-    assert_eq!(read.switches, [("Felt".to_string(), true)]);
+    assert_eq!(read.switches, [crate::Switch { name: "Felt".into(), on: true }]);
 
     let row = [&named("Row").to_le_bytes()[..], &[0; 4], &nameless(&[(1, false)]), &9i32.to_le_bytes()].concat();
     let table = [&nameless(&[(0, false)])[..], &(-2i32).to_le_bytes(), &[0; 4], &1i32.to_le_bytes(), &row].concat();
-    let read = in_package(Engine::Five4, "/Script/Engine/DataTable", Some(&usmap(vec![])), &table, |package, bytes| rows(package, &package.exports()[0], bytes)).expect("reads");
-    let is = |property: &Property, name: &&str| property.name == *name;
-    assert_eq!((read.len(), &read[0].name[..], find(&read[0].properties, &["Crown"], is)), (1, "Row", Some(&Value::Int(9))));
+    let read = in_package(Engine::Five4, "/Script/Engine/DataTable", Some(&usmap(vec![])), &table, |package| package.find(DataTable::read)).expect("reads").expect("a table").rows;
+    assert_eq!((read.len(), &read[0].name[..], find_value(&read[0].properties, &["crown"])), (1, "Row", Some(&Value::Int(9))));
 }
 
 #[test]
@@ -248,18 +258,18 @@ fn a_tag_that_says_its_type_whole_reads_what_an_older_one_leaves_unsaid() {
     // The engine's colour, an author's struct of its name, numbered, and one its tag alone says is written its own way.
     for (number, name, flags) in [(0, "Color", 0x8), (2, "Color", 0), (0, "Hat", 0x8), (0, "Hat", 0)] {
         w.u32(at("Hat")).u32(0).u32(at("StructProperty")).u32(0).u32(1).u32(at(name)).u32(number).u32(0);
-        let own = if (number, name) == (0, "Color") { &end[..4] } else { &end[..] };
+        let own = if (number, name) == (0, "Color") { &[1, 2, 3, 4] } else { &end[..] };
         w.i32(own.len() as i32).u8(flags).0.extend(own);
     }
     w.0.extend(end);
     let shown = Shown { name: "Made", outer: Held::Nothing, class: Held::Nothing, public: None, flags: 0, data: w.0 };
     let bytes = Bundle { engine: Engine::Five6, names: KINDS.to_vec(), exports: vec![shown], flags: 0, ..Bundle::default() }.bytes();
-    let package = Package::in_container(&bytes, Shared::default(), &Departures::STOCK).expect("reads");
-    let read = properties(&package, &package.exports()[0], &bytes).expect("reads");
+    let package = Package::new(Header::in_container(&bytes, Shared::default(), &Departures::STOCK).expect("reads"), &bytes);
+    let read = package.object(0).expect("an object").properties().expect("reads");
     let Value::Map(pairs) = &read[0].value else { panic!("{read:?}") };
     let [(Value::Name(key), Value::Struct(hat))] = &pairs[..] else { panic!("{pairs:?}") };
     assert_eq!((&key[..], &hat[0].name[..], &hat[0].value, &read[1].value), ("Hat", "Brim", &Value::Int(8), &Value::Bool(true)));
     assert_eq!(hat[0].index, 3);
-    let (unread, empty) = (|name: &'static str| Value::Unread(name.into()), Value::Struct(vec![]));
-    assert_eq!(read[2..].iter().map(|property| property.value.clone()).collect::<Vec<_>>(), [unread("Color"), empty.clone(), unread("Hat"), empty]);
+    let empty = Value::Struct(vec![]);
+    assert_eq!(read[2..].iter().map(|property| property.value.clone()).collect::<Vec<_>>(), [Value::Numbers(Numbers { names: &["B", "G", "R", "A"], held: [1.0, 2.0, 3.0, 4.0], single: false }), empty.clone(), Value::Unread("Hat".into()), empty]);
 }

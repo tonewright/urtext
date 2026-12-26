@@ -3,7 +3,7 @@
 **Status:** built, 2026-12-25. The rules of this repository, for people and agents alike.
 
 Urtext reads the files games ship, as their engine wrote them, without the engine. It is a library for anyone who makes
-a tool for a game's files; Overtone is its first user. It says what a file holds, never what a game means by it.
+a tool for a game's files. It says what a file holds, never what a game means by it.
 
 ## Start with the subject
 
@@ -81,7 +81,7 @@ over a ceiling today is listed in `tools/checks/over.txt`, and that list only sh
 - A substantial change is reviewed for code, architecture and performance by somebody who did not write it, once a first
   diff works; a small one in place. Its commit names only the reviews that took place.
 - A choice that moves the interface or a layer is written in DESIGN in the same commit, with what it beat.
-- Nothing is pushed and no repository is made public without the owner's word.
+- An agent pushes nothing, and makes no repository public, without the maintainer's word.
 
 ## Docs
 

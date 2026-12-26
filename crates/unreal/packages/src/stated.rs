@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use crate::typed::{complete, Kind, Node, Nodes};
-use crate::{Name, Package};
+use crate::typed::{complete, Kind, Node, Nodes, Shape};
+use crate::{Name, Header};
 use std::borrow::Cow;
 use urtext_cursor::{Cursor, Refused};
 use urtext_mappings::Schema;
@@ -55,17 +55,32 @@ pub(crate) struct Marks {
 pub(crate) struct Of<'s> {
     pub(crate) schema: Option<Schema<'s>>,
     pub(crate) object: bool,
+    // Its name, where it is known.
+    pub(crate) named: &'s str,
+}
+
+impl<'s> Of<'s> {
+    /// What states a struct's properties.
+    pub(crate) fn structure(schema: Option<Schema<'s>>, named: &'s str) -> Of<'s> {
+        Of { schema, object: false, named }
+    }
+
+    /// What states the properties of the struct `kind` is.
+    pub(crate) fn kind(kind: Kind<'_, 's>) -> Of<'s> {
+        Of::structure(kind.schema(), if let Shape::Struct(Some(name)) = kind.shape() { name } else { "" })
+    }
 }
 
 pub(crate) type Seen<'f, 'p, 'a> = dyn FnMut(&mut Cursor<'a>, Stated<'_, 'p, 'a>) -> Result<(), Refused> + 'f;
 
 /// Gives `seen` each property stated next in `c`, by the mappings' numbers or by tags; where one is [`Held::Next`], `seen`
 /// reads it from the cursor it is given.
-pub(crate) fn each<'p, 'a>(c: &mut Cursor<'a>, package: &'p Package, of: Of<'p>, seen: &mut Seen<'_, 'p, 'a>) -> Result<(), Refused> {
+pub(crate) fn each<'p, 'a>(c: &mut Cursor<'a>, package: &'p Header, of: Of<'p>, seen: &mut Seen<'_, 'p, 'a>) -> Result<(), Refused> {
     match package.unversioned {
         true => match (of.schema, package.mappings) {
             (Some(schema), _) => numbered(c, schema, seen),
-            (None, Some(_)) => Err(Refused::Layout("a class the mappings do not hold")),
+            (None, Some(_)) if of.named.is_empty() => Err(Refused::unsupported("a class or struct made in the game's editor")),
+            (None, Some(_)) => Err(Refused::Unmapped(of.named.to_string())),
             (None, None) => Err(Refused::Unversioned),
         },
         false => tagged(c, package, of.object, seen),
@@ -120,7 +135,7 @@ impl Run {
     }
 }
 
-fn tagged<'p, 'a>(c: &mut Cursor<'a>, package: &'p Package, object: bool, seen: &mut Seen<'_, 'p, 'a>) -> Result<(), Refused> {
+fn tagged<'p, 'a>(c: &mut Cursor<'a>, package: &'p Header, object: bool, seen: &mut Seen<'_, 'p, 'a>) -> Result<(), Refused> {
     if object && package.versions.since(EXTENDED)? && c.u8()? & OVERRIDES != 0 {
         c.skip(1)?;
     }
@@ -143,7 +158,7 @@ pub(crate) struct Head {
 }
 
 /// The rest of a tag, its name read: its type into `nodes`.
-pub(crate) fn head(c: &mut Cursor, package: &Package, nodes: &mut Nodes) -> Result<Head, Refused> {
+pub(crate) fn head(c: &mut Cursor, package: &Header, nodes: &mut Nodes) -> Result<Head, Refused> {
     let sized = |c: &mut Cursor| usize::try_from(c.i32()?).map_err(|_| Refused::Layout("a property's size"));
     if package.versions.since(COMPLETE)? {
         complete(c, package, nodes)?;
@@ -194,7 +209,7 @@ impl<'p> Word<'p> {
         }
     }
 
-    pub(crate) fn spelled(self, package: &'p Package) -> Cow<'p, str> {
+    pub(crate) fn spelled(self, package: &'p Header) -> Cow<'p, str> {
         match self {
             Word::Stored(name) => package.spelled(name),
             Word::Told(name) => name.into(),

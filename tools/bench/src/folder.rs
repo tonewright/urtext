@@ -84,7 +84,7 @@ fn packages(asked: &Asked, game: &Game<OnDisk>) -> Result<Vec<String>, String> {
     if matches!(asked.work, Work::Textures) {
         // By its header alone, so that the levels are not in the system's cache before they are timed.
         let mut worker = Worker::default();
-        packages.retain(|path| game.package(path, &mut worker).is_ok_and(|opened| opened.is_some_and(|opened| opened.package.exported("Texture2D").is_some())));
+        packages.retain(|path| game.package(path, &mut worker).is_ok_and(|opened| opened.is_some_and(|opened| opened.header.exported(Texture::CLASSES).is_some())));
     }
     if let Some(list) = &asked.list {
         let stems: Vec<&str> = packages.iter().map(|path| stem(path)).collect();
@@ -109,13 +109,13 @@ fn files(game: &Game<OnDisk>, packages: &[String]) -> Vec<String> {
 // The texture the package at `path` holds, each of its levels handed to `level`; whether it holds one.
 fn texture(game: &Game<OnDisk>, worker: &mut Worker, path: &str, mut level: impl FnMut(&[u8])) -> Result<bool, Refused> {
     let Some(opened) = game.package(path, worker)? else { return Ok(false) };
-    if opened.package.exported("Texture2D").is_none() {
+    if opened.header.exported(Texture::CLASSES).is_none() {
         return Ok(false);
     }
-    let mut loaded = opened.objects()?;
-    let Some(texture) = Texture::read(&loaded.package, loaded.objects)? else { return Ok(false) };
-    for n in 0..texture.levels.len() {
-        if let Ok(Some(bytes)) = loaded.streams.level(&texture, n) {
+    let mut loaded = opened.load()?;
+    let Some(texture) = loaded.package.find(Texture::read)? else { return Ok(false) };
+    for held in &texture.levels {
+        if let Ok(Some(bytes)) = loaded.streams.pixels(held) {
             level(bytes);
         }
     }

@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+use std::fmt;
 use read_at::ReadAt;
 use urtext_cursor::{Ranges, Refused};
 
@@ -11,8 +12,20 @@ pub struct Reader {
     pub(crate) containers: urtext_iostore::Extractor,
 }
 
+impl fmt::Debug for Reader {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Reader").finish_non_exhaustive()
+    }
+}
+
 /// One mounted file, read by range.
 pub struct Member<'a, S>(pub(crate) Ranged<'a, S>);
+
+impl<S> fmt::Debug for Member<'_, S> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Member").finish_non_exhaustive()
+    }
+}
 
 pub(crate) enum Ranged<'a, S> {
     Pak(urtext_pak::Member<'a>),

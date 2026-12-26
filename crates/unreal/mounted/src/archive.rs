@@ -5,6 +5,7 @@ use crate::rank::rank;
 use crate::reader::Reader;
 use read_at::ReadAt;
 use std::collections::{HashMap, HashSet};
+use std::fmt;
 use std::sync::OnceLock;
 use urtext_cursor::Refused;
 use urtext_iostore::{part_name, ChunkId, Container, Header, ChunkKind};
@@ -17,6 +18,12 @@ pub struct Archive<S> {
     // A container's `.ucas` files in order; none of a pak.
     parts: Option<Vec<S>>,
     index: OnceLock<Index>,
+}
+
+impl<S> fmt::Debug for Archive<S> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Archive").field("name", &self.name).field("open", &self.index.get().is_some()).finish_non_exhaustive()
+    }
 }
 
 enum Index {

@@ -45,7 +45,7 @@ impl Hashes {
     /// Each place in `bytes` where the hash of a map lies, and that map.
     pub(super) fn in_bytes<'b>(&'b self, bytes: &'b [u8]) -> impl Iterator<Item = (usize, usize)> + 'b {
         let starts = bytes.len().checked_sub(self.width).map_or(0, |last| last + 1);
-        bytes.array_windows().zip(0..starts).filter(|(first, _)| self.held(u64::from_be_bytes(**first)).is_some()).filter_map(|(_, at)| Some((self.find(&bytes[at..][..self.width])?, at)))
+        bytes.windows(8).zip(0..starts).filter(|(first, _)| key(first).is_some_and(|key| self.held(key).is_some())).filter_map(|(_, at)| Some((self.find(&bytes[at..][..self.width])?, at)))
     }
 
     // Which of the keys in their order may be `key`, where any is.

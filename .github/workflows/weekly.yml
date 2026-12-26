@@ -1,0 +1,82 @@
+name: Weekly
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 3 * * 1"
+
+permissions:
+  contents: read
+
+env:
+  NIGHTLY: nightly-2026-10-05
+
+jobs:
+  library:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/sisters
+        with:
+          client-id: ${{ vars.DEPENDENCIES_APP_CLIENT_ID }}
+          private-key: ${{ secrets.DEPENDENCIES_APP_PRIVATE_KEY }}
+      - run: cargo test --locked --workspace
+
+  advisories:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/sisters
+        with:
+          client-id: ${{ vars.DEPENDENCIES_APP_CLIENT_ID }}
+          private-key: ${{ secrets.DEPENDENCIES_APP_PRIVATE_KEY }}
+      - uses: taiki-e/install-action@3328af5eba544895bc817bd4df6191f8fe3e88b6
+        with:
+          tool: cargo-deny
+      - run: cargo deny --locked check licenses advisories sources bans
+
+  miri:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/sisters
+        with:
+          client-id: ${{ vars.DEPENDENCIES_APP_CLIENT_ID }}
+          private-key: ${{ secrets.DEPENDENCIES_APP_PRIVATE_KEY }}
+      - run: rustup toolchain install $NIGHTLY --profile minimal --component miri,rust-src
+      - run: cargo +$NIGHTLY miri test -p kraken -- lz streams mermaid leviathan leftovers
+
+  fuzz:
+    strategy:
+      fail-fast: false
+      matrix:
+        reader: [bc7, blocks, bundle, container, kraken, library, lz4, mappings, package, pak, runs, shader]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/sisters
+        with:
+          client-id: ${{ vars.DEPENDENCIES_APP_CLIENT_ID }}
+          private-key: ${{ secrets.DEPENDENCIES_APP_PRIVATE_KEY }}
+      - run: rustup toolchain install $NIGHTLY --profile minimal
+      - uses: taiki-e/install-action@3328af5eba544895bc817bd4df6191f8fe3e88b6
+        with:
+          tool: cargo-fuzz
+      - run: cargo run --locked -p spoilt --example seeds -- tools/fuzz/corpus
+      - run: cargo +$NIGHTLY fuzz run --target x86_64-unknown-linux-gnu --fuzz-dir tools/fuzz ${{ matrix.reader }} -- -malloc_limit_mb=600 -timeout=10 -max_total_time=900

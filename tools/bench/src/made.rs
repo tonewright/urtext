@@ -4,8 +4,8 @@
 use std::hint::black_box;
 use std::time::Instant;
 
-use bc7prep::{Decoder, Header, MODES};
-use urtext_packages::{Departures, Package};
+use bc7prep::{Decoder, Header as Rearranged, MODES};
+use urtext_packages::{Departures, Header, Package, Texture};
 use urtext_pak::{Extractor, Keys, Pak};
 use urtext_unreal_fixtures::{header_len, package, pak, texture, Bulk, Export, File, KEY};
 
@@ -35,20 +35,20 @@ pub fn measure() {
     let (uasset, uexp) = package(&[Export { class: -1, outer: 0, name: "T_Skin", flags: 0, data }], 1, 522, None);
     row(&format!("read {PACKAGES} packages and their texture's levels"), || {
         for _ in 0..PACKAGES {
-            let package = Package::read(&uasset, &Departures::STOCK).expect("reads");
-            black_box(urtext_packages::Texture::read(&package, &uexp).expect("reads"));
+            let package = Package::new(Header::read(&uasset, &Departures::STOCK).expect("reads"), &uexp);
+            black_box(package.find(Texture::read).expect("reads"));
         }
     });
 }
 
-fn rearranged() -> (Header, Vec<u8>) {
+fn rearranged() -> (Rearranged, Vec<u8>) {
     let blocks = LARGE / 16;
     let mut modes = [0u32; MODES];
     let order: Vec<usize> = (0..blocks).map(|block| [6, 6, 1, 3, 6, 7, 6, 0][block / 4 % 8]).collect();
     order.iter().for_each(|&mode| modes[mode] += 1);
     let mut payload = noise(blocks * 16);
     payload.extend(order.chunks(2).map(|pair| pair[0] as u8 | (pair[1] as u8) << 4));
-    (Header { modes, flags: 0xff }, payload)
+    (Rearranged { modes, flags: 0xff }, payload)
 }
 
 fn noise(len: usize) -> Vec<u8> {

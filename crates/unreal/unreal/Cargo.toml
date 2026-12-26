@@ -2,8 +2,13 @@
 name = "urtext-unreal"
 version.workspace = true
 edition.workspace = true
-description = "Unreal Engine's files read without the engine: a game's paks and containers mounted, and what the packages in them hold"
+description = "Reads the files of games made with Unreal Engine 4.20 to 5.8: paks, IoStore containers, textures, meshes, materials and properties"
 license.workspace = true
+repository.workspace = true
+readme = "../../../README.md"
+keywords = ["unreal", "pak", "iostore", "uasset", "modding"]
+categories = ["parser-implementations", "game-development"]
+rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]

@@ -2,8 +2,10 @@
 name = "urtext-shaders"
 version.workspace = true
 edition.workspace = true
-description = "Unreal Engine's shader libraries read without the engine, a file's and a container's: which shaders each shader map holds, each shader's code, and what an Unreal 4 shader binds"
+description = "Reads Unreal Engine's shader libraries: which shaders each shader map holds, and each shader's code"
 license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]

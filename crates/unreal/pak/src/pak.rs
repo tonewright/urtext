@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+use std::fmt;
 use crate::footer::{Footer, Method};
 use crate::{PakDepartures, Entry, Keep, Key, Keys};
 use read_at::ReadAt;
@@ -27,6 +28,12 @@ pub struct Pak {
     paths: Paths,
     places: Vec<i32>,
     deleted: Paths,
+}
+
+impl fmt::Debug for Pak {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Pak").field("guid", &self.guid).field("files", &self.len()).finish_non_exhaustive()
+    }
 }
 
 impl Pak {
@@ -92,7 +99,7 @@ impl Pak {
             c.skip(8 + 8 + 20)?;
         }
         if !c.bool()? {
-            return Err(Refused::Layout("a pak with no directory index"));
+            return Err(Refused::unsupported("a pak with no directory index"));
         }
         let directory = (c.u64()?, c.u64()?);
         c.skip(20)?;
@@ -100,7 +107,7 @@ impl Pak {
         self.encoded = c.take(encoded)?.to_vec();
         for _ in 0..c.count()? {
             if self.departures.bits_reordered {
-                return Err(Refused::Layout("an entry not encoded"));
+                return Err(Refused::unsupported("an entry not encoded"));
             }
             self.loose.push(Entry::record(c, Method::Word)?);
         }

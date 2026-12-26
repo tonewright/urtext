@@ -4,7 +4,9 @@
 use std::io::Write;
 
 use given::in_turn;
-use urtext_unreal::{game_path, properties, rows, Export, Game, Loaded, Lod, MaterialInstance, Package, Place, Property, ReadAt, Reference, Refused, SkeletalMesh, Slot, StaticMesh, Texture, Value, Worker};
+use urtext_unreal::assets::{Lod, Place, Slot};
+use urtext_unreal::names::game_path;
+use urtext_unreal::{DataTable, Game, Header, Material, Object, Package, Property, ReadAt, Reference, Refused, SkeletalMesh, StaticMesh, Texture, Value, Worker};
 
 use crate::json::Json;
 use crate::Done;
@@ -23,12 +25,12 @@ pub fn packages<S: ReadAt>(game: &Game<S>, threads: usize, out: &mut impl Write)
 
 // The package at `path`, and whether something of it was refused.
 fn package<S: ReadAt>(game: &Game<S>, path: &str, worker: &mut Worker, json: &mut Json) -> (String, bool) {
-    let read = game.package(path, worker).and_then(|opened| opened.ok_or(Refused::Short)?.objects());
+    let read = game.package(path, worker).and_then(|opened| opened.ok_or(Refused::Short)?.load());
     let mut refused = false;
     json.object(|json| {
         json.name("file").text(path);
         match read {
-            Ok(loaded) => refused = held(json, path, &loaded),
+            Ok(loaded) => refused = held(json, path, &loaded.package),
             Err(why) => refused = told(json, &why),
         }
     });
@@ -43,51 +45,58 @@ fn package<S: ReadAt>(game: &Game<S>, path: &str, worker: &mut Worker, json: &mu
     (json.take(), refused)
 }
 
-fn held<S>(json: &mut Json, path: &str, loaded: &Loaded<S>) -> bool {
-    let (package, objects) = (&loaded.package, loaded.objects);
+fn held(json: &mut Json, path: &str, package: &Package) -> bool {
+    let header = package.header();
     let mut refused = false;
     let stem = &path[..path.rfind('.').unwrap_or(path.len())];
-    if let Some(name) = package.path().map(String::from).or_else(|| game_path(stem)) {
+    if let Some(name) = header.path().map(String::from).or_else(|| game_path(stem)) {
         json.name("package").text(&name);
     }
-    json.name("imports").array(|json| package.imports().for_each(|import| reference(json, package, &import)));
+    json.name("imports").array(|json| header.imports().for_each(|import| reference(json, header, &import)));
     json.name("exports").array(|json| {
-        for export in package.exports() {
+        for object in package.objects() {
             json.object(|json| {
-                json.name("name").text(&package.spelled(export.name));
-                if let Some(class) = package.class(export) {
+                json.name("name").text(&object.name());
+                if let Some(class) = object.class() {
                     json.name("class").text(class);
                 }
-                if let Some(outer) = package.outer(export).and_then(|n| package.exports().get(n)) {
-                    json.name("in").text(&package.spelled(outer.name));
+                if let Some(outer) = object.outer() {
+                    json.name("in").text(&outer.name());
                 }
-                refused |= object(json, package, export, objects);
+                refused |= stated(json, object);
+                refused |= asset(json, object);
             });
         }
     });
-    refused |= seen(json, "texture", Texture::read(package, objects), texture);
-    refused |= seen(json, "material", MaterialInstance::read(package, objects), |json, material| {
+    refused
+}
+
+// The asset `object` is, where it is one that is read.
+fn asset(json: &mut Json, object: Object) -> bool {
+    let header = object.header();
+    let mut refused = seen(json, "texture", Texture::read(object), texture);
+    refused |= seen(json, "material", Material::read(object), |json, material| {
         if let Some(parent) = &material.parent {
-            reference(json.name("parent"), package, parent);
+            reference(json.name("parent"), header, parent);
         }
         json.name("textures").array(|json| {
             for bound in &material.textures {
                 json.object(|json| {
                     json.name("name").text(&bound.name);
                     if let Some(texture) = &bound.texture {
-                        reference(json.name("texture"), package, texture);
+                        reference(json.name("texture"), header, texture);
                     }
                 });
             }
         });
-        json.name("switches").object(|json| material.switches.iter().for_each(|(name, on)| json.name(name).plain(on)));
+        json.name("switches").object(|json| material.switches.iter().for_each(|switch| json.name(&switch.name).plain(switch.on)));
     });
-    refused |= seen(json, "skeletal mesh", SkeletalMesh::read(package, objects), |json, mesh| {
+    refused |= seen(json, "skeletal mesh", SkeletalMesh::read(object), |json, mesh| {
         slots(json, &mesh.slots);
         json.name("bones").array(|json| mesh.skeleton.iter().for_each(|bone| json.text(&bone.name)));
         levels(json, &mesh.lods);
     });
-    refused |= seen(json, "static mesh", StaticMesh::read(package, objects), |json, mesh| {
+    refused |= seen(json, "static mesh", StaticMesh::read(object), |json, mesh| {
         slots(json, &mesh.slots);
         json.name("nanite").plain(mesh.nanite);
         levels(json, &mesh.lods);
@@ -114,22 +123,21 @@ fn seen<T>(json: &mut Json, name: &str, read: Result<Option<T>, Refused>, write:
     }
 }
 
-fn object(json: &mut Json, package: &Package, export: &Export, uexp: &[u8]) -> bool {
-    match properties(package, export, uexp) {
-        Ok(held) => fields(json.name("properties"), package, &held),
+// What `object` states of itself.
+fn stated(json: &mut Json, object: Object) -> bool {
+    match object.properties() {
+        Ok(held) => fields(json.name("properties"), object.header(), &held),
         Err(why) => return told(json, &why),
     }
-    if package.class(export) != Some("DataTable") {
-        return false;
-    }
-    match rows(package, export, uexp) {
-        Ok(rows) => json.name("rows").object(|json| rows.iter().for_each(|row| fields(json.name(&row.name), package, &row.properties))),
+    match DataTable::read(object) {
+        Ok(Some(table)) => json.name("rows").object(|json| table.rows.iter().for_each(|row| fields(json.name(&row.name), object.header(), &row.properties))),
+        Ok(None) => {}
         Err(why) => return told(json, &why),
     }
     false
 }
 
-fn fields(json: &mut Json, package: &Package, held: &[Property]) {
+fn fields(json: &mut Json, package: &Header, held: &[Property]) {
     json.object(|json| {
         for property in held {
             match property.index {
@@ -141,7 +149,7 @@ fn fields(json: &mut Json, package: &Package, held: &[Property]) {
     });
 }
 
-fn value(json: &mut Json, package: &Package, held: &Value) {
+fn value(json: &mut Json, package: &Header, held: &Value) {
     match held {
         Value::Bool(on) => json.plain(on),
         Value::Int(n) => json.plain(n),
@@ -152,6 +160,8 @@ fn value(json: &mut Json, package: &Package, held: &Value) {
         Value::Object(None) | Value::Optional(None) => json.null(),
         Value::Object(Some(object)) => reference(json, package, object),
         Value::Optional(Some(inner)) => value(json, package, inner),
+        Value::Guid(guid) => json.text(&guid.to_string()),
+        Value::Numbers(held) => json.object(|json| held.iter().for_each(|(name, number)| if held.single() { json.name(name).number(number as f32) } else { json.name(name).number(number) })),
         Value::Struct(held) => fields(json, package, held),
         Value::Array(held) => json.array(|json| held.iter().for_each(|element| value(json, package, element))),
         Value::Bytes(bytes) => json.array(|json| bytes.iter().for_each(|byte| json.plain(byte))),
@@ -168,7 +178,7 @@ fn value(json: &mut Json, package: &Package, held: &Value) {
     }
 }
 
-fn reference(json: &mut Json, package: &Package, held: &Reference) {
+fn reference(json: &mut Json, package: &Header, held: &Reference) {
     json.object(|json| match held {
         Reference::Imported { class, package, name, .. } => {
             json.name("package").text(package);
@@ -243,7 +253,7 @@ fn place(json: &mut Json, place: Place) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use urtext_unreal::{archives, Departures, Keys, Mounted, PakDepartures};
+    use urtext_unreal::{archives, All, Departures, Keys, Mounted, PakDepartures};
     use urtext_unreal_fixtures::{data_table, header_len, pak, package as cooked, texture, Bulk, Export, File, Material};
 
     #[test]
@@ -256,7 +266,7 @@ mod tests {
         let files = [stored("Client/Content/T.uasset", uasset.clone()), stored("Client/Content/T.uexp", uexp), stored("Client/Content/Lone.uasset", uasset), stored("Client/Content/D.uasset", table), stored("Client/Content/D.uexp", rows), stored("Client/Content/M.uasset", hair), stored("Client/Content/M.uexp", set)];
         let mut mounted = Mounted::default();
         let archive = archives([("a.pak".to_string(), pak(&files, false, None).bytes)]).remove(0);
-        archive.open(&Keys::default(), PakDepartures::STOCK, &|_: &str| true).expect("opens");
+        archive.open(&Keys::default(), PakDepartures::STOCK, &All).expect("opens");
         mounted.mount(archive);
         let mut out = Vec::new();
         let Done { found, refused } = packages(&Game::new(mounted, Departures::STOCK), 2, &mut out).expect("written");
@@ -265,9 +275,9 @@ mod tests {
         let [table, lone, hair, texture] = lines.lines().collect::<Vec<_>>()[..] else { panic!("{lines}") };
         assert!(table.ends_with(r#""class":"DataTable","properties":{"RowStruct":null},"rows":{"101":{"Count":1,"Hat":"/Game/Body/SK_Hat.SK_Hat"}}}]}"#), "{table}");
         assert!(hair.contains(r#""material":{"parent":{"package":"/Game/Body/MI_Base","name":"MI_Base","class":"MaterialInstanceConstant"},"#), "{hair}");
-        assert!(hair.ends_with(r#""textures":[{"name":"BaseColor","texture":{"package":"/Game/Body/T_Hair_D","name":"T_Hair_D","class":"Texture2D"}},{"name":"NormalMap"}],"switches":{"NormalMap":true}}}"#), "{hair}");
+        assert!(hair.ends_with(r#""textures":[{"name":"BaseColor","texture":{"package":"/Game/Body/T_Hair_D","name":"T_Hair_D","class":"Texture2D"}},{"name":"NormalMap"}],"switches":{"NormalMap":true}}}]}"#), "{hair}");
         assert_eq!(lone, r#"{"file":"Client/Content/Lone.uasset","refused":"it ends before what it states"}"#);
         assert!(texture.starts_with(r#"{"file":"Client/Content/T.uasset","package":"/Game/T","imports":["#), "{texture}");
-        assert!(texture.ends_with(r#""texture":{"format":"PF_BC7","srgb":true,"levels":[{"width":64,"height":64,"held":".ubulk","bytes":90},{"width":32,"height":32,"held":null}]}}"#), "{texture}");
+        assert!(texture.ends_with(r#""texture":{"format":"PF_BC7","srgb":true,"levels":[{"width":64,"height":64,"held":".ubulk","bytes":90},{"width":32,"height":32,"held":null}]}}]}"#), "{texture}");
     }
 }

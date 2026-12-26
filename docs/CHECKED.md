@@ -6,6 +6,17 @@
 commit `885a8dae`; [CUE4Parse](https://github.com/FabianFG/CUE4Parse) is at `158f7469`. None of the programs that
 compared them is in the repository.
 
+| What | Beside | Over | What came out |
+| :--- | :--- | :--- | :--- |
+| Files taken out whole | CUE4Parse | the game's character files; 5.8's | one digest |
+| Packages of containers | retoc | 4.27, 5.4 to 5.6; the game's, rewritten | alike |
+| Properties, with names and without | each other | 5.8 | alike, 20 of 642 objects refused without |
+| Vectors, colours, rotations and GUIDs | CUE4Parse | 5.8 | alike, every one |
+| 2D textures | CUE4Parse | the game; 5.8 | alike, but where CUE4Parse's BC7Prep is wrong |
+| Skeletal meshes, morph targets | CUE4Parse | 5.8 | alike |
+| Static meshes | CUE4Parse | the game; 5.5, 5.6, 5.8 | alike |
+| Shader libraries | each other | 5.4, as a file and as a chunk | the lists alike; no code of Unreal 5 was at hand |
+
 ## Container packages beside retoc
 
 Eleven packages Unreal 4.27, 5.4, 5.5 and 5.6 cooked, which retoc keeps for its own tests in both forms, read the same
@@ -43,7 +54,9 @@ the mappings that name them. 622 of 642 objects read the same both ways, enumera
 word; the other 20 were refused without names, as their class or one of their structs is not known, and none read
 otherwise. Of the packages retoc keeps, every object of 5.4's and 4.27's read by mappings of that engine, but for
 those of a class their package makes. Over one package in twenty of the game, every material read as it did before
-Unreal 5's forms were added, and every property but two kinds of struct once taken for empty, now left unread.
+Unreal 5's forms were added, and every property but two kinds of struct once taken for empty, now left unread. Of 5.8's, every vector,
+point, rotation, quaternion, colour, frame number and GUID both this and CUE4Parse give, some 950 numbers' structs and
+660 GUIDs over the two cooks, is the same in both.
 
 ## Textures and meshes of Unreal 5
 

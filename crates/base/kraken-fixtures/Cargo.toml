@@ -2,8 +2,10 @@
 name = "kraken-fixtures"
 version.workspace = true
 edition.workspace = true
-description = "Blocks of Kraken's family made in memory for tests: each part of the format written as `kraken` reads it, with what it decodes to"
+description = "Oodle blocks made in memory for tests, each part of the format with what it decodes to"
 license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
 publish.workspace = true
 
 [lints]

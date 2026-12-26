@@ -4,7 +4,8 @@
 use std::path::{Path, PathBuf};
 
 use crate::each;
-use urtext_unreal::{archives, Departures, Frozen, Game, Keys, Mappings, Mounted, OnDisk, PakDepartures, Refused};
+use urtext_unreal::assets::Frozen;
+use urtext_unreal::{archives, Departures, Game, Key, Keys, Mappings, Mounted, OnDisk, PakDepartures, Refused};
 
 /// The options every tool takes to be given a game, a line each.
 pub const OPTIONS: &str = "  <folder>                 one holding the game's paks or containers; a later one's mount over an earlier's
@@ -63,7 +64,10 @@ impl Given {
     fn from(&mut self, folder: &Path, word: &str, value: &mut dyn FnMut() -> Result<String, String>) -> Result<(), String> {
         let (paks, packages) = (&mut self.paks, &mut self.packages);
         match word {
-            "--keys" => self.keys = keys(&text(&folder.join(value()?))?),
+            "--keys" => {
+                let file = folder.join(value()?);
+                self.keys = Some(keys(&text(&file)?)).filter(|keys| !keys.is_empty()).ok_or_else(|| format!("{}: it holds no key, 64 hex digits", file.display()))?;
+            }
             "--mappings" => self.mappings = Some(folder.join(value()?)),
             "--under" => self.under = value()?,
             "--threads" => self.threads = number(&value()?)?,
@@ -85,7 +89,7 @@ impl Given {
                 let (textures, entry) = value.split_once(',').ok_or("--frozen takes two numbers, a comma between them")?;
                 packages.frozen = Some(Frozen { textures: number(textures)?, entry: number(entry)? });
             }
-            _ if word.starts_with("--") => return Err(format!("{word} is not known")),
+            _ if word.starts_with("--") => return Err(format!("{word} is no option; `urtext help` lists them")),
             _ => match word.strip_prefix('@') {
                 Some(file) => {
                     let file = folder.join(file);
@@ -127,7 +131,11 @@ impl Given {
         }
         let mut held = Vec::new();
         for folder in &self.folders {
-            held.extend(archives(listed(folder).map_err(|why| format!("{}: {why}", folder.display()))?));
+            let there = archives(listed(folder).map_err(|why| format!("{}: {why}", folder.display()))?);
+            if there.is_empty() {
+                return Err(format!("{}: it holds no .pak and no .utoc; folders in it are not looked in", folder.display()));
+            }
+            held.extend(there);
         }
         let opened = each(&held, self.threads, |_: &mut (), archive| archive.open(&self.keys, self.paks, &|path: &str| self.asks(path)));
         let (mut files, mut refused) = (Mounted::default(), Vec::new());
@@ -141,7 +149,7 @@ impl Given {
         let Some(at) = &self.mappings else { return Ok((game, refused)) };
         let told = |why: &dyn std::fmt::Display| format!("{}: {why}", at.display());
         let mappings = Mappings::read(&std::fs::read(at).map_err(|why| told(&why))?).map_err(|why| told(&why))?;
-        Ok((game.mapped(mappings), refused))
+        Ok((game.with_mappings(mappings), refused))
     }
 }
 
@@ -166,9 +174,7 @@ pub fn number<N: std::str::FromStr + PartialOrd + From<u8>>(text: &str) -> Resul
 }
 
 fn keys(text: &str) -> Keys {
-    let runs = text.split(|c: char| !c.is_ascii_hexdigit()).filter(|run| run.len() == 64);
-    let byte = |run: &str, at: usize| u8::from_str_radix(&run[2 * at..2 * at + 2], 16).expect("two hex digits");
-    runs.map(|run| std::array::from_fn(|at| byte(run, at))).collect()
+    text.split(|c: char| !c.is_ascii_hexdigit()).filter_map(|run| run.parse::<Key>().ok()).collect()
 }
 
 #[cfg(test)]

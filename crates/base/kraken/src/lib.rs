@@ -8,6 +8,8 @@
 //! oozextract (MIT, `LICENSE-MIT`), itself a port of ooz (Copyright (C) 2016 Powzix, GPL-3.0-or-later); every older Oodle
 //! format refused. A malformed block is refused as `Corrupt`: no read or write leaves its slices.
 
+#![warn(missing_debug_implementations)]
+
 #![allow(unsafe_code)]
 
 mod copies;
@@ -22,6 +24,7 @@ mod rice;
 mod stream;
 mod tans;
 
+use std::fmt;
 use fetch::be24;
 
 const QUANTUM: usize = 0x40000;
@@ -114,6 +117,12 @@ struct Room {
 
 /// What decodes blocks of the family, keeping its working buffers from one block to the next: one a thread.
 pub struct Decoder(Room);
+
+impl fmt::Debug for Decoder {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Decoder").finish_non_exhaustive()
+    }
+}
 
 impl Default for Decoder {
     fn default() -> Self {

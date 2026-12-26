@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+use std::fmt;
 use urtext_cursor::{Cursor, Refused};
 use urtext_ids::PackageId;
 
@@ -16,6 +17,12 @@ pub struct Header {
     packages: Vec<(PackageId, u32)>,
     entries: Vec<u8>,
     version: u32,
+}
+
+impl fmt::Debug for Header {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Header").finish_non_exhaustive()
+    }
 }
 
 impl Header {

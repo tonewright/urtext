@@ -4,6 +4,8 @@ version.workspace = true
 edition.workspace = true
 description = "The game a command line gives Urtext's tools: its folders, its keys, its mappings and how its engine departs, opened from the disk"
 license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]

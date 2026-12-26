@@ -2,7 +2,7 @@
 name = "urtext-pak"
 version.workspace = true
 edition.workspace = true
-description = "Unreal Engine's paks read without the engine: an index and its entries, opened with the caller's keys, and a file read whole or a range of it"
+description = "Reads Unreal Engine's .pak files: their index, and a file whole or in part"
 license = "GPL-3.0-or-later AND Apache-2.0"
 publish.workspace = true
 

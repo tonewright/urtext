@@ -3,7 +3,8 @@
 
 use urtext_unreal_fixtures::{morph_target, morph_target_moving, morph_target_of, named, package, skeletal_mesh, skeletal_mesh_listing, without_longer_sections, Export, FixtureLod, FixtureSection};
 use super::DEPARTING;
-use crate::{MorphTarget, Moved, Package, Payloads, Refused, Section, SkeletalMesh};
+use super::held;
+use crate::{MorphTarget, Moved, Header, Package, Payloads, Refused, Section, SkeletalMesh};
 
 fn sections(slot: i16) -> Vec<FixtureSection> {
     vec![FixtureSection { slot: 0, first: 0, triangles: 2, base_vertex: 0, vertices: 3, bones: vec![0, 1] }, FixtureSection { slot, first: 6, triangles: 1, base_vertex: 3, vertices: 2, bones: vec![1] }]
@@ -16,8 +17,8 @@ fn read(lods: &[FixtureLod], departs: bool, morphs: &[&[i32]]) -> (Result<Option
     if !departs {
         without_longer_sections(&mut uasset);
     }
-    let package = Package::read(&uasset, &DEPARTING).expect("reads");
-    (SkeletalMesh::read(&package, &uexp), uasset, uexp)
+    let package = Package::new(Header::read(&uasset, &DEPARTING).expect("reads"), &uexp);
+    (package.find(SkeletalMesh::read), uasset, uexp)
 }
 
 #[test]
@@ -32,8 +33,8 @@ fn a_mesh_gives_its_slots_skeleton_every_levels_sections_and_its_first_levels_bu
     let section = |slot, first, count, base_vertex, vertices, bones: &[u16]| Section { slot, first, count, base_vertex, vertices, bones: bones.to_vec() };
     assert_eq!(mesh.lods[0].sections, [section(0, 0, 6, 0, 3, &[0, 1]), section(1, 6, 3, 3, 2, &[1])]);
     assert_eq!(mesh.lods[1].sections[1].slot, 0);
-    let buffers = mesh.lods[0].buffers(&Payloads { uexp: &uexp, ubulk: None, uptnl: None }).expect("reads").expect("inline");
-    assert_eq!((buffers.index(), buffers.indices().len(), buffers.positions().len(), buffers.vertices()), (2, 18, 60, 5));
+    let buffers = held(&mesh.lods[0], &Payloads { uexp: &uexp, ubulk: None, uptnl: None }).expect("reads").expect("inline");
+    assert_eq!((buffers.index_size(), buffers.indices().len(), buffers.positions().len(), buffers.vertex_count()), (2, 18, 60, 5));
     assert_eq!((&buffers.positions()[12..16], &buffers.indices()[8..12]), (&1f32.to_le_bytes()[..], &[4, 0, 0, 0][..]));
     let first = &mesh.lods[0].sections;
     let moved = |section, vertex| buffers.influences(section, vertex).map(|i| (i.local, i.bone, i.share())).collect::<Vec<_>>();
@@ -49,8 +50,8 @@ fn a_slots_and_a_bones_name_keep_the_number_stored_beside_them() {
         data[at + number_at] = number;
     }
     let (uasset, uexp) = package(&[Export { class: -3, outer: 0, name: "SkeletalMesh", flags: 0, data }], 1, 0, None);
-    let package = Package::read(&uasset, &DEPARTING).expect("reads");
-    let mesh = SkeletalMesh::read(&package, &uexp).expect("reads").expect("a mesh");
+    let package = Package::new(Header::read(&uasset, &DEPARTING).expect("reads"), &uexp);
+    let mesh = package.find(SkeletalMesh::read).expect("reads").expect("a mesh");
     assert_eq!((mesh.slots[1].name.as_str(), mesh.skeleton[2].name.as_str()), ("MI_Face_2", "Tip_12"));
 }
 
@@ -62,8 +63,8 @@ fn a_level_of_no_buffers_at_the_end_of_its_object_reads() {
     let size = data.len() - 4;
     data[size..].fill(0);
     let (uasset, uexp) = package(&[Export { class: -3, outer: 0, name: "SkeletalMesh", flags: 0, data }], 1, 0, None);
-    let package = Package::read(&uasset, &DEPARTING).expect("reads");
-    assert_eq!(SkeletalMesh::read(&package, &uexp).expect("reads").expect("a mesh").lods.len(), 1);
+    let package = Package::new(Header::read(&uasset, &DEPARTING).expect("reads"), &uexp);
+    assert_eq!(package.find(SkeletalMesh::read).expect("reads").expect("a mesh").lods.len(), 1);
 }
 
 #[test]
@@ -77,8 +78,8 @@ fn a_section_is_longer_only_where_the_package_holds_the_name_that_says_so() {
 fn morph_targets_count_against_the_sections_they_move_one_past_the_level_moving_none() {
     let lods = [FixtureLod { sections: sections(1), inline: true }];
     let (mesh, uasset, uexp) = read(&lods, true, &[&[0], &[0, 1], &[1, 2]]);
-    let package = Package::read(&uasset, &DEPARTING).expect("reads");
-    assert_eq!(mesh.expect("reads").expect("a mesh").morphs(&package, &uexp, None), Ok((vec![2, 2], vec![])));
+    let package = Package::new(Header::read(&uasset, &DEPARTING).expect("reads"), &uexp);
+    assert_eq!(mesh.expect("reads").expect("a mesh").morphs(&package, None), Ok(crate::Morphs { moving: vec![2, 2], targets: vec![] }));
 }
 
 type Morphs = Result<(Vec<u32>, Vec<MorphTarget<'static>>), Refused>;
@@ -88,9 +89,9 @@ fn listing(mesh: Vec<u8>, near: Vec<u8>) -> (usize, Morphs) {
     let near = Export { class: -4, outer: 1, name: "MorphTarget", flags: 0, data: near };
     let far = Export { class: -4, outer: 1, name: "MorphTarget_7", flags: 0, data: morph_target_of(&[]) };
     let (uasset, uexp) = package(&[mesh, near, far], 3, 0, None);
-    let package = Package::read(&uasset, &DEPARTING).expect("reads");
-    let mesh = SkeletalMesh::read(&package, &uexp).expect("reads").expect("a mesh");
-    let morphs = mesh.morphs(&package, &uexp, None).map(|(keys, targets)| (keys, targets.into_iter().map(|target| MorphTarget { moved: None, ..target }).collect()));
+    let package = Package::new(Header::read(&uasset, &DEPARTING).expect("reads"), &uexp);
+    let mesh = package.find(SkeletalMesh::read).expect("reads").expect("a mesh");
+    let morphs = mesh.morphs(&package, None).map(|read| (read.moving, read.targets.into_iter().map(|target| MorphTarget { moved: None, ..target }).collect()));
     (mesh.lods[0].sections.len(), morphs)
 }
 
@@ -110,17 +111,17 @@ fn a_walk_asked_to_keep_movement_holds_how_far_each_target_moves_each_vertex() {
     let mesh = Export { class: -3, outer: 0, name: "SkeletalMesh", flags: 0, data: skeletal_mesh_listing(&[2, 3], &lods, true, 9, 5) };
     let target = |name, moved: &[(u32, [f32; 3])], section| Export { class: -4, outer: 1, name, flags: 0, data: morph_target_moving(moved, &[section]) };
     let (uasset, uexp) = package(&[mesh, target("MorphTarget", &near, 0), target("MorphTarget_7", &far, 1)], 3, 0, None);
-    let package = Package::read(&uasset, &DEPARTING).expect("reads");
-    let mesh = SkeletalMesh::read(&package, &uexp).expect("reads").expect("a mesh");
-    let buffers = mesh.lods[0].buffers(&Payloads { uexp: &uexp, ubulk: None, uptnl: None }).expect("reads").expect("buffers");
-    let walked = |moved| mesh.morphs(&package, &uexp, moved).expect("walks").1.into_iter().map(|target| (target.entries, target.moved.map(|moved| moved.iter().collect()))).collect::<Vec<_>>();
+    let package = Package::new(Header::read(&uasset, &DEPARTING).expect("reads"), &uexp);
+    let mesh = package.find(SkeletalMesh::read).expect("reads").expect("a mesh");
+    let buffers = held(&mesh.lods[0], &Payloads { uexp: &uexp, ubulk: None, uptnl: None }).expect("reads").expect("buffers");
+    let walked = |moved| mesh.morphs(&package, moved).expect("walks").targets.into_iter().map(|target| (target.entries, target.moved.map(|moved| moved.iter().collect()))).collect::<Vec<_>>();
     let kept = |held: &[(u32, [f32; 3])]| Some(held.iter().map(|&(vertex, by)| Moved { vertex, by, normal: [0.0; 3] }).collect::<Vec<_>>());
     assert_eq!(walked(Some(&buffers)), [(vec![2], kept(&near)), (vec![1], kept(&far))]);
     assert_eq!(walked(None), [(vec![2], None), (vec![1], None)]);
 }
 
 #[test]
-fn morph_targets_lying_over_each_other_are_refused() {
+fn a_package_whose_objects_lie_over_each_other_is_refused() {
     let mesh = Export { class: -3, outer: 0, name: "SkeletalMesh", flags: 0, data: skeletal_mesh(&[FixtureLod { sections: sections(1), inline: true }], true, 9, 5) };
     let from = mesh.data.len();
     let target = |name| Export { class: -4, outer: 1, name, flags: 0, data: morph_target_moving(&[(0, [0.0; 3]); 200], &[0]) };
@@ -130,9 +131,7 @@ fn morph_targets_lying_over_each_other_are_refused() {
         uasset[row + 28..row + 36].copy_from_slice(&((uexp.len() - from) as u64).to_le_bytes());
         uasset[row + 36..row + 44].copy_from_slice(&((header + from) as u64).to_le_bytes());
     }
-    let package = Package::read(&uasset, &DEPARTING).expect("reads");
-    let mesh = SkeletalMesh::read(&package, &uexp).expect("reads").expect("a mesh");
-    assert_eq!(mesh.morphs(&package, &uexp, None), Err(Refused::Layout("morph targets lying over each other")));
+    assert_eq!(Header::read(&uasset, &DEPARTING).err(), Some(Refused::Layout("objects lying over each other")));
 }
 
 #[test]
@@ -157,9 +156,19 @@ fn a_section_past_the_slots_the_skeleton_or_its_buffers_or_a_level_streamed_apar
     let (mesh, _, _) = read(&[FixtureLod { sections: past, inline: true }], true, &[]);
     assert_eq!(mesh, Err(Refused::Layout("a section's bone")));
     let (mesh, _, _) = read(&[FixtureLod { sections: sections(1), inline: false }], true, &[]);
-    assert_eq!(mesh, Err(Refused::Layout("a level streamed apart")));
+    assert_eq!(mesh, Err(Refused::unsupported("a level streamed apart")));
     let exports = [Export { class: -3, outer: 0, name: "SkeletalMesh", flags: 0, data: skeletal_mesh(&[FixtureLod { sections: sections(1), inline: true }], true, 9, 4) }];
     let (uasset, uexp) = package(&exports, 1, 0, None);
-    let short = SkeletalMesh::read(&Package::read(&uasset, &DEPARTING).expect("reads"), &uexp).expect("reads").expect("a mesh");
-    assert_eq!(short.lods[0].buffers(&Payloads { uexp: &uexp, ubulk: None, uptnl: None }).err(), Some(Refused::Layout("a level's buffers")));
+    let short = Package::new(Header::read(&uasset, &DEPARTING).expect("reads"), &uexp).find(SkeletalMesh::read).expect("reads").expect("a mesh");
+    assert_eq!(held(&short.lods[0], &Payloads { uexp: &uexp, ubulk: None, uptnl: None }).err(), Some(Refused::Layout("a level's buffers")));
+}
+
+#[test]
+fn each_mesh_of_a_package_counts_the_morph_targets_that_lie_in_it_and_no_others() {
+    let mesh = |name| Export { class: -3, outer: 0, name, flags: 0, data: skeletal_mesh(&[FixtureLod { sections: sections(1), inline: true }], true, 9, 5) };
+    let target = |outer, name| Export { class: -4, outer, name, flags: 0, data: morph_target(&[0]) };
+    let (uasset, uexp) = package(&[mesh("SkeletalMesh"), mesh("Root"), target(1, "MorphTarget"), target(2, "MorphTarget_7"), target(2, "MorphTarget_8")], 5, 0, None);
+    let package = Package::new(Header::read(&uasset, &DEPARTING).expect("reads"), &uexp);
+    let moving = package.objects().filter_map(|object| SkeletalMesh::read(object).expect("reads")).map(|mesh| mesh.morphs(&package, None).expect("reads").moving);
+    assert_eq!(moving.collect::<Vec<_>>(), [vec![1, 0], vec![2, 0]]);
 }

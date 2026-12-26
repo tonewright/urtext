@@ -1,11 +1,12 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+use std::fmt;
 use crate::batch::{batch, run};
 use crate::linked::Links;
 use crate::versions::Versions;
-use crate::package::{spell, Import, Resource, UNVERSIONED};
-use crate::{Departures, Export, Name, Package, Scripts};
+use crate::header::{spell, Import, Resource, UNVERSIONED};
+use crate::{Departures, Export, Name, Header, Scripts};
 use std::ops::Range;
 use urtext_cursor::{Cursor, Refused};
 use urtext_ids::PackageId;
@@ -25,9 +26,15 @@ pub struct Shared<'a> {
     /// The engine's own objects, which name the class of most exports; without them those classes are not known.
     pub scripts: Option<&'a Scripts>,
     /// The packages this one imports from, as its container's header lists them: read from Unreal 5.0's to 5.2's alone, as
-    /// every other states them itself. Without them such a package opens, [`Package::unlinked`] lists none, and what it
+    /// every other states them itself. Without them such a package opens, [`Header::unlinked`] lists none, and what it
     /// imports from another package stays [`Reference::Unlinked`](crate::Reference::Unlinked).
     pub imported: Option<Vec<PackageId>>,
+}
+
+impl fmt::Debug for Shared<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Shared").field("imported", &self.imported).finish_non_exhaustive()
+    }
 }
 
 struct Maps {
@@ -35,8 +42,8 @@ struct Maps {
     exports: Range<usize>,
 }
 
-impl<'a> Package<'a> {
-    /// How many bytes the header of a container's package takes, by the first [`Package::STARTS`] of them.
+impl<'a> Header<'a> {
+    /// How many bytes the header of a container's package takes, by the first [`Header::STARTS`] of them.
     pub fn header_len(start: &[u8]) -> Result<u64, Refused> {
         let mut c = Cursor::new(start);
         c.seek(4)?;
@@ -53,9 +60,9 @@ impl<'a> Package<'a> {
     pub const STARTS: usize = FOUR as usize;
 
     /// Reads the header of a container's package, as Unreal Engine 4.26 to 5.8 cooked it: `bytes` are the whole package, or
-    /// its header alone, which is enough to [`Package::link`] others to it.
+    /// its header alone, which is enough to [`Header::link`] others to it.
     /// An engine version it does not state is `departures`' or, where they give none, one its header could be of.
-    pub fn in_container(bytes: &'a [u8], shared: Shared<'a>, departures: &'a Departures) -> Result<Package<'a>, Refused> {
+    pub fn in_container(bytes: &'a [u8], shared: Shared<'a>, departures: &'a Departures) -> Result<Header<'a>, Refused> {
         let mut c = Cursor::new(bytes);
         c.seek(24)?;
         match c.u32()? {
@@ -65,7 +72,7 @@ impl<'a> Package<'a> {
     }
 }
 
-fn four<'a>(bytes: &'a [u8], shared: Shared<'a>, departures: &'a Departures) -> Result<Package<'a>, Refused> {
+fn four<'a>(bytes: &'a [u8], shared: Shared<'a>, departures: &'a Departures) -> Result<Header<'a>, Refused> {
     let mut c = Cursor::new(bytes);
     let own = Name { index: c.u32()?, number: c.u32()? };
     c.skip(8)?;
@@ -100,10 +107,10 @@ fn four<'a>(bytes: &'a [u8], shared: Shared<'a>, departures: &'a Departures) -> 
         c.skip(arcs * 8)?;
         package.linked_to(id, None);
     }
-    Ok(package)
+    package.apart()
 }
 
-fn five<'a>(bytes: &'a [u8], shared: Shared<'a>, departures: &'a Departures) -> Result<Package<'a>, Refused> {
+fn five<'a>(bytes: &'a [u8], shared: Shared<'a>, departures: &'a Departures) -> Result<Header<'a>, Refused> {
     let mut c = Cursor::new(bytes);
     let versioned = c.bool()?;
     let header = c.u32()? as usize;
@@ -136,7 +143,7 @@ fn five<'a>(bytes: &'a [u8], shared: Shared<'a>, departures: &'a Departures) -> 
         Some(_) if celled => Versions::from_to(6, 8),
         Some((true, _)) => Versions::from_to(4, 5),
         Some(_) => Versions::from_to(2, 3),
-        None if single => return Err(Refused::Layout("a package's payloads, listed after its exports")),
+        None if single => return Err(Refused::unsupported("a package's payloads, listed after its exports")),
         None => Versions::from_to(0, 1),
     };
     let versions = match stated {
@@ -163,15 +170,15 @@ fn five<'a>(bytes: &'a [u8], shared: Shared<'a>, departures: &'a Departures) -> 
         shared.imported.iter().flatten().for_each(|&id| package.linked_to(id, None));
     }
     let listed = single || shared.imported.is_some();
-    match !listed || package.objects().all(|object| package.links.as_ref().is_some_and(|links| links.holds(object))) {
-        true => Ok(package),
+    match !listed || package.hashes().all(|object| package.links.as_ref().is_some_and(|links| links.holds(object))) {
+        true => package.apart(),
         false => Err(Refused::Layout("an imported object")),
     }
 }
 
-fn begun<'a>(names: Vec<std::borrow::Cow<'a, str>>, flags: u32, versions: Versions, links: Links<'a>, own: Name, departures: &'a Departures) -> Result<Package<'a>, Refused> {
+fn begun<'a>(names: Vec<std::borrow::Cow<'a, str>>, flags: u32, versions: Versions, links: Links<'a>, own: Name, departures: &'a Departures) -> Result<Header<'a>, Refused> {
     let unversioned = flags & UNVERSIONED != 0;
-    let mut package = Package { path: None, names, imports: Vec::new(), exports: Vec::new(), header: 0, bulk_start: 0, unversioned, versions, paths_listed: false, links: Some(links), resources: Vec::new(), departures, mappings: None };
+    let mut package = Header { path: None, names, imports: Vec::new(), exports: Vec::new(), header: 0, bulk_start: 0, unversioned, versions, paths_listed: false, links: Some(links), resources: Vec::new(), departures, mappings: None, longer: Default::default() };
     if own.index() >= package.names.len() {
         return Err(Refused::Layout("a name"));
     }
@@ -179,7 +186,7 @@ fn begun<'a>(names: Vec<std::borrow::Cow<'a, str>>, flags: u32, versions: Versio
     Ok(package)
 }
 
-impl Package<'_> {
+impl Header<'_> {
     fn linked_to(&mut self, id: PackageId, path: Option<String>) {
         if let Some(links) = &mut self.links {
             links.list(id, path);

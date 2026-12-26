@@ -120,15 +120,15 @@ pub fn texture_files(folder: &str, top: Vec<u8>) -> Vec<File> {
 
 #[cfg(test)]
 mod tests {
-    use urtext_packages::{Departures, Package, Texture};
+    use urtext_packages::{Departures, Header, Package, Texture};
 
     #[test]
     fn a_texture_package_reads_back_as_one_texture_of_one_level_under_its_folder() {
         let files = super::texture_files("Client/Content/Fx/", vec![9; 4096]);
         assert_eq!(files.iter().map(|file| file.path).collect::<Vec<_>>(), ["Client/Content/Fx/T_Skin.uasset", "Client/Content/Fx/T_Skin.uexp"]);
         let departures = Departures { offsets_from_here: true, ..Departures::default() };
-        let package = Package::read(&files[0].data, &departures).expect("reads");
-        let texture = Texture::read(&package, &files[1].data).expect("reads").expect("a texture");
+        let package = Package::new(Header::read(&files[0].data, &departures).expect("reads"), &files[1].data);
+        let texture = package.find(Texture::read).expect("reads").expect("a texture");
         assert_eq!(texture.levels.iter().map(|level| level.width).collect::<Vec<_>>(), [64]);
     }
 }

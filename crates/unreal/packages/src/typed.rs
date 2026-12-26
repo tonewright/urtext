@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use crate::{Name, Package};
+use crate::{Name, Header};
 use std::borrow::Cow;
 use urtext_cursor::{Cursor, Refused};
 use urtext_mappings as mappings;
@@ -13,7 +13,7 @@ const MOST: usize = 64;
 #[derive(Clone, Copy)]
 pub(crate) enum Kind<'t, 'p> {
     Mapped(mappings::Kind<'p>),
-    Named(&'p Package<'p>, &'t [Node]),
+    Named(&'p Header<'p>, &'t [Node]),
 }
 
 // A name of a type, and how many of the types after it are its own.
@@ -182,7 +182,7 @@ fn span(nodes: &[Node]) -> Option<usize> {
 }
 
 /// Reads a type as Unreal 5 writes one from 5.4 on: each name, and how many of those after it are its own.
-pub(crate) fn complete(c: &mut Cursor, package: &Package, nodes: &mut Nodes) -> Result<(), Refused> {
+pub(crate) fn complete(c: &mut Cursor, package: &Header, nodes: &mut Nodes) -> Result<(), Refused> {
     nodes.clear();
     while span(nodes).is_none() {
         if nodes.len() == MOST {

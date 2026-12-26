@@ -251,5 +251,5 @@ fn a_library_of_a_container_that_is_cut_or_groups_its_shaders_otherwise_than_it_
     let (library, mut short) = (ShaderLibrary::read(&mut good.clone()).expect("reads"), good.clone());
     short.groups[0].1.pop();
     assert_eq!(library.fetch(&mut short, &[0], &mut |_, _| ()), Err(Refused::Short));
-    assert_eq!(library.fetch(&mut &good.list[..], &[0], &mut |_, _| ()), Err(Refused::Layout("a group of shaders, which its container alone holds")));
+    assert_eq!(library.fetch(&mut &good.list[..], &[0], &mut |_, _| ()), Err(Refused::unsupported("a group of shaders, which its container alone holds")));
 }

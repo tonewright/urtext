@@ -3,13 +3,13 @@
 
 use urtext_unreal_fixtures::{bulk, formatted, header_len, named, object, package, texture, Bulk, Export, W, BULK_START};
 use super::DEPARTING;
-use crate::{dxgi, Departures, Package, Payloads, Place, Refused, Texture, Unprep};
+use crate::{dxgi, Departures, Header, Package, Payloads, Place, Refused, Texture, Unprep};
 
 fn read(exports: &[Export], departs: bool) -> (Result<Option<Texture>, Refused>, Vec<u8>) {
     let departures = if departs { &DEPARTING } else { &Departures::STOCK };
     let (uasset, uexp) = package(exports, exports.len(), if departs { 0 } else { 522 }, Some(BULK_START));
-    let package = Package::read(&uasset, departures).expect("reads");
-    (Texture::read(&package, &uexp), uexp)
+    let package = Package::new(Header::read(&uasset, departures).expect("reads"), &uexp);
+    (package.find(Texture::read), uexp)
 }
 
 #[test]
@@ -32,7 +32,7 @@ fn a_texture_finds_each_level_inline_at_its_uexp_end_in_its_ubulk_its_uptnl_or_n
     let ubulk: Vec<u8> = (0..20).collect();
     let payloads = Payloads { uexp: &uexp, ubulk: Some(&ubulk), uptnl: None };
     let mut unprep = Unprep::default();
-    let mut level = |n| texture.level(n, &payloads, &mut unprep).expect("in range").map(<[u8]>::to_vec);
+    let mut level = |n: usize| payloads.at(texture.levels[n].place).expect("in range").map(|bytes| texture.levels[n].pixels(bytes, &mut unprep).expect("in range").to_vec());
     assert_eq!([level(0), level(1), level(2), level(3), level(4), level(5)], [Some(vec![16, 17, 18, 19]), Some(vec![4, 5, 6, 7]), Some(vec![5, 6, 7]), Some(vec![0xa7; 2]), None, None]);
 }
 
@@ -66,8 +66,10 @@ fn a_texture_flagged_as_keeping_no_levels_takes_them_from_its_provider_rearrange
     assert_eq!((texture.levels[0].width, texture.levels[1].width, texture.levels[1].prep.is_none()), (64, 32, true));
     let payloads = Payloads { uexp: &uexp, ubulk: None, uptnl: None };
     let mut unprep = Unprep::default();
-    assert_eq!(texture.level(0, &payloads, &mut unprep).expect("in range"), Some(&block[..]));
-    assert_eq!(texture.level(1, &payloads, &mut unprep).expect("in range"), Some(&[1u8, 2, 3][..]));
+    let held = payloads.at(texture.levels[0].place).expect("in range").expect("held");
+    assert_eq!(texture.levels[0].pixels(held, &mut unprep), Ok(&block[..]));
+    let held = payloads.at(texture.levels[1].place).expect("in range").expect("held");
+    assert_eq!(texture.levels[1].pixels(held, &mut unprep), Ok(&[1u8, 2, 3][..]));
 }
 
 #[test]
@@ -104,4 +106,27 @@ fn a_texture_is_sampled_as_srgb_unless_its_srgb_setting_is_off() {
         read(&[Export { class: -1, outer: 0, name: "T_Skin", flags: 0, data }], false).0.expect("reads").expect("a texture").srgb
     };
     assert_eq!((srgb("SRGB", true), srgb("SRGB", false), srgb("T_Skin", false)), (true, false, true));
+}
+
+#[test]
+fn each_texture_of_a_package_is_read_with_the_levels_of_the_provider_in_it_and_no_others() {
+    let header = header_len(4);
+    let provider = |name, outer, pixels: u8| {
+        let mut w = W::default();
+        object(&mut w);
+        formatted(&mut w, true, header, |w| {
+            w.i32(1).u32(32).u32(32).u32(1).i32(0);
+            bulk(w, &Bulk::Inline(vec![pixels; 3]));
+        });
+        Export { class: -2, outer, name, flags: 0, data: w.0 }
+    };
+    let skin = |name| Export { class: -1, outer: 0, name, flags: 0, data: texture(true, Some(false), &[(32, Bulk::Unused)], false, header) };
+    let (uasset, uexp) = package(&[skin("T_Skin"), skin("Root"), provider("Provider", 2, 7), skin("Head")], 4, 0, Some(BULK_START));
+    let held = Package::new(Header::read(&uasset, &DEPARTING).expect("reads"), &uexp);
+    let payloads = Payloads { uexp: &uexp, ubulk: None, uptnl: None };
+    let levels = held.objects().filter_map(|object| Texture::read(object).expect("reads")).map(|read| read.levels.iter().map(|level| payloads.at(level.place).expect("in range").map(<[u8]>::to_vec)).collect::<Vec<_>>());
+    assert_eq!(levels.collect::<Vec<_>>(), [vec![], vec![Some(vec![7; 3])], vec![]]);
+    let (uasset, uexp) = package(&[skin("T_Skin"), provider("Provider", 0, 7)], 2, 0, Some(BULK_START));
+    let held = Package::new(Header::read(&uasset, &DEPARTING).expect("reads"), &uexp);
+    assert_eq!(held.find(Texture::read), Err(Refused::unsupported("a texture whose levels another object keeps")), "beside one that lies in none");
 }

@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use crate::{properties, rows, Departures, Package, Property, Reference, Refused, Value};
-use urtext_unreal_fixtures::{data_table, package_of, Export, Import, Tagged, W};
+use crate::{DataTable, Departures, InlineMap, Header, Package, Property, Reference, Refused, Value};
+use urtext_unreal_fixtures::{data_table, package, package_of, Export, Import, Tagged, W};
 
 const NAMES: [&str; 31] = [
     "None", "Package", "Actor", "A_Lamp", "/Game/Body/T_Mask", "T_Mask", "Texture2D", "Version", "IntProperty", "Blend", "EnumProperty",
@@ -26,7 +26,7 @@ fn read() -> Vec<Property<'static>> {
     p.array(&mut filter, "Masks", "ObjectProperty", 2, &[(-2i32).to_le_bytes(), 0i32.to_le_bytes()].concat());
     p.name(&mut filter, "None");
     p.structure(&mut w, "Filter", "PartFilter", &filter.0);
-    p.structure(&mut w, "Tint", "LinearColor", &[0; 16]);
+    p.structure(&mut w, "Tint", "LinearColor", &[0.5f32, 0.25, 0.0, 1.0].map(f32::to_le_bytes).concat());
     p.name(&mut w, "Curves");
     p.name(&mut w, "MapProperty");
     w.i32(4).i32(0).0.extend(named(&["IntProperty", "IntProperty"]));
@@ -41,12 +41,12 @@ fn read() -> Vec<Property<'static>> {
     w.i32(0);
     let imports = [Import { class: "Package", outer: 0, name: "/Game/Body/T_Mask" }, Import { class: "Texture2D", outer: -1, name: "T_Mask" }, Import { class: "None", outer: 0, name: "Actor" }];
     let (uasset, uexp) = package_of(&NAMES, &imports, &[Export { class: -3, outer: 0, name: "A_Lamp", flags: 0, data: w.0 }], 1, 522, None);
-    let package = Box::leak(Box::new(Package::read(uasset.leak(), &Departures::STOCK).expect("reads")));
-    properties(package, package.exported("Actor").expect("an actor"), &uexp).expect("its properties read")
+    let package = Box::leak(Box::new(Package::new(Header::read(uasset.leak(), &Departures::STOCK).expect("reads"), uexp.leak())));
+    package.object(0).expect("an actor").properties().expect("its properties read")
 }
 
 fn find<'a, 'p>(read: &'a [Property<'p>], path: &str) -> Option<&'a Value<'p>> {
-    crate::find(read, &path.split('.').collect::<Vec<_>>(), |property, name| property.name == *name)
+    crate::find_value(read, &path.split('.').collect::<Vec<_>>())
 }
 
 fn imported<'a>(class: &'a str, path: &'a str) -> Value<'a> {
@@ -69,9 +69,10 @@ fn an_objects_properties_read_by_their_tags_into_names_arrays_objects_and_struct
 }
 
 #[test]
-fn a_native_struct_and_a_map_are_kept_unread_by_their_kind_and_the_properties_after_them_still_read() {
+fn a_colour_is_its_numbers_and_a_map_no_tag_says_the_structs_of_is_kept_unread_with_the_properties_after_it_read() {
     let read = read();
-    assert_eq!(find(&read, "Tint"), Some(&Value::Unread("LinearColor".into())));
+    let Some(Value::Numbers(tint)) = find(&read, "Tint") else { panic!("a colour") };
+    assert_eq!((tint.get("G"), tint.get("X"), tint.iter().last()), (Some(0.25), None, Some(("A", 1.0))));
     assert_eq!(find(&read, "Curves"), Some(&Value::Unread("MapProperty".into())));
     assert!(matches!(find(&read, "Sets"), Some(Value::Array(_))));
 }
@@ -79,13 +80,16 @@ fn a_native_struct_and_a_map_are_kept_unread_by_their_kind_and_the_properties_af
 #[test]
 fn a_data_tables_rows_read_after_its_own_properties_each_its_name_and_the_asset_its_field_names() {
     let (uasset, uexp) = data_table("Hat", &[("101", "/Game/Body/SK_Hat.SK_Hat"), ("102", "/Game/Body/SK_Cap.SK_Cap")]);
-    let package = Package::read(&uasset, &Departures::STOCK).expect("reads");
-    let table = package.exported("DataTable").expect("a table");
-    let read = rows(&package, table, &uexp).expect("its rows read");
+    let table = |uexp| Package::new(Header::read(&uasset, &Departures::STOCK).expect("reads"), uexp);
+    let whole = table(&uexp);
+    let read = whole.find(DataTable::read).expect("its rows read").expect("a table").rows;
     let held: Vec<_> = read.iter().map(|row| (&row.name[..], find(&row.properties, "Hat"))).collect();
     let soft = |path: &'static str| Value::Soft(path.into());
     assert_eq!(held, [("101", Some(&soft("/Game/Body/SK_Hat.SK_Hat"))), ("102", Some(&soft("/Game/Body/SK_Cap.SK_Cap")))]);
-    assert_eq!(rows(&package, table, &uexp[..uexp.len() - 30]), Err(Refused::Short));
+    assert_eq!(table(&uexp[..uexp.len() - 30]).find(DataTable::read), Err(Refused::Short));
+    let (uasset, uexp) = package(&[Export { class: -3, outer: 0, name: "SkeletalMesh", flags: 0, data: vec![0; 40] }], 1, 0, None);
+    let other = Package::new(Header::read(&uasset, &super::DEPARTING).expect("reads"), &uexp);
+    assert_eq!((other.find(DataTable::read), other.find(InlineMap::read)), (Ok(None), Ok(None)), "an object of another class is neither");
 }
 
 #[test]
@@ -100,8 +104,8 @@ fn structs_nested_deeper_than_any_objects_are_left_unread_and_do_not_exhaust_the
     }
     let imports = [Import { class: "None", outer: 0, name: "Actor" }];
     let (uasset, uexp) = package_of(&NAMES, &imports, &[Export { class: -1, outer: 0, name: "A_Lamp", flags: 0, data: nested }], 1, 522, None);
-    let package = Package::read(&uasset, &Departures::STOCK).expect("reads");
-    let read = std::thread::scope(|threads| std::thread::Builder::new().stack_size(1 << 20).spawn_scoped(threads, || properties(&package, &package.exports()[0], &uexp)).unwrap().join());
+    let package = Package::new(Header::read(&uasset, &Departures::STOCK).expect("reads"), &uexp);
+    let read = std::thread::scope(|threads| std::thread::Builder::new().stack_size(1 << 20).spawn_scoped(threads, || package.object(0).expect("an object").properties()).unwrap().join());
     let (mut depth, mut at) = (0, read.expect("ends").expect("reads"));
     while let Some(Value::Struct(inner)) = at.pop().map(|property| property.value) {
         (depth, at) = (depth + 1, inner);
@@ -121,8 +125,8 @@ fn a_struct_that_breaks_off_is_left_unread_and_what_it_held_is_no_property_of_wh
     p.name(&mut w, "None");
     let imports = [Import { class: "None", outer: 0, name: "Actor" }];
     let (uasset, uexp) = package_of(&NAMES, &imports, &[Export { class: -1, outer: 0, name: "A_Lamp", flags: 0, data: w.0 }], 1, 522, None);
-    let package = Package::read(&uasset, &Departures::STOCK).expect("reads");
-    let read = properties(&package, &package.exports()[0], &uexp).expect("reads");
+    let package = Package::new(Header::read(&uasset, &Departures::STOCK).expect("reads"), &uexp);
+    let read = package.object(0).expect("an object").properties().expect("reads");
     let held: Vec<_> = read.iter().map(|property| (&property.name[..], &property.value)).collect();
     assert_eq!(held, [("Filter", &Value::Unread("PartFilter".into())), ("Version", &Value::Int(6))]);
 }

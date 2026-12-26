@@ -3,6 +3,8 @@
 
 //! One LZ4 block decoded into its bytes, refused where it is malformed: the block alone, with no frame around it.
 
+#![warn(missing_debug_implementations)]
+
 use std::fmt;
 
 /// A block that is not one LZ4 wrote, or does not hold as many bytes as it was said to.

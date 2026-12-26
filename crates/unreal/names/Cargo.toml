@@ -2,8 +2,10 @@
 name = "urtext-names"
 version.workspace = true
 edition.workspace = true
-description = "How Unreal names a package and compares two names: a pak file's path as the game names its package, a name's case folded, an enumeration's value; no file read"
+description = "How Unreal Engine names a package from its file's path, and how it compares two names"
 license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
 publish.workspace = true
 
 [lints]

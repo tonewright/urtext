@@ -35,9 +35,3 @@ Urtext says how an engine stores a thing. What the thing is to a game, a mod or 
 - **Departures**: `PakDepartures` for its paks, and `Departures` for its packages. The `STOCK` of each is the engine's
   own.
 - **What to keep** of an index, a folder at a time. A tool that reads one folder need hold no path of the rest.
-
-## Overtone
-
-The readers of Unreal's files began in [Overtone](https://github.com/tonewright/overtone), a private repository for now,
-at the commit [`SOURCE`](../SOURCE) names, and live here alone. It pins a commit of this repository. A change it needs
-is made here first, tried there through the pin, and committed here before the pin moves.

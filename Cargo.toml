@@ -8,6 +8,8 @@ exclude = ["tools/fuzz"]
 version = "0.1.0"
 edition = "2021"
 license = "GPL-3.0-or-later"
+repository = "https://github.com/tonewright/urtext"
+rust-version = "1.89"
 publish = false
 
 [workspace.lints.rust]

@@ -1,17 +1,21 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+use std::fmt;
 use std::sync::OnceLock;
 
 use read_at::ReadAt;
 use urtext_mounted::{ChunkId, ChunkKind, Member, Mounted, PackageId, Ranges, Reader, Refused};
-use urtext_packages::{Departures, Mappings, Package, Scripts, Shared};
+use urtext_packages::{Departures, Header, Mappings, Scripts, Shared};
 
 use crate::apart::Apart;
 use crate::opened::{Opened, Work};
-use crate::shaders::Shaders;
+use crate::shared::Shaders;
 use crate::Worker;
 
+// The most read to name what one package imports. Many chunks may lie in one place, so a small container could else be read
+// over and over; a real package's come to a small part of this.
+const LINKED: usize = if cfg!(test) { 1 << 18 } else { 1 << 30 };
 // What is read of a container's package at first: a block of it, which holds the header of most and the whole of many.
 const FIRST: u64 = 64 << 10;
 
@@ -24,6 +28,12 @@ pub struct Game<S> {
     scripts: OnceLock<Result<Option<Scripts>, Refused>>,
 }
 
+impl<S> fmt::Debug for Game<S> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Game").field("files", &self.files).field("mapped", &self.mappings.is_some()).finish_non_exhaustive()
+    }
+}
+
 impl<S: ReadAt> Game<S> {
     /// The game whose files are `files`, its packages departing from the engine's as `departures` says.
     pub fn new(files: Mounted<S>, departures: Departures) -> Game<S> {
@@ -31,7 +41,7 @@ impl<S: ReadAt> Game<S> {
     }
 
     /// Reads by `mappings` the properties of the packages that keep no property's name.
-    pub fn mapped(self, mappings: Mappings) -> Game<S> {
+    pub fn with_mappings(self, mappings: Mappings) -> Game<S> {
         Game { mappings: Some(mappings), ..self }
     }
 
@@ -40,29 +50,32 @@ impl<S: ReadAt> Game<S> {
         &self.files
     }
 
-    /// The package at `path`, its `.uasset` or `.umap`, with its header read and no more; none where none is held there. Of a
-    /// container's, what it imports is not named until it is [linked](Opened::link).
+    /// The package at `path`, with its header read and no more; none where none is held there. `path` is its file's (its
+    /// `.uasset` or `.umap`), or, where no file has it, the one the game names it by (`/Game/…/T_Hair_D`), as a
+    /// [`Reference`](urtext_packages::Reference) does. Of a container's, what it imports is not named until it is [linked](Opened::link); refused with
+    /// [`Refused::NoScripts`] where the game's global container is not mounted.
     pub fn package<'w>(&'w self, path: &str, worker: &'w mut Worker) -> Result<Option<Opened<'w, S>>, Refused> {
+        let Some(path) = (if path.starts_with('/') && !self.files.holds(path) { self.files.package_named(path) } else { Some(path) }) else { return Ok(None) };
         let Worker { reader, path: held, header, objects, linked, bulk, optional, unprep } = worker;
         held.clear();
         held.push_str(path);
         let mut whole = false;
-        let package = match self.files.chunk_of(path) {
+        let read = match self.files.chunk_of(path) {
             None if !self.files.read(path, reader, header)? => return Ok(None),
-            None => Package::read(header, &self.departures)?,
+            None => Header::read(header, &self.departures)?,
             Some(id) => {
                 let Some(member) = self.files.member(path, reader)? else { return Ok(None) };
                 whole = head(member, header)?;
                 let imported = self.files.imported(PackageId(id.number()), reader)?;
-                Package::in_container(header, Shared { scripts: self.scripts(reader)?, imported }, &self.departures)?
+                Header::in_container(header, Shared { scripts: Some(self.scripts(reader)?.ok_or(Refused::NoScripts)?), imported }, &self.departures)?
             }
         };
-        let package = match &self.mappings {
-            Some(mappings) => package.mapped(mappings),
-            None => package,
+        let read = match &self.mappings {
+            Some(mappings) => read.with_mappings(mappings),
+            None => read,
         };
         let work = Work { reader, path: held, objects, linked, bulk: Apart::new(".ubulk", bulk), optional: Apart::new(".uptnl", optional), unprep };
-        Ok(Some(Opened { package, game: self, whole: whole.then_some(&header[..]), work }))
+        Ok(Some(Opened { header: read, game: self, whole: whole.then_some(&header[..]), work }))
     }
 
     /// The shader library at `path`, a `.ushaderbytecode`; none where none is held there.
@@ -71,11 +84,16 @@ impl<S: ReadAt> Game<S> {
     }
 
     /// Names what `package` imports from the packages a container holds, read into `out`; one no container holds is passed by.
-    pub(crate) fn link(&self, package: &mut Package, reader: &mut Reader, out: &mut Vec<u8>) -> Result<(), Refused> {
+    pub(crate) fn link(&self, package: &mut Header, reader: &mut Reader, out: &mut Vec<u8>) -> Result<(), Refused> {
+        let mut read = 0;
         for id in package.unlinked() {
             let Some(member) = self.files.chunk_member(&ChunkId::new(id.0, 0, ChunkKind::Package), reader) else { continue };
             head(member, out)?;
-            package.link(id, &Package::in_container(out, Shared { scripts: self.scripts(reader)?, imported: None }, &self.departures)?);
+            read += out.len();
+            if read > LINKED {
+                return Err(Refused::Layout("the headers of what a package imports"));
+            }
+            package.link(id, &Header::in_container(out, Shared { scripts: self.scripts(reader)?, imported: None }, &self.departures)?);
         }
         Ok(())
     }
@@ -108,7 +126,7 @@ impl<S: ReadAt> Game<S> {
 // The start of a container's package, its header at the least, and whether that is all of it.
 fn head<S: ReadAt>(mut member: Member<S>, out: &mut Vec<u8>) -> Result<bool, Refused> {
     member.range(0, member.len().min(FIRST) as usize, out)?;
-    let header = Package::header_len(out)?;
+    let header = Header::header_len(out)?;
     if header > out.len() as u64 {
         member.range(0, usize::try_from(header).map_err(|_| Refused::Short)?, out)?;
     }

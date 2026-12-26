@@ -5,14 +5,14 @@ mod level;
 mod rendering;
 
 use crate::mesh::{self, Lod, Slot};
-use crate::package::Located;
+use crate::header::Located;
 use crate::versions::Release;
-use crate::{property, Export, Package};
+use crate::{property, Export, Header, Object};
 use urtext_cursor::{Cursor, Refused};
 
 // The engine keeps no more levels of a static mesh, and as many screen sizes whatever it keeps.
 const MOST_LEVELS: usize = 8;
-const WINDED: Refused = Refused::Layout("a mesh the wind moves");
+const WINDED: Refused = Refused::unsupported("a mesh the wind moves");
 
 /// A cooked `UStaticMesh`: its material slots and its levels of detail.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -28,10 +28,16 @@ pub struct StaticMesh {
 }
 
 impl StaticMesh {
-    /// The static mesh `package` exports; none where it exports none. Refused where an engine before Unreal 4.26 wrote it,
+    /// The classes it is read from.
+    pub const CLASSES: &[&str] = &["StaticMesh"];
+
+    /// The static mesh `object` is; none where it is none. Refused where an engine before Unreal 4.26 wrote it,
     /// where the wind moves it as SpeedTree's trees, and where its object holds more than is known.
-    pub fn read(package: &Package, uexp: &[u8]) -> Result<Option<StaticMesh>, Refused> {
-        let Some(export) = package.exported("StaticMesh") else { return Ok(None) };
+    pub fn read(object: Object) -> Result<Option<StaticMesh>, Refused> {
+        if !object.is_a(StaticMesh::CLASSES) {
+            return Ok(None);
+        }
+        let (package, export, uexp) = (object.header(), object.export(), object.package().bytes());
         let mut releases = package.versions.releases().peekable();
         releases.peek().ok_or(Refused::Version(package.versions.oldest().unsigned_abs()))?;
         let Located { data, at, .. } = package.located(export, uexp)?;
@@ -63,7 +69,7 @@ pub(crate) fn settled(readings: impl Iterator<Item = Result<StaticMesh, Refused>
 }
 
 struct Reader<'p> {
-    package: &'p Package<'p>,
+    package: &'p Header<'p>,
     // Where its object begins in what holds it.
     at: u64,
     release: Release,
@@ -89,7 +95,7 @@ impl Reader<'_> {
         })?;
         c.skip(2)?;
         if !c.bool()? {
-            return Err(Refused::Layout("a mesh not cooked"));
+            return Err(Refused::unsupported("a mesh not cooked"));
         }
         c.skip(if body_apart { 0 } else { 4 } + 4 + 16)?;
         c.list(4)?;

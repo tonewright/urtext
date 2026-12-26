@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+use std::fmt;
 use read_at::ReadAt;
 use urtext_ids::{ChunkId, ChunkKind};
 use urtext_cursor::{Guid, Refused};
@@ -14,6 +15,12 @@ use crate::table::Table;
 pub struct Chunk<'c> {
     pub(crate) container: &'c Container,
     pub(crate) n: u32,
+}
+
+impl fmt::Debug for Chunk<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Chunk").field("id", &self.id()).finish_non_exhaustive()
+    }
 }
 
 impl Chunk<'_> {
@@ -47,6 +54,12 @@ pub struct Container {
     pub(crate) key: Option<Key>,
     paths: Paths,
     files: Vec<u32>,
+}
+
+impl fmt::Debug for Container {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Container").field("files", &self.len()).finish_non_exhaustive()
+    }
 }
 
 impl Container {

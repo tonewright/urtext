@@ -1,6 +1,6 @@
 # Urtext
 
-**Status:** partly built, 2026-12-26. Steps 1 and 2 of [the steps](#steps) are built. What Urtext is, what it decided and against what, how it gets to a second engine, and [the bar](#the-bar-for-going-public) it meets before it goes public.
+**Status:** partly built, 2026-12-26. Steps 1 and 2 of [the steps](#steps) are built. What Urtext is, what it decided and against what, how it gets to a second engine, and [the bar](BAR.md) it meets before it goes public.
 
 ## What Urtext is
 
@@ -30,7 +30,8 @@ music an urtext is an edition that gives a score as its composer wrote it.
 
 5. **A file is untrusted.** Every reader checks before it uses, and is run over thousands of spoilt files in its tests.
    A pak's entry once named a size of four gigabytes that its hundred stored bytes could not hold, and the room was made
-   for it; a codec now says the most a block could hold.
+   for it; a codec now says the most a block could hold. A package whose objects lie over each other is
+   refused, as reading each in turn would cost its size over and over.
 
 6. **Paths are kept once.** A large game's index is mostly text. A pak keeps its paths end to end in one string, and
    what is mounted is a table of numbers into them ([BENCHMARKS](BENCHMARKS.md) has what it bought). Against a map from
@@ -59,8 +60,8 @@ music an urtext is an edition that gives a score as its composer wrote it.
     where the engine wrote no hash, before version 4, the chunks' numbers are sorted by id, four bytes each.
 
 12. **A container's package is linked by whoever mounts it.** Its header names what it imports by hashes that only the
-    engine's own objects and the packages imported from can answer. `Package::unlinked` lists those packages and
-    `Package::link` takes each once it is read, which a `Game` does when a package's objects are asked for, or its host
+    engine's own objects and the packages imported from can answer. `Header::unlinked` lists those packages and
+    `Header::link` takes each once it is read, which a `Game` does when a package's objects are asked for, or its host
     by `Opened::link`; it keeps none of them. Against `urtext-packages` fetching them itself: it reads bytes and knows
     no file. An object named as the package it lies in, as most are, needs neither from 5.3 on, whose packages state the
     paths they import from: the name's hash says it.
@@ -91,12 +92,13 @@ music an urtext is an edition that gives a score as its composer wrote it.
     settles. Against asking the host for the release: decision 13 says why not.
 
 17. **A host depends on one crate, `urtext-unreal`**, and the others are its parts: `archives` sorts a folder's files,
-    a `Game` is what is mounted with how it departs, a `Worker` is what one thread keeps, and a package is opened by its
-    header, then loaded. Against the parts alone, as it was: our own tool, bench and first host had each written the same
-    steps, which files a package lies in, which `.ucas` is whose, how imports are linked. Against one call that opens a
-    folder: where files are, what thread opens them and whether they may be read now are the host's. The parts stay
-    crates, so that each is replaced behind its own interface, and a tool that wants a codec, a pak or the engine's names
-    alone takes that, without the rest.
+    a `Game` is what is mounted with how it departs, a `Worker` is what one thread keeps, and a package is opened by
+    its header, then loaded. The crate's root holds what every host names, and four modules the rest: `files`,
+    `assets`, `shaders` and `names`. Against the parts alone: each host writes the same steps, which files a package
+    lies in, which `.ucas` is whose, how imports are linked. Against one call that opens a folder: where files are,
+    what thread opens them and whether they may be read now are the host's. The parts stay crates, so that each is
+    replaced behind its own interface, and a tool that wants a codec, a pak or the engine's names alone takes that,
+    without the rest.
 
 18. **What lies in another file is read when it is asked for**, a range where less than half of the file is wanted, by a
     `Streams` of its own beside the package's header and objects, so that these stay readable while a level is held. It
@@ -129,39 +131,35 @@ music an urtext is an edition that gives a score as its composer wrote it.
     and most hosts want a few or copy them into a form of their own. Against asking the buffers for the packed ones
     apart: a host would learn three layouts to ask one thing.
 
+23. **A reader takes an object.** A package is a `Header`, which says what is there, and with the bytes its objects lie in a
+    `Package`; an `Object` is one of them, a reference and a number, and `Texture::read` and the rest take it and give none
+    where it is of another class. Against a package and its bytes handed over apart, as they were: any host could pair one
+    package with another's bytes, and only the first texture of a package could be read. Against a method for each kind on
+    the object: a new kind would change the type every host holds. `Package::find` asks each object in turn, as most
+    packages hold one asset.
+
+24. **What is not supported is not called damaged.** `Refused::Unsupported` names what a reader knows of and does not read,
+    `Refused::Unmapped` the class or struct a game's mappings lack, and `Refused::Layout` a field that cannot hold what it
+    states. A host shows the first two as they are, and doubts the file on the third. A container's package is refused where
+    the global container, which alone names its classes, is not mounted: against giving objects of no class, which every
+    reader would pass over in silence.
+
+25. **A few numbers are numbers.** A vector, a rotation or a colour is one `Value::Numbers`, each number by its name, kept in
+    place without a list, as one object states thousands; its width and count are the engine's. Against a variant for each
+    struct, a dozen that hold the same, and against a struct of properties, which would cost a list for each.
+
 ## Steps
 
 | Step | Lands | Gate |
 | :--- | :--- | :--- |
-| 1 | Overtone's readers of paks and packages standing alone, no game named in them | every file and texture of a real game's sample the same to the byte |
+| 1 | The readers of paks and packages standing alone, no game named in them | every file and texture of a real game's sample the same to the byte |
 | 2 | What it costs, beside the reader most tools use | a benchmark anyone with a game can run |
 | 3 | A trial of Unity's files on a second game: containers, the Oodle codecs it needs, objects by type tree | every object of the classes tried read to its exact length |
 | 4 | `crates/unity`: bundles, then objects, by what the trial showed | the same, with textures and meshes compared with another reader's |
-| 5 | What [the bar](#the-bar-for-going-public) still asks: containers, codecs, a fuzzer, a command-line tool, every public item documented with what it refuses | each row of the bar |
-| 6 | The interface settled, a version, the repository public and Metronome, which its tests use, before it; crates.io | every row of the bar, then the owner's word |
+| 5 | What [the bar](BAR.md) still asks: containers, codecs, a fuzzer, a command-line tool, every public item documented with what it refuses | each row of the bar |
+| 6 | The interface settled, a version, the repository public and Metronome, which its tests use, before it; crates.io | every row of the bar, then the maintainer's word |
 
 Steps 3 and 4 do not hold up 5 and 6. A second engine may join after Urtext is public.
-
-## The bar for going public
-
-Agreed on 2026-12-25. Urtext goes public once it is exceptional, and its benchmarks show it superior. Every row must hold.
-
-| Part | The bar |
-| :--- | :--- |
-| Speed | Opening, extracting, textures and meshes, on one thread and on every fast core, cached and not: Urtext's slowest round beats the quickest of each rival that does that work. CUE4Parse runs twice, with its own decoder and with Oodle's |
-| Memory | The most held is less than each rival's in every one of those rows |
-| Rivals | CUE4Parse for all of it, `repak` for paks, `retoc` and `unrealfs` for IoStore. Bare decoding beside Oodle's library is printed whoever wins |
-| Right | Every file and level read has a rival's digest, or the difference is traced and shown to be the rival's fault |
-| Containers | The paks and IoStore of Unreal 4.20 to the newest 5, with `.usmap` |
-| Codecs | Zlib, Zstandard, LZ4, and Oodle's Kraken, Mermaid, Selkie and Leviathan |
-| Assets | Textures, skeletal and static meshes, skeletons, materials |
-| Games | Three, one for each way in: a stock Unreal 4 game in paks, a stock Unreal 5 one in IoStore, and one whose engine departs |
-| Safe | A day of fuzzing on each reader ends with no crash, no room made past a stated bound and no new path found; Miri passes over `kraken`'s `unsafe` |
-| Usable | A command-line tool, every public item documented, versions that keep their promise, tests on Windows and Linux, and the benchmark run again on a second machine |
-
-*Superior* is said row by row, of work both readers do on the same files, and never of reach: CUE4Parse will still read
-more games and kinds of asset. Unity, sound, animation, writing, export, Unreal 3 and Unreal 6 are outside the bar. A
-Unity reader is marked early until it meets the same rows.
 
 ## Left out
 
@@ -186,6 +184,4 @@ Outside it:
 - **Nanite's clusters**: a static mesh says that Nanite draws it, and gives the levels drawn where Nanite does not run.
 - **Animation, sound, virtual textures**, and shader maps kept in a material by an engine whose frozen
   layout nobody has stated.
-- **An object followed from one package to the next.** A reference names a package as the game does (`/Game/…`), and what
-  is mounted is found by its file's path; `urtext-names` turns the second into the first, not the first into the second.
 - **Writing**, and exporting to PNG or glTF: a texture is given as the GPU reads it, a mesh as slices of its buffers.

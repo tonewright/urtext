@@ -3,6 +3,9 @@
 
 //! Bytes read at any offset, by several threads at once: what a reader of a large file asks of whoever opened it.
 
+#![warn(missing_debug_implementations)]
+
+use std::fmt;
 use std::fs::File;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -81,6 +84,12 @@ pub struct OnDisk {
     path: PathBuf,
     len: u64,
     idle: Mutex<Vec<File>>,
+}
+
+impl fmt::Debug for OnDisk {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("OnDisk").field("path", &self.path).field("len", &self.len).finish_non_exhaustive()
+    }
 }
 
 impl OnDisk {

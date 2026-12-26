@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+use std::fmt;
 use urtext_cursor::Refused;
 
 const ROOT: &str = "../../../";
@@ -14,6 +15,12 @@ pub struct Paths {
     text: String,
     ends: Vec<u32>,
     most: usize,
+}
+
+impl fmt::Debug for Paths {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Paths").field("len", &self.len()).finish_non_exhaustive()
+    }
 }
 
 impl Paths {

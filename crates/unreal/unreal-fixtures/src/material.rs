@@ -4,7 +4,7 @@
 use crate::package::{numbered, package_of, Export, Import};
 use crate::W;
 
-const NAMES: [&str; 53] = [
+const NAMES: [&str; 54] = [
     "None", "MaterialInstanceConstant", "Package", "Texture2D", "Material", "/Game/Body/MI_Base", "MI_Base", "/Game/Body/T_Hair_D", "T_Hair_D",
     "/Game/Body/T_Hair_N", "T_Hair_N", "MI_Hair", "Parent", "ObjectProperty", "TextureParameterValues", "ArrayProperty", "StructProperty",
     "TextureParameterValue", "ParameterInfo", "MaterialParameterInfo", "Name", "NameProperty", "Association", "ByteProperty",
@@ -12,7 +12,7 @@ const NAMES: [&str; 53] = [
     "StaticParameters", "StaticParameterSet", "StaticSwitchParameters", "StaticSwitchParameter", "Value", "BoolProperty", "bOverride",
     "MapProperty", "IntProperty", "Unread", "CachedExpressionData", "MaterialCachedExpressionData", "Parameters",
     "MaterialCachedParameters", "RuntimeEntries", "MaterialCachedParameterEntry", "ParameterInfos", "ScalarValues", "FloatProperty",
-    "TextureValues", "Roughness",
+    "TextureValues", "Roughness", "LandscapeMaterialInstanceConstant",
 ];
 
 /// What a fixture material instance's parameters are named by: the engine's `ParameterInfo`, or an older `ParameterName`.
@@ -277,7 +277,7 @@ fn array(w: &mut W, name: &str, inner: &str, count: usize, elements: &[u8], miss
 #[cfg(test)]
 mod tests {
     use super::*;
-    use urtext_packages::{Departures, MaterialInstance, Package, Refused};
+    use urtext_packages::{Departures, Header, Material as Read, Package, Refused};
 
     #[test]
     fn the_bytes_after_its_properties_are_in_the_package_and_a_material_without_any_has_none() {
@@ -293,7 +293,7 @@ mod tests {
     fn a_masters_cached_textures_and_an_instances_parameters_read_back_by_name_and_a_default_past_the_names_is_refused() {
         let read = |material: Material| {
             let (uasset, uexp) = material.package();
-            MaterialInstance::read(&Package::read(&uasset, &Departures::STOCK).expect("reads"), &uexp)
+            Package::new(Header::read(&uasset, &Departures::STOCK).expect("reads"), &uexp).find(Read::read)
         };
         let names = |material: Material| read(material).expect("read").expect("a material").textures.into_iter().map(|parameter| parameter.name).collect::<Vec<_>>();
         let master = Material { class: "Material", cached: Some((vec!["Roughness"], vec![("BaseColor", -4)])), ..Material::default() };

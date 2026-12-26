@@ -3,13 +3,18 @@
 
 use hashbrown::{DefaultHashBuilder, HashTable};
 use read_at::ReadAt;
+use std::fmt;
 use std::hash::{BuildHasher, Hasher};
+use std::sync::OnceLock;
 use urtext_cursor::Refused;
 use urtext_iostore::{ChunkId, ChunkKind, PackageId};
+use urtext_names::{game_parts, one_name};
 
 use crate::archive::{Archive, Layer, Shelf};
 use crate::reader::{Member, Ranged, Reader};
 
+// How much of a path is folded at once.
+const PART: usize = 64;
 const UNLISTED: Refused = Refused::Layout("a file number");
 
 /// Paks and containers mounted over each other, each with what it is read from: a path, compared whatever its case as the
@@ -18,6 +23,8 @@ pub struct Mounted<S> {
     layers: Vec<Layer<S>>,
     files: HashTable<Held>,
     hasher: DefaultHashBuilder,
+    // The packages by the names the game gives them, once one is asked for by its own.
+    named: OnceLock<HashTable<Held>>,
 }
 
 struct Held {
@@ -37,9 +44,15 @@ impl Held {
     }
 }
 
+impl<S> fmt::Debug for Mounted<S> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Mounted").field("archives", &self.layers.len()).field("files", &self.files.len()).finish_non_exhaustive()
+    }
+}
+
 impl<S> Default for Mounted<S> {
     fn default() -> Self {
-        Mounted { layers: Vec::new(), files: HashTable::new(), hasher: DefaultHashBuilder::default() }
+        Mounted { layers: Vec::new(), files: HashTable::new(), hasher: DefaultHashBuilder::default(), named: OnceLock::new() }
     }
 }
 
@@ -47,6 +60,7 @@ impl<S: ReadAt> Mounted<S> {
     /// Mounts `archive` over those mounted before it; one not opened holds nothing, and changes nothing.
     pub fn mount(&mut self, archive: Archive<S>) {
         let Some(layer) = archive.layer() else { return };
+        self.named = OnceLock::new();
         if let Layer::Pak(_, pak) = &layer {
             for path in pak.deleted() {
                 let hash = hash(&self.hasher, path);
@@ -109,6 +123,43 @@ impl<S: ReadAt> Mounted<S> {
         }
         packages.sort_unstable();
         packages.into_iter().map(|(_, path)| path).collect()
+    }
+
+    /// The path of the package the game names `name` (`/Game/…/T_Hair_D`), or that the object of that path lies in
+    /// (`/Game/…/T_Hair_D.T_Hair_D`); none where none is held. Where the engine and the project each hold one of that name, as
+    /// two plugins may, it is the project's. The first asked for walks every path once.
+    pub fn package_named(&self, name: &str) -> Option<&str> {
+        let (root, rest) = name.strip_prefix('/')?.split_once('/')?;
+        // A folder's name may hold a dot; past the package's own, one begins an object's.
+        let folder = rest.rfind('/').map_or(0, |at| at + 1);
+        let asked = (root, rest[folder..].find('.').map_or(rest, |dot| &rest[..folder + dot]));
+        let hash = hash_of(&self.hasher, &[asked.0, "/", asked.1]);
+        let named = self.named.get_or_init(|| self.names());
+        named.find(spread(hash), |held| held.hash == hash && named_in(held.path(&self.layers)).is_some_and(|named| same(named, asked))).map(|held| held.path(&self.layers))
+    }
+
+    // Every package by the hash of the name the game gives it.
+    fn names(&self) -> HashTable<Held> {
+        let mut names: HashTable<Held> = HashTable::new();
+        let engines = |path: &str| path.split('/').next().is_some_and(|first| one_name(first, "Engine"));
+        for held in &self.files {
+            let path = held.path(&self.layers);
+            let Some(name) = named_in(path) else { continue };
+            let hash = hash_of(&self.hasher, &[name.0, "/", name.1]);
+            let held = Held { hash, layer: held.layer, file: held.file };
+            let placed = |held: &Held| spread(held.hash);
+            match names.find_mut(spread(hash), |under| under.hash == hash && named_in(under.path(&self.layers)).is_some_and(|named| same(named, name))) {
+                Some(under) => {
+                    let other = under.path(&self.layers);
+                    // Two of one project are told apart by their paths alone.
+                    if (engines(path), path) < (engines(other), other) {
+                        *under = held;
+                    }
+                }
+                None => _ = names.insert_unique(spread(hash), held, placed),
+            }
+        }
+        names
     }
 
     // Where the objects of the package `stem` lie, whose header is file `n` of `layer`, the layer numbered so.
@@ -200,15 +251,30 @@ impl<S: ReadAt> Mounted<S> {
 }
 
 fn hash(hasher: &DefaultHashBuilder, path: &str) -> u32 {
+    hash_of(hasher, &[path])
+}
+
+// The hash of `texts`, their case folded.
+fn hash_of(hasher: &DefaultHashBuilder, texts: &[&str]) -> u32 {
     let mut state = hasher.build_hasher();
-    let mut folded = [0u8; 64];
-    for part in path.as_bytes().chunks(folded.len()) {
+    let mut folded = [0u8; PART];
+    for part in texts.iter().flat_map(|text| text.as_bytes().chunks(PART)) {
         let folded = &mut folded[..part.len()];
         folded.copy_from_slice(part);
         folded.make_ascii_lowercase();
         state.write(folded);
     }
     state.finish() as u32
+}
+
+// The root and the rest of the name the game gives the package at `path`, where it is one.
+fn named_in(path: &str) -> Option<(&str, &str)> {
+    let stem = path.strip_suffix(".uasset").or_else(|| path.strip_suffix(".umap"))?;
+    game_parts(stem)
+}
+
+fn same(a: (&str, &str), b: (&str, &str)) -> bool {
+    one_name(a.0, b.0) && one_name(a.1, b.1)
 }
 
 // The table tells entries apart by their hash's highest bits and places them by its lowest.

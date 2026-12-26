@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 
 use crate::movement::{Movement, Packing};
 use crate::versions::Versions;
-use crate::{property, Buffers, Export, Package, Reference, SkeletalMesh};
+use crate::{property, Buffers, Export, Header, Package, Reference, SkeletalMesh};
 use urtext_cursor::{Cursor, Refused};
 
 // Unreal 5.5, the first to name the file each level was made from, and 5.7, the first that may be packed.
@@ -27,33 +27,41 @@ pub struct MorphTarget<'a> {
     pub moved: Option<Movement<'a>>,
 }
 
+/// The morph targets of a skeletal mesh.
+#[derive(Clone, Debug, Default, PartialEq)]
+#[non_exhaustive]
+pub struct Morphs<'a> {
+    /// How many of them move each section of its first level, in section order; one the level does not hold counts nowhere.
+    pub moving: Vec<u32>,
+    /// Each, in the order the mesh lists them, which the engine's morph pass holds them in: none where the list, or a listed
+    /// target past its first level, does not read.
+    pub targets: Vec<MorphTarget<'a>>,
+}
+
 impl SkeletalMesh {
-    /// How many of `package`'s morph targets move each section of its first level, in section order, one the level
-    /// does not hold counting nowhere; and the targets in the order the mesh lists them, the order the engine's
-    /// morph pass holds its keys in: none where the list, or a listed target past its first level, does not read.
-    ///
-    /// Given the buffers of one of its levels, each target keeps how far it moves each vertex of that level: as it says
-    /// itself, or where the cook packed it for the graphics card, as the buffers do, a little rounded. It is then refused, all
+    /// Its morph targets, which lie in it in `package`, its own. Given the buffers of one of its levels, each keeps how far it
+    /// moves each vertex of that level: as it says itself, or where the cook packed it for the graphics card, as the buffers
+    /// do, a little rounded. It is then refused, all
     /// of it, where what is packed does not read, moves more vertices than its target says or one the level does not hold:
     /// asked without buffers, the rest is given still.
-    pub fn morphs<'a>(&self, package: &Package, uexp: &'a [u8], moved: Option<&Buffers<'a>>) -> Result<(Vec<u32>, Vec<MorphTarget<'a>>), Refused> {
+    pub fn morphs<'a>(&self, package: &Package<'a>, moved: Option<&Buffers<'a>>) -> Result<Morphs<'a>, Refused> {
+        let (mesh, uexp) = (package.object(self.number).ok_or(Refused::Layout("a skeletal mesh of another package"))?, package.bytes());
+        let package = package.header();
         let mut keys = vec![0u32; self.lods[0].sections.len()];
-        let (mut whole, mut left) = (BTreeMap::new(), uexp.len());
+        let mut whole = BTreeMap::new();
         let asked = match moved {
-            Some(buffers) => Some((buffers.level().ok_or(Refused::Layout("a skeletal mesh's buffers"))?, buffers.vertices())),
+            Some(buffers) => Some((buffers.level().ok_or(Refused::unsupported("a morph target over a static mesh's buffers"))?, buffers.vertex_count())),
             None => None,
         };
-        for (at, export) in package.exports().iter().enumerate().filter(|(_, e)| !e.is_default() && package.class(e) == Some("MorphTarget")) {
-            let own = package.data(export, uexp)?.len();
-            left = left.checked_sub(own).ok_or(Refused::Layout("morph targets lying over each other"))?;
-            let (target, further) = morph_target(package, export, uexp, asked)?;
+        for held in mesh.inner().filter(|object| object.is_a(&["MorphTarget"])) {
+            let (target, further) = morph_target(package, held.export(), uexp, asked)?;
             for &section in &target.sections {
                 if let Some(key) = usize::try_from(section).ok().and_then(|at| keys.get_mut(at)) {
                     *key += 1;
                 }
             }
             if further {
-                whole.insert(at, target);
+                whole.insert(held.number(), target);
             }
         }
         let listed = |&object: &i32| match package.reference(object) {
@@ -69,7 +77,7 @@ impl SkeletalMesh {
         if asked.is_some_and(|(level, _)| targets.iter().any(|target| more(target, level))) {
             return Err(Refused::Layout("a morph target's vertices"));
         }
-        Ok((keys, targets))
+        Ok(Morphs { moving: keys, targets })
     }
 }
 
@@ -80,7 +88,7 @@ fn from_card<'a>(targets: &mut [MorphTarget<'a>], buffers: &Buffers<'a>) -> Resu
     }
     let Some(packed) = buffers.packed(targets.len())? else { return Ok(()) };
     for (at, target) in targets.iter_mut().enumerate().filter(|(_, target)| target.moved.is_none()) {
-        target.moved = Some(packed.movement(at, buffers.vertices())?);
+        target.moved = Some(packed.movement(at, buffers.vertex_count())?);
     }
     Ok(())
 }
@@ -101,7 +109,7 @@ fn forms(versions: Versions) -> &'static [Form] {
 }
 
 // `asked` is the level whose movement is kept, and how many vertices it has.
-fn morph_target<'a>(package: &Package, export: &Export, uexp: &'a [u8], asked: Option<(usize, u32)>) -> Result<(MorphTarget<'a>, bool), Refused> {
+fn morph_target<'a>(package: &Header, export: &Export, uexp: &'a [u8], asked: Option<(usize, u32)>) -> Result<(MorphTarget<'a>, bool), Refused> {
     let mut c = Cursor::new(package.data(export, uexp)?);
     property::object(&mut c, package, export)?;
     c.skip(2)?;

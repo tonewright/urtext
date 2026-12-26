@@ -6,7 +6,9 @@ use std::borrow::Cow;
 use urtext_unreal_fixtures::{five_mappings, scripts, Bundle, Engine, Held, Shown, StillBuffers, StillMesh, FIVE_NAMES, STILL_DEPARTS};
 
 use crate::static_mesh::settled;
-use crate::{Departures, Lod, Mappings, Package, Payloads, Place, Refused, Scripts, Section, Shared, SkeletalMesh, Slot, StaticMesh};
+use crate::vertices::half;
+use super::held;
+use crate::{Departures, Lod, Mappings, Header, Package, Payloads, Place, Refused, Scripts, Section, Shared, SkeletalMesh, Slot, StaticMesh};
 
 // Every release: the shape of its header, the version it states, and the first other that shape could be of.
 const RELEASES: [(Option<u8>, Engine, i32); 10] = [
@@ -27,7 +29,7 @@ fn departing(unstated: Option<i32>) -> Departures {
     Departures { unstated, bodies_apart, level_distances, listed_sections: true, sparse_distances: true, ..Departures::STOCK }
 }
 
-fn holding<T>(engine: Engine, departures: &Departures, mesh: Vec<u8>, len: u64, seen: impl FnOnce(&Package, &[u8]) -> T) -> T {
+fn holding<T>(engine: Engine, departures: &Departures, mesh: Vec<u8>, len: u64, seen: impl FnOnce(&Package) -> T) -> T {
     const CLASS: &str = "/Script/Engine/StaticMesh";
     let (five, names, load) = scripts(&["/Script/Engine", CLASS]);
     let scripts = if engine == Engine::Four { Scripts::read_apart(&names, &load) } else { Scripts::read(&five) }.expect("reads");
@@ -42,13 +44,13 @@ fn holding<T>(engine: Engine, departures: &Departures, mesh: Vec<u8>, len: u64, 
         ..Bundle::default()
     };
     let bytes = bundle.bytes();
-    let package = Package::in_container(&bytes, Shared { scripts: Some(&scripts), imported: None }, departures).expect("reads");
+    let package = Header::in_container(&bytes, Shared { scripts: Some(&scripts), imported: None }, departures).expect("reads");
     let mappings = Mappings::read(&five_mappings().bytes()).expect("reads");
-    seen(&package.mapped(&mappings), &bytes)
+    seen(&Package::new(package.with_mappings(&mappings), &bytes))
 }
 
 fn read(engine: Engine, departures: &Departures, mesh: &StillMesh) -> Result<Option<StaticMesh>, Refused> {
-    holding(engine, departures, mesh.bytes(), mesh.level_buffers().len() as u64, StaticMesh::read)
+    holding(engine, departures, mesh.bytes(), mesh.level_buffers().len() as u64, |package| package.find(StaticMesh::read))
 }
 
 const PLACES: [StillBuffers; 4] = [StillBuffers::Inline, StillBuffers::Apart(0), StillBuffers::CookedOut, StillBuffers::Server];
@@ -61,13 +63,13 @@ fn a_static_mesh_of_every_release_reads_its_slots_and_each_levels_sections_and_b
                 let made = StillMesh { whole, without, departing: departs, ..StillMesh::plain(release, &PLACES) };
                 let departures = if departs { departing(stated) } else { Departures { unstated: stated, ..Departures::STOCK } };
                 let level = made.level_buffers();
-                holding(engine, &departures, made.bytes(), level.len() as u64, |package, bytes| {
-                    let mesh = StaticMesh::read(package, bytes).unwrap_or_else(|e| panic!("{made:?} {stated:?}: {e}")).expect("a mesh");
+                holding(engine, &departures, made.bytes(), level.len() as u64, |package| {
+                    let mesh = package.find(StaticMesh::read).unwrap_or_else(|e| panic!("{made:?} {stated:?}: {e}")).expect("a mesh");
                     let material = (engine >= Engine::Five3).then(|| "/Game/Body/MI_Hair".to_string());
                     assert_eq!(mesh.slots, [Slot { name: "MI_Hair".into(), material }, Slot { name: "MI_Face".into(), material: None }]);
                     assert_eq!((mesh.nanite, mesh.lods.len()), (whole && release.is_some(), 4));
-                    mesh.lods.iter().zip(PLACES).for_each(|(lod, place)| level_reads(lod, place, whole, &Payloads { uexp: bytes, ubulk: Some(&level), uptnl: None }));
-                    assert_eq!(mesh.lods[1].buffers(&Payloads { uexp: bytes, ubulk: None, uptnl: None }).map(|read| read.is_some()), Ok(false));
+                    mesh.lods.iter().zip(PLACES).for_each(|(lod, place)| level_reads(lod, place, whole, &Payloads { uexp: package.bytes(), ubulk: Some(&level), uptnl: None }));
+                    assert_eq!(held(&mesh.lods[1], &Payloads { uexp: package.bytes(), ubulk: None, uptnl: None }).map(|read| read.is_some()), Ok(false));
                 });
             }
         }
@@ -78,16 +80,24 @@ fn level_reads(lod: &Lod, place: StillBuffers, whole: bool, payloads: &Payloads)
     let section = |slot, count, vertices| Section { slot, first: 0, count, base_vertex: 0, vertices, bones: vec![] };
     assert_eq!(lod.sections, [section(1, 3, 3), section(0, 0, 0)]);
     assert_eq!(lod.place != Place::Absent, matches!(place, StillBuffers::Inline | StillBuffers::Apart(_)));
-    let read = lod.buffers(payloads).expect("reads");
+    let read = held(lod, payloads).expect("reads");
     assert_eq!(read.is_some(), lod.place != Place::Absent);
     let Some(read) = read else { return };
-    assert_eq!((read.vertices(), read.index(), read.tangent(), read.coordinate(), read.channels()), if whole { (3, 4, 8, 8, 2) } else { (3, 2, 4, 4, 1) });
+    assert_eq!((read.vertex_count(), read.index_size(), read.tangent_size(), read.uv_size(), read.uv_channels()), if whole { (3, 4, 8, 8, 2) } else { (3, 2, 4, 4, 1) });
     assert_eq!(read.indices(), if whole { &[2, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0][..] } else { &[2, 0, 1, 0, 0, 0] });
     assert_eq!(read.positions()[12..16], 1f32.to_le_bytes());
     let counted = |from: u8, count: usize| (0..count).map(|n| from.wrapping_add(n as u8)).collect::<Vec<u8>>();
     let (tangents, coordinates, colours) = if whole { (48, 48, 12) } else { (24, 12, 0) };
-    assert_eq!([read.tangents(), read.coordinates(), read.colours()], [counted(1, tangents), counted(101, coordinates), counted(201, colours)]);
+    assert_eq!([read.tangents(), read.uvs(), read.colours()], [counted(1, tangents), counted(101, coordinates), counted(201, colours)]);
     assert_eq!(read.influences(&lod.sections[0], 0).count(), 0);
+    assert_eq!(read.section_indices(&lod.sections[0]).collect::<Vec<_>>(), [2, 1, 0]);
+    assert_eq!((read.position(1), read.position(3)), (Some([1.0, 0.0, 0.0]), None));
+    let (each, least) = if whole { (2, 32767.0) } else { (1, 127.0) };
+    let turned = |from: usize| -> [f32; 4] { std::array::from_fn(|n| if whole { f32::from(i16::from_le_bytes([(from + 2 * n) as u8, (from + 2 * n + 1) as u8])) } else { (from + n) as f32 } / least) };
+    assert_eq!((read.tangent(1), read.normal(1), read.normal(3)), (turned(1 + 8 * each).first_chunk().copied(), Some(turned(1 + 12 * each)), None));
+    let texture = if whole { [f32::from_le_bytes([125, 126, 127, 128]), f32::from_le_bytes([129, 130, 131, 132])] } else { [half([105, 106]), half([107, 108])] };
+    assert_eq!((read.uv(1, u32::from(whole)), read.uv(1, 2), read.uv(3, 0)), (Some(texture), None, None));
+    assert_eq!(read.colour(2), whole.then_some([211, 210, 209, 212]));
 }
 
 #[test]
@@ -106,7 +116,7 @@ fn a_static_mesh_that_does_not_end_where_its_object_does_is_refused_whether_its_
     for (release, engine, version) in RELEASES {
         for stated in [None, Some(version)] {
             let more = [StillMesh::plain(release, &[StillBuffers::Inline]).bytes(), vec![0; 4]].concat();
-            let read = holding(engine, &Departures { unstated: stated, ..Departures::STOCK }, more, 0, StaticMesh::read);
+            let read = holding(engine, &Departures { unstated: stated, ..Departures::STOCK }, more, 0, |package| package.find(StaticMesh::read));
             assert!(matches!(read, Err(Refused::Layout("a static mesh" | "a static mesh's end"))), "{release:?} {stated:?} {read:?}");
         }
     }
@@ -115,7 +125,7 @@ fn a_static_mesh_that_does_not_end_where_its_object_does_is_refused_whether_its_
 #[test]
 fn a_static_mesh_two_releases_read_stands_where_both_read_it_alike_and_one_none_reads_is_refused_for_what_is_wrong() {
     let mesh = |nanite| Ok(StaticMesh { slots: vec![], lods: vec![], nanite });
-    let [wind, end, short] = [Refused::Layout("a mesh the wind moves"), Refused::Layout("a static mesh's end"), Refused::Short].map(Err);
+    let [wind, end, short] = [Refused::unsupported("a mesh the wind moves"), Refused::Layout("a static mesh's end"), Refused::Short].map(Err);
     let settle = |readings: &[&Result<StaticMesh, Refused>]| settled(readings.iter().map(|&reading| reading.clone()));
     assert_eq!([settle(&[&mesh(true), &mesh(true)]), settle(&[&short, &mesh(true), &end])], [mesh(true), mesh(true)]);
     let unclear = Err(Refused::Layout("a static mesh"));
@@ -148,25 +158,25 @@ fn a_static_mesh_not_cooked_or_moved_by_the_wind_or_of_more_slots_than_any_is_re
     let size = 0.25f32.to_bits();
     for (release, engine, version) in RELEASES.into_iter().filter(|(release, ..)| *release < Some(4) && release.is_some()) {
         let made = StillMesh::plain(release, &[StillBuffers::Inline]).bytes();
-        let refused = |bytes| holding(engine, &Departures { unstated: Some(version), ..Departures::STOCK }, bytes, 0, StaticMesh::read);
+        let refused = |bytes| holding(engine, &Departures { unstated: Some(version), ..Departures::STOCK }, bytes, 0, |package| package.find(StaticMesh::read));
         let last = [1, size, 0, 2, u32::MAX];
-        assert_eq!(refused(spoilt(made.clone(), &last, 8, 1)), Err(Refused::Layout("a mesh the wind moves")), "{release:?}");
-        assert_eq!(refused(spoilt(made.clone(), &last, 0, 0)), Err(Refused::Layout("a screen size not cooked")), "{release:?}");
+        assert_eq!(refused(spoilt(made.clone(), &last, 8, 1)), Err(Refused::unsupported("a mesh the wind moves")), "{release:?}");
+        assert_eq!(refused(spoilt(made.clone(), &last, 0, 0)), Err(Refused::unsupported("a screen size not cooked")), "{release:?}");
         let many = [spoilt(made, &last, 12, 4_097), vec![0; 4_097]].concat();
         assert_eq!(refused(many), Err(Refused::Layout("a mesh's slot count")), "{release:?}");
     }
     let mut raw = StillMesh::plain(None, &[StillBuffers::Inline]).bytes();
     let at = raw.windows(6).position(|held| held == [1, 0, 1, 0, 0, 0]).expect("whether it is cooked");
     raw[at + 2] = 0;
-    assert_eq!(holding(Engine::Four, &Departures { unstated: Some(522), ..Departures::STOCK }, raw, 0, StaticMesh::read), Err(Refused::Layout("a mesh not cooked")));
+    assert_eq!(holding(Engine::Four, &Departures { unstated: Some(522), ..Departures::STOCK }, raw, 0, |package| package.find(StaticMesh::read)), Err(Refused::unsupported("a mesh not cooked")));
 }
 
 #[test]
 fn a_static_mesh_whose_sections_or_buffers_do_not_agree_is_refused() {
     let made = |whole| StillMesh { whole, ..StillMesh::plain(Some(6), &[StillBuffers::Apart(0)]) };
-    let read = |mesh: Vec<u8>, level: Vec<u8>| holding(Engine::Five6, &Departures { unstated: Some(1017), ..Departures::STOCK }, mesh, level.len() as u64, |package, bytes| {
-        let mesh = StaticMesh::read(package, bytes)?.expect("a mesh");
-        mesh.lods[0].buffers(&Payloads { uexp: bytes, ubulk: Some(&level), uptnl: None }).map(|read| read.is_some())
+    let read = |mesh: Vec<u8>, level: Vec<u8>| holding(Engine::Five6, &Departures { unstated: Some(1017), ..Departures::STOCK }, mesh, level.len() as u64, |package| {
+        let mesh = package.find(StaticMesh::read)?.expect("a mesh");
+        held(&mesh.lods[0], &Payloads { uexp: package.bytes(), ubulk: Some(&level), uptnl: None }).map(|read| read.is_some())
     });
     // A section: its slot, its first index, its triangles, its first vertex and its last. The first draws one, the second none.
     let mesh = |section: &[u32], past, word| read(spoilt(made(false).bytes(), section, past, word), made(false).level_buffers());
@@ -194,8 +204,8 @@ fn a_static_mesh_whose_sections_or_buffers_do_not_agree_is_refused() {
 fn a_level_of_another_count_of_positions_vectors_coordinates_or_colours_than_of_vertices_is_refused() {
     let read = |level: Vec<u8>| {
         let mesh = StillMesh { whole: true, ..StillMesh::plain(Some(6), &[StillBuffers::Apart(0)]) };
-        holding(Engine::Five6, &Departures { unstated: Some(1017), ..Departures::STOCK }, mesh.bytes(), level.len() as u64, |package, bytes| {
-            StaticMesh::read(package, bytes).expect("reads").expect("a mesh").lods[0].buffers(&Payloads { uexp: bytes, ubulk: Some(&level), uptnl: None }).map(|read| read.is_some())
+        holding(Engine::Five6, &Departures { unstated: Some(1017), ..Departures::STOCK }, mesh.bytes(), level.len() as u64, |package| {
+            held(&package.find(StaticMesh::read).expect("reads").expect("a mesh").lods[0], &Payloads { uexp: package.bytes(), ubulk: Some(&level), uptnl: None }).map(|read| read.is_some())
         })
     };
     let level = StillMesh { whole: true, ..StillMesh::plain(Some(6), &[]) }.level_buffers();
@@ -219,11 +229,11 @@ fn a_level_of_another_count_of_positions_vectors_coordinates_or_colours_than_of_
 #[test]
 fn a_static_meshs_buffers_say_nothing_of_how_far_a_morph_target_moves() {
     let made = StillMesh::plain(Some(6), &[StillBuffers::Inline]);
-    holding(Engine::Five6, &Departures { unstated: Some(1017), ..Departures::STOCK }, made.bytes(), made.level_buffers().len() as u64, |package, bytes| {
-        let mesh = StaticMesh::read(package, bytes).expect("reads").expect("a mesh");
+    holding(Engine::Five6, &Departures { unstated: Some(1017), ..Departures::STOCK }, made.bytes(), made.level_buffers().len() as u64, |package| {
+        let mesh = package.find(StaticMesh::read).expect("reads").expect("a mesh");
         let level = made.level_buffers();
-        let buffers = mesh.lods[0].buffers_in(&level).expect("reads");
-        let skeletal = SkeletalMesh { slots: vec![], skeleton: vec![], lods: mesh.lods.clone(), morphs: vec![] };
-        assert_eq!(skeletal.morphs(package, &level, Some(&buffers)), Err(Refused::Layout("a skeletal mesh's buffers")));
+        let buffers = mesh.lods[0].buffers(&level).expect("reads");
+        let skeletal = SkeletalMesh { slots: vec![], skeleton: vec![], lods: mesh.lods.clone(), morphs: vec![], number: 0 };
+        assert_eq!(skeletal.morphs(package, Some(&buffers)), Err(Refused::unsupported("a morph target over a static mesh's buffers")));
     });
 }

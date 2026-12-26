@@ -3,6 +3,8 @@
 
 use crate::versions::Versions;
 use urtext_cursor::{Cursor, Refused};
+use crate::numbers::Numbers;
+use crate::numbers::Width::{self, *};
 use Native::*;
 
 // The version Unreal 5.2 and 5.3 both state, which write one struct each its own way.
@@ -13,6 +15,12 @@ const UNTOLD: i32 = 1009;
 pub(crate) enum Native {
     // Numbers of eight bytes from Unreal 5 on and of four before, then bytes.
     Reals(usize, usize),
+    // A few numbers, each with a name.
+    Few(Width, &'static [&'static str]),
+    // A GUID.
+    Named,
+    // A time or a span of it, in ten-millionths of a second.
+    Ticks,
     Bytes(usize),
     // A path of an object, not imported.
     Soft,
@@ -35,18 +43,25 @@ pub(crate) enum Native {
     Unread,
 }
 
+const XY: &[&str] = &["X", "Y"];
+const XYZ: &[&str] = &["X", "Y", "Z"];
+const XYZW: &[&str] = &["X", "Y", "Z", "W"];
+const TURN: &[&str] = &["Pitch", "Yaw", "Roll"];
+const RGBA: &[&str] = &["R", "G", "B", "A"];
+const BGRA: &[&str] = &["B", "G", "R", "A"];
+
 // In the order of their names, whatever their case.
 const NATIVE: [(&str, Native); 152] = [
     ("AnimationAttributeIdentifier", Unread), ("AttributeCurve", Unread), ("Box", Reals(6, 1)), ("Box2D", Reals(4, 1)), ("Box2f", Bytes(17)),
     ("Box3f", Bytes(25)), ("CacheEventTrack", Unread), ("CapsuleShape", Unread), ("ChaosClothSimulationLodModel", Unread), ("ClothLODData", Unread),
-    ("ClothLODDataCommon", Unread), ("ClothTetherData", Unread), ("Color", Bytes(4)), ("ColorMaterialInput", Unread), ("CompressedRichCurve", Unread),
-    ("ControlRigOverrideContainer", Unread), ("DataCacheDuplicatedObjectData", Unread), ("DateTime", Bytes(8)), ("DeprecateSlateVector2D", Bytes(8)),
-    ("EdGraphPinType", Unread), ("ExpressionInput", Unread), ("FontCharacter", Unread), ("FontData", Font), ("FrameNumber", Bytes(4)),
-    ("GameplayTagContainer", Names), ("GroomDataflowSettings", Unread), ("Guid", Bytes(16)), ("InstancedOverridablePropertyBag", Unread),
+    ("ClothLODDataCommon", Unread), ("ClothTetherData", Unread), ("Color", Few(Byte, BGRA)), ("ColorMaterialInput", Unread), ("CompressedRichCurve", Unread),
+    ("ControlRigOverrideContainer", Unread), ("DataCacheDuplicatedObjectData", Unread), ("DateTime", Ticks), ("DeprecateSlateVector2D", Few(Float, XY)),
+    ("EdGraphPinType", Unread), ("ExpressionInput", Unread), ("FontCharacter", Unread), ("FontData", Font), ("FrameNumber", Few(Signed, &["Value"])),
+    ("GameplayTagContainer", Names), ("GroomDataflowSettings", Unread), ("Guid", Named), ("InstancedOverridablePropertyBag", Unread),
     ("InstancedPropertyBag", Unread), ("InstancedStruct", Instanced), ("InstancedStructArray", Unread), ("InstancedStructContainer", Unread),
-    ("Int32Point", Bytes(8)), ("Int32Vector2", Bytes(8)), ("Int64Point", Bytes(16)), ("Int64Vector", Bytes(24)), ("Int64Vector2", Bytes(16)),
-    ("Int64Vector4", Bytes(32)), ("IntPoint", Bytes(8)), ("IntVector", Bytes(12)), ("IntVector2", Bytes(8)), ("IntVector4", Bytes(16)),
-    ("KeyHandleMap", Unread), ("LevelSequenceObjectReferenceMap", Unread), ("LinearColor", Bytes(16)), ("ManagedArrayCollection", Unread),
+    ("Int32Point", Few(Signed, XY)), ("Int32Vector2", Few(Signed, XY)), ("Int64Point", Bytes(16)), ("Int64Vector", Bytes(24)), ("Int64Vector2", Bytes(16)),
+    ("Int64Vector4", Bytes(32)), ("IntPoint", Few(Signed, XY)), ("IntVector", Few(Signed, XYZ)), ("IntVector2", Few(Signed, XY)), ("IntVector4", Few(Signed, XYZW)),
+    ("KeyHandleMap", Unread), ("LevelSequenceObjectReferenceMap", Unread), ("LinearColor", Few(Float, RGBA)), ("ManagedArrayCollection", Unread),
     ("MaterialAttributesInput", Unread), ("MaterialLayersFunctionsTree", Unread), ("MaterialOverrideNanite", Unread), ("Matrix", Reals(16, 0)),
     ("Matrix44f", Bytes(64)), ("MidiEvent", Unread), ("MovieSceneDoubleChannel", Channel(8)), ("MovieSceneDoubleValue", Unread),
     ("MovieSceneEvalTemplatePtr", Unread), ("MovieSceneEvaluationFieldEntityTree", Unread), ("MovieSceneEvaluationKey", Unread),
@@ -59,20 +74,20 @@ const NATIVE: [(&str, Native); 152] = [
     ("PannerDetails", Unread), ("PCGDataPtrWrapper", Unread), ("PCGPoint", Unread), ("PCGPointArray", Unread), ("PCGSourceDataContainer", Unread),
     ("PerPlatformBool", Platform(4)), ("PerPlatformERigLogicCalculationType", Unread), ("PerPlatformERigLogicFloatingPointType", Unread),
     ("PerPlatformFloat", Platform(4)), ("PerPlatformFrameRate", Platform(8)), ("PerPlatformFString", Unread), ("PerPlatformInt", Platform(4)),
-    ("PerQualityLevelFloat", Quality(4)), ("PerQualityLevelInt", Quality(4)), ("Plane", Reals(4, 0)), ("Plane4d", Bytes(32)), ("Plane4f", Bytes(16)),
-    ("Quat", Reals(4, 0)), ("Quat4d", Bytes(32)), ("Quat4f", Bytes(16)), ("RawAnimSequenceTrack", Unread), ("RelativeBodyAnnotationRef", Unread),
+    ("PerQualityLevelFloat", Quality(4)), ("PerQualityLevelInt", Quality(4)), ("Plane", Few(Real, XYZW)), ("Plane4d", Few(Double, XYZW)), ("Plane4f", Few(Float, XYZW)),
+    ("Quat", Few(Real, XYZW)), ("Quat4d", Few(Double, XYZW)), ("Quat4f", Few(Float, XYZW)), ("RawAnimSequenceTrack", Unread), ("RelativeBodyAnnotationRef", Unread),
     ("RelativeBodyFrameData", Unread), ("RelativeBodyGraphData", Unread), ("RichCurveKey", Bytes(27)), ("RigVMPropertyBag", Unread),
-    ("Rotator", Reals(3, 0)), ("Rotator3d", Bytes(24)), ("Rotator3f", Bytes(12)), ("ScalarMaterialInput", Unread),
+    ("Rotator", Few(Real, TURN)), ("Rotator3d", Few(Double, TURN)), ("Rotator3f", Few(Float, TURN)), ("ScalarMaterialInput", Unread),
     ("SectionEvaluationDataTree", Unread), ("ShaderValueTypeHandle", Unread), ("ShadingModelMaterialInput", Unread), ("SimpleCurveKey", Bytes(8)),
     ("SkeletalMeshSamplingLODBuiltData", Lists(2, 0)), ("SkeletalMeshSamplingRegionBuiltData", Lists(4, 1)), ("SmartName", Bytes(8)), ("SoftClassPath", Soft),
     ("SoftObjectPath", Soft), ("Sphere", Reals(4, 0)), ("Sphere3d", Bytes(32)), ("Sphere3f", Bytes(16)), ("Spline", Unread),
     ("StateTreeInstanceData", Unread), ("StringAssetReference", Soft), ("StringClassReference", Soft), ("StringCurveKey", Unread),
-    ("Timespan", Bytes(8)), ("Transform3d", Unread), ("Transform3f", Bytes(40)), ("TwoVectors", Reals(6, 0)), ("TypedParameter", Unread),
-    ("Uint32Point", Bytes(8)), ("Uint32Vector4", Bytes(16)), ("UInt64Point", Bytes(16)), ("UInt64Vector", Bytes(24)), ("UInt64Vector2", Bytes(16)),
-    ("UInt64Vector4", Bytes(32)), ("UintVector", Bytes(12)), ("UintVector2", Bytes(8)), ("UintVector4", Bytes(16)), ("UniqueNetIdRepl", Unread),
-    ("UniversalObjectLocatorFragment", Unread), ("Vector", Reals(3, 0)), ("Vector2D", Reals(2, 0)), ("Vector2f", Bytes(8)),
-    ("Vector2MaterialInput", Unread), ("Vector3d", Bytes(24)), ("Vector3f", Bytes(12)), ("Vector4", Reals(4, 0)), ("Vector4d", Bytes(32)),
-    ("Vector4f", Bytes(16)),
+    ("Timespan", Ticks), ("Transform3d", Unread), ("Transform3f", Bytes(40)), ("TwoVectors", Reals(6, 0)), ("TypedParameter", Unread),
+    ("Uint32Point", Few(Unsigned, XY)), ("Uint32Vector4", Few(Unsigned, XYZW)), ("UInt64Point", Bytes(16)), ("UInt64Vector", Bytes(24)), ("UInt64Vector2", Bytes(16)),
+    ("UInt64Vector4", Bytes(32)), ("UintVector", Few(Unsigned, XYZ)), ("UintVector2", Few(Unsigned, XY)), ("UintVector4", Few(Unsigned, XYZW)), ("UniqueNetIdRepl", Unread),
+    ("UniversalObjectLocatorFragment", Unread), ("Vector", Few(Real, XYZ)), ("Vector2D", Few(Real, XY)), ("Vector2f", Few(Float, XY)),
+    ("Vector2MaterialInput", Unread), ("Vector3d", Few(Double, XYZ)), ("Vector3f", Few(Float, XYZ)), ("Vector4", Few(Real, XYZW)), ("Vector4d", Few(Double, XYZW)),
+    ("Vector4f", Few(Float, XYZW)),
     ("VectorMaterialInput", Unread), ("WorldConditionQueryDefinition", Unread),
 ];
 
@@ -86,6 +101,9 @@ impl Native {
     pub(crate) fn pass(self, c: &mut Cursor, versions: Versions) -> Result<(), Refused> {
         match self {
             Reals(reals, bytes) => c.skip(if versions.five() { 8 } else { 4 } * reals + bytes)?,
+            Few(width, names) => _ = Numbers::read(c, names, width, versions.five())?,
+            Named => c.skip(16)?,
+            Ticks => c.skip(8)?,
             Bytes(bytes) => c.skip(bytes)?,
             Names => _ = c.list(8)?,
             Platform(bytes) if c.bool()? => c.skip(bytes)?,
@@ -132,7 +150,7 @@ impl Native {
             }
             Font => {}
             Warp if c.bool()? => c.skip(8)?,
-            Platform(_) | Warp | Soft | Unread => return Err(Refused::Layout("a struct written its own way")),
+            Platform(_) | Warp | Soft | Unread => return Err(Refused::unsupported("a struct written its own way")),
         }
         Ok(())
     }

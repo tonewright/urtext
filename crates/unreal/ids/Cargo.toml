@@ -2,8 +2,10 @@
 name = "urtext-ids"
 version.workspace = true
 edition.workspace = true
-description = "What an IoStore container tells packages, their objects and its chunks by"
+description = "The ids by which Unreal Engine's IoStore containers name packages, objects and chunks"
 license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]

@@ -7,6 +7,7 @@ mod grouped;
 mod hashes;
 mod unpacked;
 
+use std::fmt;
 use std::collections::HashSet;
 
 use filed::Filed;
@@ -25,6 +26,12 @@ pub struct ShaderLibrary {
     codes: Codes,
 }
 
+impl fmt::Debug for ShaderLibrary {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("ShaderLibrary").finish_non_exhaustive()
+    }
+}
+
 /// What a [`ShaderLibrary`]'s code is read from: the library itself, by range, and the chunks of the container it came in.
 pub trait ShaderCode: Ranges {
     /// The code of a group of shaders, the chunk `id`, into `out`; refused where the library is no container's.
@@ -33,7 +40,7 @@ pub trait ShaderCode: Ranges {
 
 impl ShaderCode for &[u8] {
     fn group(&mut self, _: &ChunkId, _: &mut Vec<u8>) -> Result<(), Refused> {
-        Err(Refused::Layout("a group of shaders, which its container alone holds"))
+        Err(Refused::unsupported("a group of shaders, which its container alone holds"))
     }
 }
 

@@ -8,7 +8,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 use given::each;
-use urtext_unreal::{Game, Ranges, ReadAt, Reader};
+use urtext_unreal::files::{Ranges, Reader};
+use urtext_unreal::{Game, ReadAt};
 
 use crate::Done;
 

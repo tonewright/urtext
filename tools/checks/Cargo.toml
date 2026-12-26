@@ -4,6 +4,8 @@ version.workspace = true
 edition.workspace = true
 description = "The rules of CLAUDE.md a machine can hold, as Metronome's test"
 license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
 publish.workspace = true
 
 [dev-dependencies]

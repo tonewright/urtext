@@ -4,6 +4,8 @@
 //! Unreal Engine's IoStore containers read without the engine: a `.utoc`, the table of contents, opened with keys the
 //! caller brings, and the chunks its `.ucas` files hold, found by path or by id and read whole or a range of them.
 
+#![warn(missing_debug_implementations)]
+
 mod container;
 mod directory;
 mod extract;
@@ -16,7 +18,7 @@ pub use extract::Extractor;
 pub use header::Header;
 pub use member::Member;
 pub use urtext_cursor::{Guid, Refused};
-pub use urtext_index::{Keep, Key, Keys, KeptNames};
+pub use urtext_index::{All, Keep, KeptNames, Key, Keys, NotAKey};
 pub use urtext_ids::{ChunkId, ChunkKind, PackageId};
 
 #[cfg(test)]

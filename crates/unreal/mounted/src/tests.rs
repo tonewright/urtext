@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use crate::{archives, ChunkId, PakDepartures, Keys, ChunkKind, Mounted, PackageId, Reader, Refused};
+use crate::{archives, All, ChunkId, PakDepartures, Keys, ChunkKind, Mounted, PackageId, Reader, Refused};
 use urtext_cursor::Ranges;
 use urtext_unreal_fixtures::{container, listing, pak, pak_deleting, Cooked, File, Shelving};
 
@@ -10,7 +10,7 @@ type Files = Vec<(String, Vec<u8>)>;
 fn mounted(folders: Vec<Files>) -> Mounted<Vec<u8>> {
     let mut mounted = Mounted::default();
     for archive in folders.into_iter().flat_map(archives) {
-        archive.open(&Keys::default(), PakDepartures::STOCK, &|_: &str| true).expect("opens");
+        archive.open(&Keys::default(), PakDepartures::STOCK, &All).expect("opens");
         mounted.mount(archive);
     }
     mounted
@@ -75,7 +75,7 @@ fn a_container_is_opened_with_every_file_of_its_chunks_and_refused_where_one_is_
     let (mut reader, mut out) = (Reader::default(), Vec::new());
     assert_eq!((mounted(vec![files.clone()]).read("Game/b.uasset", &mut reader, &mut out), out), (Ok(true), vec![2; 70_000]));
     let short = archives(files.into_iter().filter(|(name, _)| !name.contains("_s1"))).remove(0);
-    assert_eq!(short.open(&Keys::default(), PakDepartures::STOCK, &|_: &str| true), Err(Refused::Io(std::io::ErrorKind::NotFound)));
+    assert_eq!(short.open(&Keys::default(), PakDepartures::STOCK, &All), Err(Refused::Io(std::io::ErrorKind::NotFound)));
     let mut mounted = Mounted::default();
     mounted.mount(short);
     assert_eq!(mounted.paths().count(), 0);
@@ -111,4 +111,28 @@ fn a_chunk_is_the_last_containers_that_holds_it_and_what_a_package_imports_from_
     mounted.chunk_member(&package, &mut reader).expect("held").range(3, 2, &mut out).expect("reads");
     assert_eq!((&out[..], mounted.chunk_member(&ChunkId::new(5, 0, ChunkKind::Package), &mut reader).is_none()), (&[3; 2][..], true));
     assert_eq!((mounted.chunk(&ChunkId::new(5, 0, ChunkKind::Package), &mut reader, &mut out), out.len()), (Ok(false), 0));
+}
+
+#[test]
+fn a_package_is_found_by_the_name_the_game_gives_it_in_whichever_folder_that_lies_in_and_what_is_mounted_later_too() {
+    let of = |paths: &[&'static str]| pak(&paths.iter().map(|&path| File { path, data: vec![1], compressed: false, encrypted: None }).collect::<Vec<_>>(), false, None).bytes;
+    let mut mounted = Mounted::default();
+    let mount = |mounted: &mut Mounted<Vec<u8>>, name: &str, paths: &[&'static str]| {
+        let archive = archives([(name.to_string(), of(paths))]).remove(0);
+        archive.open(&Keys::default(), PakDepartures::STOCK, &All).expect("opens");
+        mounted.mount(archive);
+    };
+    mount(&mut mounted, "a.pak", &["Client/Content/Body/T_Hair.uasset", "Client/Content/Maps/Town.umap", "Client/Plugins/Fx/Content/T_Fx.uasset", "Engine/Content/T_Grey.uasset", "Client/Config/A.uasset"]);
+    let named = ["/Game/Body/T_Hair", "/game/body/t_hair.T_Hair", "/Game/Maps/Town", "/Fx/T_Fx", "/Engine/T_Grey"];
+    let paths = ["Client/Content/Body/T_Hair.uasset", "Client/Content/Body/T_Hair.uasset", "Client/Content/Maps/Town.umap", "Client/Plugins/Fx/Content/T_Fx.uasset", "Engine/Content/T_Grey.uasset"];
+    assert_eq!(named.map(|name| mounted.package_named(name)), paths.map(Some));
+    for none in ["/Game/Body/T_Skin", "/Config/A", "Client/Content/Body/T_Hair", "/Game", "", "/Script/Engine", "/More/T_New"] {
+        assert_eq!(mounted.package_named(none), None, "{none}");
+    }
+    mount(&mut mounted, "b.pak", &["Client/Plugins/More/Content/T_New.uasset"]);
+    assert_eq!(mounted.package_named("/More/T_New"), Some("Client/Plugins/More/Content/T_New.uasset"));
+    mount(&mut mounted, "c.pak", &["Engine/Plugins/Fx/Content/T_Fx.uasset", "engine/plugins/Low/content/T_Low.uasset", "Engine/Plugins/Fx/Content/T_Own.uasset", "Client/Content/v1.2/T_A.uasset"]);
+    let named = ["/Fx/T_Fx", "/Fx/T_Own", "/Low/T_Low"].map(|name| mounted.package_named(name));
+    assert_eq!(named, [Some(paths[3]), Some("Engine/Plugins/Fx/Content/T_Own.uasset"), Some("engine/plugins/Low/content/T_Low.uasset")], "the project's before the engine's");
+    assert_eq!(["/Game/v1.2/T_A", "/Game/v1.2/T_A.T_A:Inner"].map(|name| mounted.package_named(name)), [Some("Client/Content/v1.2/T_A.uasset"); 2]);
 }

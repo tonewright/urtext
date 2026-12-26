@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+use std::fmt;
 use crate::entry::zone;
 use crate::{Entry, Pak};
 use read_at::ReadAt;
@@ -12,6 +13,12 @@ use urtext_cursor::Refused;
 pub struct Extractor {
     stored: Vec<u8>,
     blocks: Blocks,
+}
+
+impl fmt::Debug for Extractor {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Extractor").finish_non_exhaustive()
+    }
 }
 
 impl Extractor {

@@ -1,9 +1,9 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use crate::package::{place, Import, Resource, UNVERSIONED};
+use crate::header::{place, Import, Resource, UNVERSIONED};
 use crate::versions::Versions;
-use crate::{Departures, Export, Package};
+use crate::{Departures, Export, Header};
 use std::borrow::Cow;
 use std::ops::RangeInclusive;
 use urtext_cursor::{Cursor, Refused};
@@ -60,11 +60,11 @@ struct Summary<'a> {
     end: usize,
 }
 
-impl<'a> Package<'a> {
+impl<'a> Header<'a> {
     /// Reads the summary and maps of a `.uasset` Unreal Engine 4.20 to 5.8 cooked, as `departures` says the game's engine
     /// departs from it. An engine version it does not state is `departures`' or, of Unreal 5, what its header shows; refused
     /// where neither says, or where its header is not of the version given.
-    pub fn read(uasset: &'a [u8], departures: &'a Departures) -> Result<Package<'a>, Refused> {
+    pub fn read(uasset: &'a [u8], departures: &'a Departures) -> Result<Header<'a>, Refused> {
         let mut c = Cursor::new(uasset);
         if c.u32()? != TAG {
             return Err(Refused::Magic);
@@ -104,7 +104,7 @@ impl<'a> Package<'a> {
                 (Summary::read(&mut c, file, given.oldest())?, given)
             }
         };
-        let mut package = Package {
+        let mut package = Header {
             path: None,
             names: Vec::new(),
             imports: Vec::new(),
@@ -118,11 +118,12 @@ impl<'a> Package<'a> {
             resources: Vec::new(),
             departures,
             mappings: None,
+            longer: Default::default(),
         };
         package.listed(&mut c, &summary)?;
         // Before Unreal 5 it is a folder no engine reads, `None` in most.
         package.path = five.then_some(summary.path);
-        Ok(package)
+        package.apart()
     }
 
     fn listed(&mut self, c: &mut Cursor<'a>, summary: &Summary) -> Result<(), Refused> {
@@ -197,7 +198,7 @@ impl<'a> Summary<'a> {
         let flags = c.u32()?;
         let editor = flags & FILTER_EDITOR_ONLY == 0;
         if five && editor {
-            return Err(Refused::Layout("a package Unreal 5 keeps for its editor"));
+            return Err(Refused::unsupported("a package Unreal 5 keeps for its editor"));
         }
         let names = map(c)?;
         let paths = engine >= SOFT_PATHS && map(c)?.count != 0;
@@ -220,7 +221,7 @@ impl<'a> Summary<'a> {
         }
         c.skip(4)?;
         if c.count()? != 0 {
-            return Err(Refused::Layout("a package compressed in chunks"));
+            return Err(Refused::unsupported("a package compressed in chunks"));
         }
         c.skip(4)?;
         for _ in 0..c.count()? {

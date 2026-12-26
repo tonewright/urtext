@@ -320,6 +320,7 @@ dependencies = [
  "read-at",
  "urtext-cursor",
  "urtext-iostore",
+ "urtext-names",
  "urtext-pak",
  "urtext-unreal-fixtures",
 ]

@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use crate::Package;
+use crate::Header;
 use urtext_cursor::{Cursor, Refused};
 
 /// A bone's rest transform, relative to its parent's, of floats whatever its engine keeps: a rotation as a quaternion `x, y, z, w`, a translation and a
@@ -28,7 +28,7 @@ pub struct Bone {
     pub pose: Pose,
 }
 
-pub(crate) fn read(c: &mut Cursor, package: &Package) -> Result<Vec<Bone>, Refused> {
+pub(crate) fn read(c: &mut Cursor, package: &Header) -> Result<Vec<Bone>, Refused> {
     let mut bones = Vec::new();
     for _ in 0..c.count()? {
         let name = package.name(c)?;

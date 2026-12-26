@@ -4,8 +4,11 @@
 use std::borrow::Cow;
 use std::sync::LazyLock;
 
-use urtext_iostore::Header;
-use urtext_packages::{dxgi, find, inline_maps, parameter_of, properties, rows, Departures, Frozen, Lod, Mappings, MaterialInstance, Package, PackageId, Payloads, Scripts, Ranges, Refused, Shared, SkeletalMesh, StaticMesh, Texture, Unprep};
+use urtext_iostore::Header as Listing;
+use urtext_packages::{
+    find_value, texture_parameter_of, Buffers, DataTable, Departures, Frozen, Header, InlineMap, Lod, Mappings, Material, Package, PackageId, Payloads, Ranges, Refused, Scripts, Shared, SkeletalMesh, StaticMesh,
+    Texture, Unprep,
+};
 use urtext_shaders::{texture_binds, ChunkId, ShaderCode, ShaderLibrary};
 use urtext_unreal_fixtures::{five_mappings, LONGER_SECTIONS, STILL_DEPARTS};
 
@@ -35,9 +38,9 @@ pub(crate) fn mapped() -> Mappings {
 pub fn package(input: &[u8]) -> bool {
     let Some((flags, uasset, uexp)) = parted(input) else { return false };
     let departures = if flags & 1 == 0 { &DEPARTING } else { &Departures::STOCK };
-    let Ok(package) = Package::read(uasset, departures) else { return false };
+    let Ok(package) = Header::read(uasset, departures) else { return false };
     _ = package.path();
-    objects(&package.mapped(&MAPPINGS), uexp);
+    objects(&Package::new(package.with_mappings(&MAPPINGS), uexp));
     true
 }
 
@@ -55,77 +58,80 @@ pub fn bundle(input: &[u8]) -> bool {
         Some((4, names, load)) => Scripts::read_apart(names, load),
         _ => Scripts::read(apart),
     }.unwrap_or_default();
-    let ids: Vec<PackageId> = Header::read(apart).map(|header| header.packages().take(64).filter_map(|id| header.imported(id).ok()?).flatten().collect()).unwrap_or_default();
+    let ids: Vec<PackageId> = Listing::read(apart).map(|header| header.packages().take(64).filter_map(|id| header.imported(id).ok()?).flatten().collect()).unwrap_or_default();
     let shared = Shared { scripts: Some(&scripts), imported: (flags & 2 != 0).then(|| ids.to_vec()) };
-    let Ok(mut package) = Package::in_container(bytes, shared.clone(), departures) else { return false };
-    let Ok(other) = Package::in_container(bytes, shared, departures) else { panic!("read once and not twice") };
+    let Ok(mut package) = Header::in_container(bytes, shared.clone(), departures) else { return false };
+    let Ok(other) = Header::in_container(bytes, shared, departures) else { panic!("read once and not twice") };
     _ = package.path();
     for id in package.unlinked() {
         package.link(id, &other);
     }
     assert!(package.unlinked().is_empty(), "each is linked once");
-    _ = Package::header_len(bytes);
+    _ = Header::header_len(bytes);
     if let Some(held) = &held {
-        package = package.mapped(held);
+        package = package.with_mappings(held);
     }
-    objects(&package, bytes);
+    objects(&Package::new(package, bytes));
     true
 }
 
-pub(crate) fn objects(package: &Package, uexp: &[u8]) {
-    _ = (package.name_count(), package.name_texts().count(), package.packages().count(), package.imported_of("Texture2D"));
-    let payloads = Payloads { uexp, ubulk: Some(uexp), uptnl: None };
-    texture(package, uexp, &payloads);
-    mesh(package, uexp, &payloads);
-    _ = MaterialInstance::in_package(package);
-    _ = MaterialInstance::read(package, uexp);
-    for (n, export) in package.exports().iter().enumerate() {
-        _ = (package.class(export), package.outer(export), package.reference(n as i32 + 1), package.reference(-(n as i32) - 1));
-        if let Ok(stated) = properties(package, export, uexp) {
-            _ = find(&stated, &["Hat", "Hat"], |property, step| property.name == *step);
+pub(crate) fn objects(package: &Package) {
+    let header = package.header();
+    _ = (header.name_count(), header.name_texts().count(), header.packages().count(), header.imported_of("Texture2D"), header.exported(Material::CLASSES).is_some());
+    let payloads = Payloads { uexp: package.bytes(), ubulk: Some(package.bytes()), uptnl: None };
+    for object in package.objects() {
+        _ = (object.name(), object.class(), object.outer().map(|outer| outer.number()), format!("{object:?}"));
+        _ = (header.reference(object.number() as i32 + 1), header.reference(-(object.number() as i32) - 1));
+        if let Ok(stated) = object.properties() {
+            _ = find_value(&stated, &["Hat", "Hat"]);
         }
-        _ = rows(package, export, uexp);
-        if let Ok(data) = package.data(export, uexp) {
-            _ = inline_maps(package, data);
+        _ = (DataTable::read(object).map(|table| table.map(|table| table.rows.len())), InlineMap::read(object).map(|maps| maps.map(|maps| maps.len())), object.inner().count(), Material::read(object).map(|read| read.is_some()));
+        if let Ok(Some(read)) = Texture::read(object) {
+            texture(&read, &payloads);
+        }
+        if let Ok(Some(mesh)) = SkeletalMesh::read(object) {
+            skeletal(&mesh, package, &payloads);
+        }
+        if let Ok(Some(mesh)) = StaticMesh::read(object) {
+            mesh.lods.iter().for_each(|lod| _ = buffers(lod, &payloads));
         }
     }
 }
 
-fn texture(package: &Package, uexp: &[u8], payloads: &Payloads) {
-    let Ok(Some(texture)) = Texture::read(package, uexp) else { return };
-    _ = dxgi(&texture.format);
+fn texture(texture: &Texture, payloads: &Payloads) {
+    _ = texture.dxgi();
     let mut unprep = Unprep::default();
-    (0..texture.levels.len()).for_each(|n| _ = texture.level(n, payloads, &mut unprep));
-}
-
-fn mesh(package: &Package, uexp: &[u8], payloads: &Payloads) {
-    if let Ok(Some(mesh)) = SkeletalMesh::read(package, uexp) {
-        _ = mesh.morphs(package, uexp, None);
-        for lod in &mesh.lods {
-            if let Ok(Some(buffers)) = lod.buffers(payloads) {
-                let Ok((_, targets)) = mesh.morphs(package, uexp, Some(&buffers)) else { continue };
-                for moved in targets.iter().filter_map(|target| target.moved.as_ref()) {
-                    assert!(moved.iter().all(|moved| moved.vertex < buffers.vertices()), "each vertex moved is the level's");
-                }
-            }
+    for level in &texture.levels {
+        if let Ok(Some(bytes)) = payloads.at(level.place) {
+            _ = level.pixels(bytes, &mut unprep);
         }
-        levels(&mesh.lods, payloads);
-    }
-    if let Ok(Some(mesh)) = StaticMesh::read(package, uexp) {
-        levels(&mesh.lods, payloads);
     }
 }
 
-fn levels(lods: &[Lod], payloads: &Payloads) {
-    for lod in lods {
-        let Ok(Some(buffers)) = lod.buffers(payloads) else { continue };
-        let vertices = buffers.vertices() as usize;
-        assert_eq!(buffers.tangents().len(), vertices * 2 * usize::from(buffers.tangent()), "each vertex faces somewhere");
-        assert_eq!(buffers.coordinates().len(), vertices * buffers.channels() as usize * usize::from(buffers.coordinate()), "each vertex lies on every channel");
-        assert!(buffers.colours().is_empty() || buffers.colours().len() == vertices * 4, "each vertex is coloured, or none");
-        _ = (buffers.index(), buffers.indices(), buffers.positions());
-        lod.sections.iter().for_each(|section| [section.base_vertex, buffers.vertices().saturating_sub(1), u32::MAX].iter().for_each(|&vertex| _ = buffers.influences(section, vertex).count()));
+fn skeletal(mesh: &SkeletalMesh, package: &Package, payloads: &Payloads) {
+    _ = mesh.morphs(package, None);
+    for buffers in mesh.lods.iter().filter_map(|lod| buffers(lod, payloads)) {
+        let Ok(morphs) = mesh.morphs(package, Some(&buffers)) else { continue };
+        for moved in morphs.targets.iter().filter_map(|target| target.moved.as_ref()) {
+            assert!(moved.iter().all(|moved| moved.vertex < buffers.vertex_count()), "each vertex moved is the level's");
+        }
     }
+}
+
+fn buffers<'p>(lod: &Lod, payloads: &Payloads<'p>) -> Option<Buffers<'p>> {
+    let buffers = lod.buffers(payloads.at(lod.place).ok()??).ok()?;
+    let vertices = buffers.vertex_count() as usize;
+    assert_eq!(buffers.tangents().len(), vertices * 2 * usize::from(buffers.tangent_size()), "each vertex faces somewhere");
+    assert_eq!(buffers.uvs().len(), vertices * buffers.uv_channels() as usize * usize::from(buffers.uv_size()), "each vertex lies on every channel");
+    assert!(buffers.colours().is_empty() || buffers.colours().len() == vertices * 4, "each vertex is coloured, or none");
+    let last = buffers.vertex_count().checked_sub(1);
+    let whole = |n| buffers.position(n).is_some() && buffers.tangent(n).is_some() && buffers.normal(n).is_some() && (0..buffers.uv_channels()).all(|channel| buffers.uv(n, channel).is_some());
+    assert!(last.is_none_or(whole) && !whole(buffers.vertex_count()) && !whole(u32::MAX), "each vertex reads, and none past them");
+    for section in &lod.sections {
+        assert_eq!(buffers.section_indices(section).len(), section.count as usize, "each section's indices are there");
+        [section.base_vertex, last.unwrap_or(0), u32::MAX].iter().for_each(|&vertex| _ = buffers.influences(section, vertex).count());
+    }
+    Some(buffers)
 }
 
 /// The reader of a game's mappings: each class's properties by their numbers, and their types.
@@ -186,6 +192,6 @@ fn listed(code: &mut impl ShaderCode, input: &[u8]) -> bool {
 pub fn shader(input: &[u8]) -> bool {
     let Some((_, head, tail)) = parted(input) else { return false };
     let Ok(binds) = texture_binds(head, tail) else { return false };
-    binds.iter().for_each(|bind| _ = parameter_of(bind.resource));
+    binds.iter().for_each(|bind| _ = texture_parameter_of(bind.resource));
     true
 }

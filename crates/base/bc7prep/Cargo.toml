@@ -2,7 +2,7 @@
 name = "bc7prep"
 version.workspace = true
 edition.workspace = true
-description = "Oodle Texture's BC7Prep undone: a level's BC7 blocks back from the rearrangement a game stores them in"
+description = "Undoes Oodle Texture's BC7Prep: gives back the BC7 blocks of a texture stored rearranged"
 license = "GPL-3.0-or-later AND Apache-2.0"
 publish.workspace = true
 

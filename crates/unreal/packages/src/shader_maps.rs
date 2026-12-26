@@ -4,8 +4,7 @@
 use std::borrow::Cow;
 use std::ops::Range;
 
-use crate::stated::Of;
-use crate::{property, Frozen, Package};
+use crate::{property, Export, Frozen, Header, Material, Object};
 use urtext_cursor::{Cursor, Refused};
 
 const HEADER: usize = 40;
@@ -26,17 +25,26 @@ pub struct InlineMap {
 /// The place among a material's inline shader map's textures ([`InlineMap::textures`]) of the material resource
 /// `resource` a shader's bind names: each texture's resource is followed by its sampler's, so resource `2k` is texture `k`; none
 /// for a sampler's.
-pub fn parameter_of(resource: u32) -> Option<usize> {
+pub fn texture_parameter_of(resource: u32) -> Option<usize> {
     resource.is_multiple_of(2).then_some(resource as usize / 2)
 }
 
-/// The shader maps the cooked material whose export's bytes are `data` keeps inline; none where it
-/// keeps none, refused where the package's [`crate::Departures`] do not say how its engine froze them.
-pub fn inline_maps(package: &Package, data: &[u8]) -> Result<Vec<InlineMap>, Refused> {
-    let frozen = package.departures().frozen.ok_or(Refused::Layout("a shader map frozen in a layout not stated"))?;
+impl InlineMap {
+    /// Every shader map `object` keeps inline, where it is a material or an instance of one; none where it is neither. Refused
+    /// where its package's [`crate::Departures`] do not say how its engine froze them.
+    pub fn read(object: Object) -> Result<Option<Vec<InlineMap>>, Refused> {
+        match object.is_a(Material::CLASSES) {
+            true => inline_maps(object.header(), object.export(), object.data()?).map(Some),
+            false => Ok(None),
+        }
+    }
+}
+
+fn inline_maps(package: &Header, export: &Export, data: &[u8]) -> Result<Vec<InlineMap>, Refused> {
+    let frozen = package.departures().frozen.ok_or(Refused::unsupported("a shader map frozen in a layout not stated"))?;
     package.four()?;
     let mut c = Cursor::new(data);
-    property::stated(&mut c, package, Of { schema: None, object: true }, |_| Ok(()))?;
+    property::stated(&mut c, package, property::of(package, export), |_| Ok(()))?;
     if c.bool()? {
         c.skip(16)?;
     }
@@ -85,7 +93,7 @@ fn map(data: &[u8], at: Range<usize>, names: &[String], frozen: &Frozen) -> Resu
     for at in 0..scripts {
         let (index, number, patches) = (c.u32()? as usize, c.u32()?, c.u32()?);
         let name = names.get(index).ok_or(Refused::Layout("a frozen name outside its map"))?;
-        spelled.push(crate::package::spell(name, number));
+        spelled.push(crate::header::spell(name, number));
         for _ in 0..patches {
             patched.push((c.u32()? as usize, at as usize));
         }

@@ -1,10 +1,12 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+use std::fmt;
 use crate::linked::Links;
 use crate::versions::Versions;
 use crate::Departures;
 use std::borrow::Cow;
+use std::sync::OnceLock;
 use urtext_cursor::{Cursor, Refused};
 use urtext_mappings::Mappings;
 use urtext_ids::PackageId;
@@ -71,7 +73,7 @@ pub enum Reference<'p> {
     #[non_exhaustive]
     Imported {
         /// Its class's name; none for one of the engine's own objects a container's package imports, and for one of a
-        /// package not given to [`Package::link`].
+        /// package not given to [`Header::link`].
         class: Option<Cow<'p, str>>,
         /// The path of the package holding it.
         package: Cow<'p, str>,
@@ -81,7 +83,7 @@ pub enum Reference<'p> {
     /// Its own export of this number.
     Exported(usize),
     /// Imported by a hash alone, as a container's package imports, that nothing given to it answers: from a package
-    /// [`Package::unlinked`] lists, or that was linked and does not export it; or of the engine's own objects where no
+    /// [`Header::unlinked`] lists, or that was linked and does not export it; or of the engine's own objects where no
     /// [`Scripts`](crate::Scripts) were given or they do not hold it.
     Unlinked,
 }
@@ -98,10 +100,9 @@ impl Reference<'_> {
     }
 }
 
-/// A cooked package's header read, a `.uasset` or the start of a container's package: its names, the classes it imports
-/// and the objects it exports. What reads an object takes the bytes its objects lie in as `uexp`: the `.uexp`, or the whole
-/// of a container's package.
-pub struct Package<'a> {
+/// A cooked package's header, a `.uasset` or the start of a container's package: its names, the classes it imports and the
+/// objects it exports. With the bytes those lie in it is a [`Package`](crate::Package), whose objects can be read.
+pub struct Header<'a> {
     pub(crate) path: Option<Cow<'a, str>>,
     pub(crate) names: Vec<Cow<'a, str>>,
     pub(crate) imports: Vec<Import>,
@@ -116,6 +117,14 @@ pub struct Package<'a> {
     pub(crate) resources: Vec<Resource>,
     pub(crate) departures: &'a Departures,
     pub(crate) mappings: Option<&'a Mappings>,
+    // Whether a name of its map says its meshes' sections are longer, looked for once.
+    pub(crate) longer: OnceLock<bool>,
+}
+
+impl fmt::Debug for Header<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Header").field("path", &self.path).field("exports", &self.exports.len()).field("unversioned", &self.unversioned).finish_non_exhaustive()
+    }
 }
 
 // A payload a package places in its header.
@@ -135,16 +144,16 @@ pub(crate) struct Located<'b> {
 // The objects an import may lie in, one in another; outers that name each other end here.
 const DEEPEST: usize = 64;
 
-impl<'a> Package<'a> {
+impl<'a> Header<'a> {
     /// Reads its objects' properties by `mappings` where it keeps no property's name, as most games of Unreal 5 ship; without
     /// them those are refused with [`Refused::Unversioned`]. The engine they state is taken for its own where neither it nor
     /// its departures state one, and it could be.
-    pub fn mapped(self, mappings: &'a Mappings) -> Package<'a> {
+    pub fn with_mappings(self, mappings: &'a Mappings) -> Header<'a> {
         let versions = mappings.version().map_or(self.versions, |told| self.versions.narrowed(told..=told));
-        Package { mappings: Some(mappings), versions, ..self }
+        Header { mappings: Some(mappings), versions, ..self }
     }
 
-    /// Whether it keeps no property's name, so that reading what its objects hold takes [`Package::mapped`].
+    /// Whether it keeps no property's name, so that reading what its objects hold takes [`Header::with_mappings`].
     pub fn unversioned(&self) -> bool {
         self.unversioned
     }
@@ -154,9 +163,15 @@ impl<'a> Package<'a> {
         &self.exports
     }
 
-    /// Its first export of the class named `class` that is not the class's default object.
-    pub fn exported(&self, class: &str) -> Option<&Export> {
-        self.exports.iter().find(|export| !export.is_default() && self.class(export).is_some_and(|named| one_name(named, class)))
+    /// Its first export of one of `classes` that is not its class's default object: whether `Texture::CLASSES` or another
+    /// reader's are there, before any object is read.
+    pub fn exported(&self, classes: &[&str]) -> Option<&Export> {
+        self.exports.iter().find(|export| self.is_a(export, classes))
+    }
+
+    /// Whether `export` is of one of `classes`, and not its class's default object.
+    pub fn is_a(&self, export: &Export, classes: &[&str]) -> bool {
+        !export.is_default() && self.class(export).is_some_and(|named| classes.iter().any(|class| one_name(named, class)))
     }
 
     /// The name of `export`'s class, where the package imports it.
@@ -167,7 +182,7 @@ impl<'a> Package<'a> {
         }
     }
 
-    /// [`Package::class`] as the package stores it, where it does: a container's does not.
+    /// [`Header::class`] as the package stores it, where it does: a container's does not.
     pub fn class_name(&self, export: &Export) -> Option<Name> {
         match export.class? {
             Import::Listed { name, .. } => Some(name),
@@ -217,7 +232,7 @@ impl<'a> Package<'a> {
     }
 
     /// The packages it imports from, by the path the engine names each, in the order it lists them; without those of
-    /// [`Package::unlinked`] that a container's package names by a number alone, as Unreal 4's to 5.2's do.
+    /// [`Header::unlinked`] that a container's package names by a number alone, as Unreal 4's to 5.2's do.
     pub fn packages(&self) -> impl Iterator<Item = Cow<'_, str>> + '_ {
         let listed = self.imports.iter().filter_map(|import| match *import {
             Import::Listed { outer: 0, name, .. } => Some(self.spelled(name)),
@@ -227,21 +242,21 @@ impl<'a> Package<'a> {
         listed.chain(self.links.iter().flat_map(|links| links.paths()).map(Cow::Borrowed))
     }
 
-    /// The packages a container's package imports from that were not given to [`Package::link`]: none for a `.uasset`,
+    /// The packages a container's package imports from that were not given to [`Header::link`]: none for a `.uasset`,
     /// which states what it imports itself.
     pub fn unlinked(&self) -> Vec<PackageId> {
         self.links.as_ref().map_or_else(Vec::new, Links::unlinked)
     }
 
     /// Names what this package imports from the package numbered `id`, which `held` is.
-    pub fn link(&mut self, id: PackageId, held: &Package) {
+    pub fn link(&mut self, id: PackageId, held: &Header) {
         let Some(mut links) = self.links.take() else { return };
-        links.link(id, held, self.objects());
+        links.link(id, held, self.hashes());
         self.links = Some(links);
     }
 
     // What a container's package names by hash: each import, and each export's class.
-    pub(crate) fn objects(&self) -> impl Iterator<Item = u64> + '_ {
+    pub(crate) fn hashes(&self) -> impl Iterator<Item = u64> + '_ {
         let imports = self.imports.iter().chain(self.exports.iter().filter_map(|export| export.class.as_ref()));
         imports.filter_map(|import| if let Import::Apart(object) = import { Some(*object) } else { None })
     }
@@ -276,8 +291,17 @@ impl<'a> Package<'a> {
         name.number == 0 && one_name(self.text(name), text)
     }
 
-    /// `export`'s serialized bytes, inside `uexp`.
-    pub fn data<'b>(&self, export: &Export, uexp: &'b [u8]) -> Result<&'b [u8], Refused> {
+    // Refuses exports that lie over each other: a reader takes each in turn, and would read the same bytes for every one.
+    pub(crate) fn apart(self) -> Result<Header<'a>, Refused> {
+        let mut places: Vec<(u64, u64)> = self.exports.iter().filter(|export| export.len != 0 && export.start != u64::MAX).map(|export| (export.start, export.len)).collect();
+        places.sort_unstable();
+        match places.windows(2).any(|pair| pair[0].0.saturating_add(pair[0].1) > pair[1].0) {
+            true => Err(Refused::Layout("objects lying over each other")),
+            false => Ok(self),
+        }
+    }
+
+    pub(crate) fn data<'b>(&self, export: &Export, uexp: &'b [u8]) -> Result<&'b [u8], Refused> {
         uexp.get(self.range(export)?).ok_or(Refused::Short)
     }
 
@@ -285,8 +309,9 @@ impl<'a> Package<'a> {
         Ok(Located { data: self.data(export, uexp)?, at: export.start, cooked: export.cooked })
     }
 
-    pub(crate) fn holds(&self, text: &str) -> bool {
-        self.names.iter().any(|name| name.eq_ignore_ascii_case(text))
+    /// Whether it names what [`Departures::longer_sections`] says one of longer sections does.
+    pub(crate) fn longer_sections(&self) -> bool {
+        *self.longer.get_or_init(|| self.departures.longer_sections.as_deref().is_some_and(|mark| self.names.iter().any(|name| one_name(name, mark))))
     }
 
     pub(crate) fn range(&self, export: &Export) -> Result<std::ops::Range<usize>, Refused> {

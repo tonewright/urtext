@@ -2,8 +2,10 @@
 name = "urtext-index"
 version.workspace = true
 edition.workspace = true
-description = "What the index of every container of Unreal's shares: the keys that open it, which of its files a walk keeps, and their paths held once"
+description = "What the indexes of Unreal Engine's paks and IoStore containers share: keys, which files are kept, and their paths"
 license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]

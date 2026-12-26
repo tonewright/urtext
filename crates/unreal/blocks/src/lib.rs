@@ -3,6 +3,9 @@
 
 //! The compressed blocks Unreal Engine cuts a file into, decoded by the codec their container names.
 
+#![warn(missing_debug_implementations)]
+
+use std::fmt;
 use std::borrow::Cow;
 use std::ops::Range;
 
@@ -61,6 +64,12 @@ impl Codec {
 /// The codecs a container names, by the number its entries state one with: 0 for none, then each name in turn.
 pub struct Codecs(Vec<(String, Option<Codec>)>);
 
+impl fmt::Debug for Codecs {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Codecs").finish_non_exhaustive()
+    }
+}
+
 impl Codecs {
     /// Those `names` gives, from number 1.
     pub fn new<N: AsRef<str>>(names: impl IntoIterator<Item = N>) -> Codecs {
@@ -88,6 +97,12 @@ pub struct Blocks {
     zlib: Option<Inflate>,
     zstd: Option<DCtx<'static>>,
     whole: Vec<u8>,
+}
+
+impl fmt::Debug for Blocks {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Blocks").finish_non_exhaustive()
+    }
 }
 
 impl Blocks {

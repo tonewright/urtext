@@ -2,8 +2,10 @@
 name = "urtext-packages"
 version.workspace = true
 edition.workspace = true
-description = "Unreal Engine's cooked packages read without the engine, a pak's and a container's: names, imports and exports, and what its objects hold: any object's properties, a texture's levels, a skeletal or static mesh's sections and buffers, a skeleton, a material's or an instance's textures"
+description = "Reads Unreal Engine's cooked packages: properties, textures, skeletal and static meshes, and materials"
 license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]

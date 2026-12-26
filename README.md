@@ -19,8 +19,10 @@ Urtext ships no keys, opens no network connection and reads no running game.
 
 ## Command line
 
+Download the program from [the releases](https://github.com/tonewright/urtext/releases), or build it:
+
 ```sh
-cargo install --locked --git https://github.com/tonewright/urtext urtext
+cargo install --locked --git https://github.com/tonewright/urtext --tag v0.1.0 urtext
 ```
 
 ```sh
@@ -51,7 +53,7 @@ If an Unreal 4 game's packages fail with "version 0 is not supported", state the
 
 ```toml
 [dependencies]
-urtext-unreal = { git = "https://github.com/tonewright/urtext" }
+urtext-unreal = { git = "https://github.com/tonewright/urtext", tag = "v0.1.0" }
 ```
 
 This reads one texture:
@@ -184,7 +186,7 @@ opt-level = 3
 ## Stability
 
 Urtext is new. Until 1.0 its interface may change in any minor version, and the [changelog](CHANGELOG.md) says how to
-move. It is installed from Git; there is no release on crates.io.
+move. It is not on crates.io.
 
 ## Contributing
 

@@ -70,8 +70,8 @@ A contribution is under [GPL-3.0-or-later](LICENSE).
 For a maintainer. A patch version breaks no caller; before 1.0, a minor version may.
 
 1. Set `version` in `Cargo.toml`, run `cargo check --workspace` and `cargo update --workspace --manifest-path
-   tools/fuzz/Cargo.toml`, and give the version a heading in [CHANGELOG](CHANGELOG.md), with how to move if the
-   interface changed.
+   tools/fuzz/Cargo.toml`, name the new tag in the [README](README.md), and give the version a heading in
+   [CHANGELOG](CHANGELOG.md), with how to move if the interface changed.
 2. Merge that to `main`, and wait until its checks are green.
 3. Tag that commit `v<version>` and push the tag. [The workflow](.github/workflows/release.yml) builds the tool for
    Windows, Linux and macOS, and drafts a release.

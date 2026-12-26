@@ -7,13 +7,15 @@ use crate::{bulk, property, skeleton, Bone, Package, Reference};
 use urtext_cursor::{Cursor, Refused};
 
 const MORPH_TARGETS: &str = "MorphTargets";
+const COLOURED: &str = "bHasVertexColors";
 const DUPLICATED: u8 = 1;
 // Unreal 5.6: a slot may name an overlay's material.
 const OVERLAID: i32 = 1017;
 // Unreal 5.2: a weight may be of two bytes.
 const FINER_WEIGHTS: i32 = 1009;
-// Unreal 5.6: a level streamed apart says how its rays are traced beside its buffers.
-const RAYS_APART: i32 = 1017;
+// Unreal 5.6: how a level's rays are traced begins with a header, said beside its buffers too where it is streamed apart.
+const RAYS_HEADED: i32 = 1017;
+pub(crate) const RAYS_HEADER: usize = 6 * 4;
 // Past what an engine keeps of a mesh: levels may share a payload, and a caller walks it once for each.
 const MOST_LEVELS: usize = 32;
 // Far past any mesh's. A slot of a few bytes spells a name and a path told once, whose texts would multiply.
@@ -54,9 +56,23 @@ pub struct Lod {
 // How a level writes its buffers.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Layout {
-    // As a skeletal mesh does; `finer` is whether they say if a weight is of two bytes.
-    Skeletal { finer: bool },
+    // As a skeletal mesh does its level so many from the first; `finer` is whether they say if a weight is of two bytes, and `tail` how they end where they are of
+    // Unreal 5.
+    Skeletal { level: usize, finer: bool, tail: Option<Tail> },
     Static,
+}
+
+/// How a level of Unreal 5 writes what comes after its vertices' bones.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Tail {
+    /// Whether its vertices have colours.
+    pub(crate) coloured: bool,
+    /// Whether a section of it is cloth.
+    pub(crate) cloth: bool,
+    /// Whether it lies in a payload, where a name is its text.
+    pub(crate) paid: bool,
+    /// Whether how its rays are traced begins with a header.
+    pub(crate) headed: bool,
 }
 
 /// A material slot of a mesh: its name, and the package of the material it draws in.
@@ -90,10 +106,12 @@ impl SkeletalMesh {
         let Some(export) = package.exported("SkeletalMesh") else { return Ok(None) };
         let crate::package::Located { data, at, .. } = package.located(export, uexp)?;
         let mut c = Cursor::new(data);
-        let mut morphs = Vec::new();
+        let (mut morphs, mut coloured) = (Vec::new(), false);
         property::tagged(&mut c, package, export, |tag| {
             if tag.is(package, MORPH_TARGETS) {
                 morphs = tag.objects().unwrap_or_default();
+            } else if tag.is(package, COLOURED) {
+                coloured = tag.boolean().unwrap_or_default();
             }
             Ok(())
         })?;
@@ -112,8 +130,8 @@ impl SkeletalMesh {
         }
         let longer = package.departures().longer_sections.as_deref().is_some_and(|mark| package.holds(mark));
         let mut lods = Vec::new();
-        for _ in 0..count {
-            lods.push(lod(&mut c, package, at, longer, slots.len(), skeleton.len())?);
+        for level in 0..count {
+            lods.push(lod(&mut c, package, at, level, [longer, coloured], [slots.len(), skeleton.len()])?);
         }
         Ok(Some(SkeletalMesh { slots, skeleton, lods, morphs }))
     }
@@ -142,7 +160,7 @@ fn slot(c: &mut Cursor, package: &Package, sourced: bool, overlaid: bool) -> Res
     Ok(Slot { name: package.spelled(name).into_owned(), material })
 }
 
-fn lod(c: &mut Cursor, package: &Package, at: u64, longer: bool, slots: usize, bones: usize) -> Result<Lod, Refused> {
+fn lod(c: &mut Cursor, package: &Package, at: u64, level: usize, [longer, coloured]: [bool; 2], [slots, bones]: [usize; 2]) -> Result<Lod, Refused> {
     c.skip(2)?;
     if c.bool()? {
         return Err(Refused::Layout("a level cooked out"));
@@ -180,7 +198,9 @@ fn lod(c: &mut Cursor, package: &Package, at: u64, longer: bool, slots: usize, b
     } else {
         return Err(Refused::Layout("a level streamed apart"));
     };
-    Ok(Lod { sections, place: buffers, layout: Layout::Skeletal { finer: package.versions.since(FINER_WEIGHTS)? } })
+    let headed = package.versions.since(RAYS_HEADED)?;
+    let tail = five.then_some(Tail { coloured, cloth, paid: !inlined || paid, headed });
+    Ok(Lod { sections, place: buffers, layout: Layout::Skeletal { level, finer: package.versions.since(FINER_WEIGHTS)?, tail } })
 }
 
 // The section, and whether it is cloth.
@@ -228,5 +248,5 @@ fn told(c: &mut Cursor, versions: Versions, cloth: bool) -> Result<(), Refused> 
         c.skip(2 * 4)?;
     }
     c.list(8)?;
-    c.skip(if versions.since(RAYS_APART)? { 6 * 4 } else { 0 })
+    c.skip(if versions.since(RAYS_HEADED)? { RAYS_HEADER } else { 0 })
 }

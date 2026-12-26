@@ -100,7 +100,15 @@ fn texture(package: &Package, uexp: &[u8], payloads: &Payloads) {
 
 fn mesh(package: &Package, uexp: &[u8], payloads: &Payloads) {
     if let Ok(Some(mesh)) = SkeletalMesh::read(package, uexp) {
-        _ = mesh.morphs(package, uexp, true);
+        _ = mesh.morphs(package, uexp, None);
+        for lod in &mesh.lods {
+            if let Ok(Some(buffers)) = lod.buffers(payloads) {
+                let Ok((_, targets)) = mesh.morphs(package, uexp, Some(&buffers)) else { continue };
+                for moved in targets.iter().filter_map(|target| target.moved.as_ref()) {
+                    assert!(moved.iter().all(|moved| moved.vertex < buffers.vertices()), "each vertex moved is the level's");
+                }
+            }
+        }
         levels(&mesh.lods, payloads);
     }
     if let Ok(Some(mesh)) = StaticMesh::read(package, uexp) {

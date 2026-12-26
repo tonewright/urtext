@@ -29,11 +29,12 @@ from files made here alone. Of the game, what the tool shows of every character 
 A shader library Unreal 5.4 cooked, which retoc keeps as a file and as a container's chunk, lists the same from both:
 every shader map by its hash, its shaders and their stages; the chunk of a second reads too. Both are lists alone, so
 no shader's code of Unreal 5 has been decoded but what files made here hold, by Oodle, LZ4, Zlib, Zstandard and none.
-That a hash is 8 bytes from 5.8 on is CUE4Parse's word. The one material at hand, cooked by 5.6, gives the same from
-its two forms: three parameters, each with the texture its name says, read by mappings written by hand from its bytes,
-as none of 5.6 were at hand. Of the game, every shader map and a sample of the shaders of each library read as they
-did, and so did every
-character's material; a few once refused, as they leave an empty list of parameters out, read now.
+That a hash is 8 bytes from 5.8 on is CUE4Parse's word. A master material 5.6 cooked gives the same from its two
+forms: three parameters, each with the texture its name says, read by mappings written by hand from its bytes, as none
+of 5.6 were at hand. Two of 5.8's, which CUE4Parse keeps, read by its own mappings, with property names and without:
+one binds a texture and the other none, and an instance of the first names the same parameter and texture. Of the
+game, every shader map and a sample of the shaders of each library read as they did, and so did every character's
+material; a few once refused, as they leave an empty list of parameters out, read now.
 
 ## Properties with names and without
 
@@ -52,6 +53,17 @@ at both its levels, its skeleton, sections, indices, positions and weights, and 
 keeps, of 5.4, 5.5 and 5.6, read to their last level. No mesh cooked by 5.0 to 5.7 was at hand, nor a texture by 5.0
 to 5.3: those are read from files made here alone. Of the game, one character mesh in six reads as it did before,
 every vertex's weights with it.
+
+## Morph targets packed for the graphics card
+
+The mesh of 5.8 CUE4Parse keeps packs its one morph target for the graphics card, as a cook for a computer does. Both
+cooks of it give the same two vertices; their movements reach the least and the greatest its buffers say the target
+makes, to within half of the step they are packed in. It is that small: a target of several batches, a vertex's place
+that takes bits, a level streamed apart, and vertex colours that differ, cloth, other weights or traced rays before
+the packed movement are read from files made here alone, and so is every release before 5.8. So is a target that packs
+its own movement, as 5.7 may, which was learnt from CUE4Parse; where its batches begin nobody has stated, and one that
+says it begins elsewhere than those made here is left without. Of the game, every movement of every character mesh's
+first level is the same to the bit as it was.
 
 ## Static meshes beside CUE4Parse
 

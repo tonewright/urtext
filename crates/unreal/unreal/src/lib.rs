@@ -20,7 +20,7 @@ pub use urtext_mounted::{archives, Archive, ChunkId, ChunkKind, Guid, Keep, Kept
 pub use urtext_names::{enumerated, folded, game_parts, game_path, game_spelling, one_name};
 pub use urtext_packages::{
     dxgi, find, inline_maps, parameter_of, properties, rows, Bone, Buffers, Departures, Export, Frozen, Influence, InlineMap, Level, Lod, Mappings,
-    MaterialInstance, MorphTarget, Name, Package, Place, Pose, Property, Reference, Row, Section, SkeletalMesh, Slot, StaticMesh, Texture,
+    MaterialInstance, MorphTarget, Moved, Movement, Name, Package, Place, Pose, Property, Reference, Row, Section, SkeletalMesh, Slot, StaticMesh, Texture,
     TextureParameter, Value, MATERIAL_CLASSES,
 };
 pub use urtext_shaders::{texture_binds, ShaderCode, ShaderLibrary, TextureBind};

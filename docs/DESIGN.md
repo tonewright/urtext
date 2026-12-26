@@ -120,6 +120,15 @@ music an urtext is an edition that gives a score as its composer wrote it.
     from 5.8 on, 8. Against a type for each: what a library is asked, which map a hash names and which shaders it
     holds, is the same, and a host would write its search twice.
 
+22. **How far a morph target moves is lent, and says nothing of where it was kept.** A cook writes it whole with the
+    target, packs it with the target, or packs it into its mesh's buffers for the graphics card alone; a host gives
+    the buffers of the level it wants and gets one `Movement` a target whichever it was, decoded a batch at a time as
+    it is walked, out of the file's own bytes. What could refuse it is asked before it is handed over, and refuses the
+    walk rather than leave a target silently without. A vertex past the level's is no such fault where it is written
+    whole, as an importer may leave one: it is left out. Against a list made for each target: a face holds hundreds,
+    and most hosts want a few or copy them into a form of their own. Against asking the buffers for the packed ones
+    apart: a host would learn three layouts to ask one thing.
+
 ## Steps
 
 | Step | Lands | Gate |
@@ -162,8 +171,6 @@ Not read yet, and asked by the bar:
   binds. A library finds a map by the hash the material's bytes hold (`maps_in`), as in Unreal 4;
   that has been tried on no game of Unreal 5.
 
-- **A morph target's movement packed for the graphics card**, as Unreal 5 cooks it for a computer: how many vertices it moves
-  and in which sections is read, how far is not.
 - **An object of a class its package makes**, as a game's editor does, in a package without property names: the class says
   its own properties, in a form not read yet. And the structs the engine writes its own way that are listed as unread.
 - **IoStore tables after version 9**, which Unreal 6 writes, and an encrypted container that lists no path, as nothing in

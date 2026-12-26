@@ -1,7 +1,8 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use crate::{nameless, Engine, Typed, Usmap, STILL_DEPARTS, W};
+use crate::moved::{in_target, on_card};
+use crate::{nameless, Engine, FiveMoved, Typed, Usmap, STILL_DEPARTS, W};
 
 /// The names a mesh, a morph target and a texture of [`Bundle`](crate::Bundle)s hold, in its order.
 pub const FIVE_NAMES: [&str; 8] = ["None", "MI_Hair", "MI_Face", "Root", "Head", "PF_BC7", "PF_DXT1", "Profile"];
@@ -43,12 +44,16 @@ pub struct FiveMesh {
     pub buffers: [FiveBuffers; 2],
     /// How many mappings its first section's cloth has.
     pub cloth: u32,
+    /// Whether its vertices have colours.
+    pub coloured: bool,
+    /// How far each of its morph targets moves each level's vertices, where its cook packed that for the graphics card.
+    pub moved: Option<&'static [&'static [FiveMoved]]>,
 }
 
 /// Mappings for the classes these fixtures are of.
 pub fn five_mappings() -> Usmap {
     const OBJECT: Typed = Typed::Plain(4);
-    let structs = vec![("SkeletalMesh", None, 1, vec![(0, 1, "MorphTargets", Typed::Array(&OBJECT))]), ("StaticMesh", None, 2, vec![(0, 1, STILL_DEPARTS[0], Typed::Plain(1)), (1, 1, STILL_DEPARTS[1], Typed::Plain(1))]), ("MorphTarget", None, 0, vec![]), ("Texture2D", None, 1, vec![(0, 1, "SRGB", Typed::Plain(1))])];
+    let structs = vec![("SkeletalMesh", None, 2, vec![(0, 1, "MorphTargets", Typed::Array(&OBJECT)), (1, 1, "bHasVertexColors", Typed::Plain(1))]), ("StaticMesh", None, 2, vec![(0, 1, STILL_DEPARTS[0], Typed::Plain(1)), (1, 1, STILL_DEPARTS[1], Typed::Plain(1))]), ("MorphTarget", None, 0, vec![]), ("Texture2D", None, 1, vec![(0, 1, "SRGB", Typed::Plain(1))])];
     Usmap { structs, ..Usmap::default() }
 }
 
@@ -63,9 +68,12 @@ impl FiveMesh {
     /// `morphs`, the exports that are its morph targets.
     pub fn bytes(&self, morphs: &[i32]) -> Vec<u8> {
         let mut w = W::default();
-        w.0.extend(nameless(&[(0, false)]));
+        w.0.extend(nameless(if self.coloured { &[(0, false), (1, false)] } else { &[(0, false)] }));
         w.i32(morphs.len() as i32);
         morphs.iter().for_each(|&morph| _ = w.i32(morph));
+        if self.coloured {
+            w.u8(1);
+        }
         w.i32(0).zeros(2 + 7 * 8).i32(2);
         for (slot, material) in [("MI_Hair", -1), ("MI_Face", 0)] {
             w.i32(material);
@@ -87,8 +95,8 @@ impl FiveMesh {
             }
         }
         w.i32(0).i32(1).i32(2);
-        let buffers = self.level_buffers();
         for place in self.buffers {
+            let buffers = self.level_buffers(place != FiveBuffers::Inline);
             w.u8(1).u8(0).i32(0).i32(i32::from(matches!(place, FiveBuffers::Inline | FiveBuffers::Paid(_)))).i32(1).u16(0).i32(2);
             // Cloth is mapped for two levels.
             w.u8(1).u8(1).u16(1).u32(0).u32(1).i32(0).u8(3).i32(1).i32(1).u32(0);
@@ -122,8 +130,9 @@ impl FiveMesh {
     }
 
     /// A level's buffers: indices 2, 1, 0; vertices at 0, 1 and 2 along x; bone 1 moving each wholly, but where they vary, by
-    /// all but a 255th times its number, which is bone 0's.
-    pub fn level_buffers(&self) -> Vec<u8> {
+    /// all but a 255th times its number, which is bone 0's; and a profile of other weights, named by its text where they are
+    /// `paid` for, as a payload.
+    pub fn level_buffers(&self, paid: bool) -> Vec<u8> {
         let mut w = W::default();
         w.u8(1).u8(0).u8(2).i32(2).i32(3).u16(2).u16(1).u16(0);
         w.i32(12).i32(3).i32(12).i32(3);
@@ -153,7 +162,26 @@ impl FiveMesh {
         if varying {
             looked.into_iter().for_each(|word| _ = w.u32(word));
         }
-        w.zeros(9);
+        if self.coloured {
+            w.zeros(2).i32(4).u32(3).i32(4).u32(3).zeros(3 * 4);
+        }
+        if self.cloth > 0 {
+            w.zeros(2).i32(64).u32(1).zeros(64).u32(2).zeros(2 * 12);
+        }
+        w.u32(1);
+        if paid { _ = w.fstring("Profile") } else { name(&mut w, "Profile") }
+        w.u32(2).zeros(2).u32(2).zeros(2).u8(2).u32(1).zeros(8);
+        if self.engine >= Engine::Five6 {
+            w.zeros(24).i32(1).u32(5).zeros(5);
+        } else {
+            w.u32(5).zeros(5);
+        }
+        w.u32(self.moved.is_some().into());
+        if let Some(moved) = self.moved {
+            on_card(&mut w, moved);
+        }
+        // The attributes of its vertices, and that it has no edges.
+        w.zeros(4 + 2);
         w.0
     }
 }
@@ -165,10 +193,29 @@ pub struct FiveMorph {
     pub levels: usize,
     /// Whether it names the file it was made from, as from 5.5 on.
     pub sourced: bool,
-    /// Whether it says if it is cooked, as from 5.7 on; if it is, whether its movement is packed after its levels.
-    pub cooked: Option<Option<bool>>,
-    /// How far it moves vertices of the first level, where the cook kept that.
-    pub moved: Option<[(u32, [f32; 3]); 2]>,
+    /// What it says of its cook, as from 5.7 on; none before.
+    pub cooked: Option<FiveCooked>,
+    /// How far it moves vertices of each level, where the cook kept that as it was.
+    pub moved: Option<[&'static [FiveMoved]; 2]>,
+}
+
+/// What a fixture `UMorphTarget` of Unreal 5.7 on says of its cook.
+#[derive(Clone, Copy, Debug)]
+pub enum FiveCooked {
+    /// That it is not cooked.
+    Not,
+    /// That it is, and packs nothing.
+    Loose,
+    /// That it packs how far it moves the first level's vertices, each batch right after the one before or on a word of its own,
+    /// saying where it begins in units of so many bits.
+    Packed {
+        /// The movement.
+        moved: &'static [FiveMoved],
+        /// Whether each follows the one before.
+        close: bool,
+        /// The bits of a unit.
+        unit: usize,
+    },
 }
 
 impl FiveMorph {
@@ -178,16 +225,21 @@ impl FiveMorph {
         w.0.extend(nameless(&[]));
         w.i32(0).u8(1).u8(0);
         if let Some(cooked) = self.cooked {
-            w.i32(cooked.is_some().into());
+            w.i32((!matches!(cooked, FiveCooked::Not)).into());
         }
         w.i32(self.levels as i32);
         for (level, count) in [2, 7].into_iter().take(self.levels).enumerate() {
-            match self.moved.filter(|_| level == 0) {
+            let count = match self.cooked {
+                Some(FiveCooked::Packed { moved, .. }) if level == 0 => moved.len() as u32,
+                _ => count,
+            };
+            match self.moved.map(|moved| moved[level]) {
                 None => _ = w.i32(1).u32(count),
                 Some(moved) => {
-                    w.i32(0).u32(2);
-                    for (vertex, by) in moved {
-                        w.f32(by[0]).f32(by[1]).f32(by[2]).zeros(12).u32(vertex);
+                    w.i32(0).u32(moved.len() as u32);
+                    for (vertex, by, normal) in moved {
+                        by.iter().chain(normal).for_each(|&number| _ = w.f32(number));
+                        w.u32(*vertex);
                     }
                 }
             }
@@ -196,10 +248,12 @@ impl FiveMorph {
                 w.fstring("Hat.fbx");
             }
         }
-        if let Some(Some(packed)) = self.cooked {
-            w.i32(packed.into());
-            if packed {
-                w.i32(1).i32(1).zeros(47).i32(2).zeros(8 + 8);
+        match self.cooked {
+            None | Some(FiveCooked::Not) => {}
+            Some(FiveCooked::Loose) => _ = w.i32(0),
+            Some(FiveCooked::Packed { moved, close, unit }) => {
+                w.i32(1).i32(self.levels as i32);
+                [moved, &[]].iter().take(self.levels).for_each(|moved| in_target(&mut w, moved, close, unit));
             }
         }
         w.0

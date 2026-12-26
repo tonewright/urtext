@@ -6,7 +6,7 @@ use std::borrow::Cow;
 use urtext_unreal_fixtures::{five_mappings, scripts, Bundle, Engine, Held, Shown, StillBuffers, StillMesh, FIVE_NAMES, STILL_DEPARTS};
 
 use crate::static_mesh::settled;
-use crate::{Departures, Lod, Mappings, Package, Payloads, Place, Refused, Scripts, Section, Shared, Slot, StaticMesh};
+use crate::{Departures, Lod, Mappings, Package, Payloads, Place, Refused, Scripts, Section, Shared, SkeletalMesh, Slot, StaticMesh};
 
 // Every release: the shape of its header, the version it states, and the first other that shape could be of.
 const RELEASES: [(Option<u8>, Engine, i32); 10] = [
@@ -214,4 +214,16 @@ fn a_level_of_another_count_of_positions_vectors_coordinates_or_colours_than_of_
         assert_eq!(read(holding(size, count, last, held)), Err(Refused::Layout("a level's vertices")), "{held} of {size} bytes");
     }
     assert_eq!(read(holding(4, 3, &colour, 2)), Err(Refused::Layout("a level's colours")));
+}
+
+#[test]
+fn a_static_meshs_buffers_say_nothing_of_how_far_a_morph_target_moves() {
+    let made = StillMesh::plain(Some(6), &[StillBuffers::Inline]);
+    holding(Engine::Five6, &Departures { unstated: Some(1017), ..Departures::STOCK }, made.bytes(), made.level_buffers().len() as u64, |package, bytes| {
+        let mesh = StaticMesh::read(package, bytes).expect("reads").expect("a mesh");
+        let level = made.level_buffers();
+        let buffers = mesh.lods[0].buffers_in(&level).expect("reads");
+        let skeletal = SkeletalMesh { slots: vec![], skeleton: vec![], lods: mesh.lods.clone(), morphs: vec![] };
+        assert_eq!(skeletal.morphs(package, &level, Some(&buffers)), Err(Refused::Layout("a skeletal mesh's buffers")));
+    });
 }

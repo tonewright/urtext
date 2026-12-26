@@ -1,7 +1,8 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use crate::mesh::{Layout, Lod, Section};
+use crate::mesh::{Layout, Lod, Section, Tail, RAYS_HEADER};
+use crate::packed::Packed;
 use crate::vertices::{self, Vertices};
 use crate::Payloads;
 use urtext_cursor::{Cursor, Refused};
@@ -36,6 +37,10 @@ pub struct Buffers<'a> {
     colours: &'a [u8],
     // Empty of a static mesh.
     skin: Skin<'a>,
+    // Which level of its skeletal mesh it is; none of a static one's.
+    level: Option<usize>,
+    // What comes after them in Unreal 5, and how that is written.
+    rest: Option<(&'a [u8], Tail)>,
 }
 
 // The bones moving each vertex and their weights: all of a vertex's bones, then its weights.
@@ -129,6 +134,45 @@ impl<'a> Buffers<'a> {
         self.colours
     }
 
+    pub(crate) fn level(&self) -> Option<usize> {
+        self.level
+    }
+
+    /// How far each of its mesh's `targets` morph targets moves its vertices; none where its cook packed that nowhere here.
+    pub(crate) fn packed(&self, targets: usize) -> Result<Option<Packed<'a>>, Refused> {
+        let Some((rest, tail)) = self.rest else { return Ok(None) };
+        let mut c = Cursor::new(rest);
+        if self.skin.looked.is_none() {
+            c.skip(2 + 4)?;
+            vertices::array(&mut c, 4)?;
+        }
+        if tail.coloured {
+            vertices::colours(&mut c, self.vertices.count())?;
+        }
+        if tail.cloth {
+            c.skip(2)?;
+            vertices::array(&mut c, 0)?;
+            c.list(4 * 3)?;
+        }
+        for _ in 0..c.count()? {
+            if tail.paid { _ = c.fstring()? } else { c.skip(8)? }
+            c.list(1)?;
+            c.list(1)?;
+            c.skip(1)?;
+            c.list(4 + 4)?;
+        }
+        if tail.headed {
+            c.skip(RAYS_HEADER)?;
+            vertices::array(&mut c, 1)?;
+        } else {
+            c.list(1)?;
+        }
+        if !c.bool()? {
+            return Ok(None);
+        }
+        Packed::read(&mut c, targets).map(Some)
+    }
+
     /// The bones moving vertex `vertex` of `section`, those of no weight left out; none where the vertex is not in its
     /// buffers, and of a static mesh.
     pub fn influences<'s>(&'s self, section: &'s Section, vertex: u32) -> impl Iterator<Item = Influence> + 's {
@@ -159,7 +203,7 @@ impl Lod {
         let mut c = Cursor::new(bytes);
         c.skip(2)?;
         let read = match self.layout {
-            Layout::Skeletal { finer } => {
+            Layout::Skeletal { level, finer, tail } => {
                 let index = c.u8()?;
                 let indices = vertices::array(&mut c, usize::from(index))?;
                 let vertices = vertices::read(&mut c)?;
@@ -168,13 +212,13 @@ impl Lod {
                 if skinned as usize != vertices.count() || !skin.fits(vertices.count()) {
                     return Err(Refused::Layout("a level's skin"));
                 }
-                Buffers { index, indices, vertices, colours: &[], skin }
+                Buffers { index, indices, vertices, colours: &[], skin, level: Some(level), rest: tail.zip(c.take(c.left()).ok()).map(|(tail, rest)| (rest, tail)) }
             }
             Layout::Static => {
                 let vertices = vertices::read(&mut c)?;
                 let colours = vertices::colours(&mut c, vertices.count())?;
                 let (index, indices) = vertices::indices(&mut c)?;
-                Buffers { index, indices, vertices, colours, skin: Skin::default() }
+                Buffers { index, indices, vertices, colours, skin: Skin::default(), level: None, rest: None }
             }
         };
         let indexed = |s: &Section| s.count == 0 || s.first.checked_add(s.count).is_some_and(|end| end as usize <= read.indices.len() / usize::from(read.index).max(1));

@@ -3,11 +3,11 @@
 
 use std::collections::BTreeMap;
 
+use crate::movement::{Movement, Packing};
 use crate::versions::Versions;
-use crate::{property, Export, Package, Reference, SkeletalMesh};
+use crate::{property, Buffers, Export, Package, Reference, SkeletalMesh};
 use urtext_cursor::{Cursor, Refused};
 
-const DELTA: usize = 28;
 // Unreal 5.5, the first to name the file each level was made from, and 5.7, the first that may be packed.
 const SOURCED: i32 = 1013;
 const PACKED: i32 = 1018;
@@ -15,30 +15,38 @@ const PACKED: i32 = 1018;
 /// A shape a mesh's vertices move to: its name, and what it moves at each level.
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
-pub struct MorphTarget {
+pub struct MorphTarget<'a> {
     /// Its name (`E_Close`).
     pub name: String,
     /// How many vertices it moves at each level it holds, the first level first.
     pub entries: Vec<u32>,
     /// The first level's sections it moves, by place; one the level does not hold moves nothing drawn.
     pub sections: Vec<i32>,
-    /// How far it moves each vertex of the first level, where the walk was asked to keep it; none otherwise, and where the
-    /// cook kept that for the GPU alone, as Unreal 5's does for a computer.
-    pub moved: Option<Vec<(u32, [f32; 3])>>,
+    /// How far it moves each vertex of the level the walk was asked to keep; none where it was asked for none, and where the
+    /// cook kept none, or packed it in a way not known.
+    pub moved: Option<Movement<'a>>,
 }
 
 impl SkeletalMesh {
     /// How many of `package`'s morph targets move each section of its first level, in section order, one the level
     /// does not hold counting nowhere; and the targets in the order the mesh lists them, the order the engine's
-    /// morph pass holds its keys in: none where the list, or a listed target past its first level, does not read. Where
-    /// `moved`, each target keeps how far it moves each vertex of the first level.
-    pub fn morphs(&self, package: &Package, uexp: &[u8], moved: bool) -> Result<(Vec<u32>, Vec<MorphTarget>), Refused> {
+    /// morph pass holds its keys in: none where the list, or a listed target past its first level, does not read.
+    ///
+    /// Given the buffers of one of its levels, each target keeps how far it moves each vertex of that level: as it says
+    /// itself, or where the cook packed it for the graphics card, as the buffers do, a little rounded. It is then refused, all
+    /// of it, where what is packed does not read, moves more vertices than its target says or one the level does not hold:
+    /// asked without buffers, the rest is given still.
+    pub fn morphs<'a>(&self, package: &Package, uexp: &'a [u8], moved: Option<&Buffers<'a>>) -> Result<(Vec<u32>, Vec<MorphTarget<'a>>), Refused> {
         let mut keys = vec![0u32; self.lods[0].sections.len()];
         let (mut whole, mut left) = (BTreeMap::new(), uexp.len());
+        let asked = match moved {
+            Some(buffers) => Some((buffers.level().ok_or(Refused::Layout("a skeletal mesh's buffers"))?, buffers.vertices())),
+            None => None,
+        };
         for (at, export) in package.exports().iter().enumerate().filter(|(_, e)| !e.is_default() && package.class(e) == Some("MorphTarget")) {
             let own = package.data(export, uexp)?.len();
             left = left.checked_sub(own).ok_or(Refused::Layout("morph targets lying over each other"))?;
-            let (target, further) = morph_target(package, export, uexp, moved)?;
+            let (target, further) = morph_target(package, export, uexp, asked)?;
             for &section in &target.sections {
                 if let Some(key) = usize::try_from(section).ok().and_then(|at| keys.get_mut(at)) {
                     *key += 1;
@@ -52,8 +60,29 @@ impl SkeletalMesh {
             Some(Reference::Exported(at)) => whole.remove(&at),
             _ => None,
         };
-        Ok((keys, self.morphs.iter().map(listed).collect::<Option<Vec<MorphTarget>>>().unwrap_or_default()))
+        let mut targets = self.morphs.iter().map(listed).collect::<Option<Vec<MorphTarget>>>().unwrap_or_default();
+        if let Some(buffers) = moved {
+            from_card(&mut targets, buffers)?;
+        }
+        // The cook leaves out what rounds to nothing, and adds none.
+        let more = |target: &MorphTarget, level: usize| target.moved.is_some_and(|moved| moved.len() > target.entries.get(level).map_or(0, |&moves| moves as usize));
+        if asked.is_some_and(|(level, _)| targets.iter().any(|target| more(target, level))) {
+            return Err(Refused::Layout("a morph target's vertices"));
+        }
+        Ok((keys, targets))
     }
+}
+
+// Gives each of `targets` that kept none of its own how far `buffers`, their level's, say it moves their vertices.
+fn from_card<'a>(targets: &mut [MorphTarget<'a>], buffers: &Buffers<'a>) -> Result<(), Refused> {
+    if targets.iter().all(|target| target.moved.is_some()) {
+        return Ok(());
+    }
+    let Some(packed) = buffers.packed(targets.len())? else { return Ok(()) };
+    for (at, target) in targets.iter_mut().enumerate().filter(|(_, target)| target.moved.is_none()) {
+        target.moved = Some(packed.movement(at, buffers.vertices())?);
+    }
+    Ok(())
 }
 
 // How an engine writes a morph target: Unreal 5's own way, the file it was made from after each level, and its movement
@@ -71,19 +100,20 @@ fn forms(versions: Versions) -> &'static [Form] {
     &FORMS[versions.passed(&[Versions::FIVE, SOURCED, PACKED])]
 }
 
-fn morph_target(package: &Package, export: &Export, uexp: &[u8], moved: bool) -> Result<(MorphTarget, bool), Refused> {
+// `asked` is the level whose movement is kept, and how many vertices it has.
+fn morph_target<'a>(package: &Package, export: &Export, uexp: &'a [u8], asked: Option<(usize, u32)>) -> Result<(MorphTarget<'a>, bool), Refused> {
     let mut c = Cursor::new(package.data(export, uexp)?);
     property::object(&mut c, package, export)?;
     c.skip(2)?;
     let name = package.spelled(export.name).into_owned();
     match forms(package.versions) {
-        &[form] => levels(&mut c, name, form, moved),
+        &[form] => levels(&mut c, name, form, asked),
         // It ends where its object does in its own form alone, but for one of no levels, alike in several. Where it is spoilt
         // past its first level it ends so in none, and that level stands if every form reads it alike.
         forms => {
             let read: Vec<_> = forms.iter().filter_map(|&form| {
                 let mut c = c.clone();
-                let (target, further) = levels(&mut c, name.clone(), form, moved).ok()?;
+                let (target, further) = levels(&mut c, name.clone(), form, asked).ok()?;
                 Some((target, further && c.left() == 0))
             }).collect();
             let whole = read.iter().any(|&(_, whole)| whole);
@@ -96,44 +126,60 @@ fn morph_target(package: &Package, export: &Export, uexp: &[u8], moved: bool) ->
 }
 
 // The target, and whether every level past its first reads.
-fn levels(c: &mut Cursor, name: String, form: Form, moved: bool) -> Result<(MorphTarget, bool), Refused> {
+fn levels<'a>(c: &mut Cursor<'a>, name: String, form: Form, asked: Option<(usize, u32)>) -> Result<(MorphTarget<'a>, bool), Refused> {
     let cooked = form.packed && c.bool()?;
     let count = c.count()?;
     let mut target = MorphTarget { name, entries: Vec::new(), sections: Vec::new(), moved: None };
+    // Of a level it does not hold it moves nothing.
+    target.moved = asked.filter(|asked| asked.0 >= count).map(|_| Movement::NONE);
+    let kept = |level: usize| asked.filter(|asked| asked.0 == level).map(|asked| asked.1);
     if count != 0 {
-        level(c, form, moved, &mut target)?;
+        let first = level(c, form, kept(0))?;
+        target.entries.push(first.moves);
+        target.sections = first.sections;
+        target.moved = target.moved.or(first.moved);
     }
-    let mut far = MorphTarget { name: String::new(), entries: Vec::new(), sections: Vec::new(), moved: None };
-    let further = (1..count).try_for_each(|_| level(c, form, false, &mut far)).and_then(|()| if cooked && c.bool()? { packed(c) } else { Ok(()) });
-    target.entries.append(&mut far.entries);
-    Ok((target, further.is_ok()))
+    let mut packing = None;
+    let mut further = || {
+        for n in 1..count {
+            let further = level(c, form, kept(n))?;
+            target.entries.push(further.moves);
+            target.moved = target.moved.or(further.moved);
+        }
+        if cooked && c.bool()? {
+            for n in 0..c.count()? {
+                let held = Packing::read(c)?;
+                packing = packing.or(kept(n).zip(Some(held)));
+            }
+        }
+        Ok::<_, Refused>(())
+    };
+    let further = further().is_ok();
+    if let (None, Some((vertices, packing))) = (target.moved, packing) {
+        target.moved = packing.movement(vertices)?;
+    }
+    Ok((target, further))
 }
 
-fn level(c: &mut Cursor, form: Form, moved: bool, target: &mut MorphTarget) -> Result<(), Refused> {
+// What a target says of a level: how many vertices it moves, in which sections, and where asked and kept, how far.
+struct Level<'a> {
+    moves: u32,
+    sections: Vec<i32>,
+    moved: Option<Movement<'a>>,
+}
+
+// `kept` is how many vertices it has, where its movement is asked for.
+fn level<'a>(c: &mut Cursor<'a>, form: Form, kept: Option<u32>) -> Result<Level<'a>, Refused> {
     // Whether the cook kept no more than how many it moves.
     let stripped = form.five && c.bool()?;
-    let deltas = if stripped { c.u32()? as usize } else { c.count()? };
-    let held = c.take(if stripped { 0 } else { deltas.checked_mul(DELTA).ok_or(Refused::Short)? })?;
-    let word = |delta: &[u8; DELTA], at: usize| [delta[at], delta[at + 1], delta[at + 2], delta[at + 3]];
-    let held = held.as_chunks::<DELTA>().0.iter().map(|delta| (u32::from_le_bytes(word(delta, 24)), [0, 4, 8].map(|at| f32::from_le_bytes(word(delta, at)))));
-    target.moved = (moved && !stripped).then(|| held.collect());
+    let moves = c.u32()?;
+    let moved = Movement::whole(c, if stripped { 0 } else { moves as usize }, kept)?;
+    let moved = moved.filter(|_| !stripped);
     c.skip(4)?;
-    for _ in 0..c.count()? {
-        target.sections.push(c.i32()?);
-    }
+    let sections = (0..c.count()?).map(|_| c.i32()).collect::<Result<_, _>>()?;
     c.skip(4)?;
     if form.sourced {
         c.fstring()?;
     }
-    target.entries.push(u32::try_from(deltas).map_err(|_| Refused::Layout("a morph target's deltas"))?);
-    Ok(())
-}
-
-fn packed(c: &mut Cursor) -> Result<(), Refused> {
-    for _ in 0..c.count()? {
-        c.list(4 * 3 + 1 + 3 + 3 + 4 + 12 + 12)?;
-        c.list(4)?;
-        c.skip(4 + 4)?;
-    }
-    Ok(())
+    Ok(Level { moves, sections, moved })
 }

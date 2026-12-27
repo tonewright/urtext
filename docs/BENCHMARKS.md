@@ -4,9 +4,19 @@
 
 ## Beside CUE4Parse
 
-[CUE4Parse](https://github.com/FabianFG/CUE4Parse) is the library behind FModel, and the one most tools use. The
-[README](../README.md#speed) has the results. Both programs read the same files: one in twelve of the packages in the
-character folder of Wuthering Waves, an Unreal 4.26 game.
+[CUE4Parse](https://github.com/FabianFG/CUE4Parse) is the library behind FModel, and the one most tools use. Both
+programs read the same files: one in twelve of the packages in the character folder of Wuthering Waves, an Unreal 4.26
+game. The table gives the time, and the most memory used.
+
+| Work | Threads | Urtext | CUE4Parse | Times faster |
+| :--- | ---: | ---: | ---: | ---: |
+| Open | 16 | 188 ms, 259 MB | 659 ms, 927 MB | 3.5 |
+| Extract | 1 | 3.9 s, 120 MB | 6.9 s, 1,538 MB | 1.7 |
+| Extract | 16 | 407 ms, 309 MB | 1.1 s, 2,653 MB | 2.7 |
+| Textures | 1 | 3.9 s, 111 MB | 7.9 s, 1,636 MB | 2.0 |
+| Textures | 16 | 449 ms, 407 MB | 1.8 s, 7,233 MB | 4.1 |
+| Meshes | 1 | 684 ms, 117 MB | 3.3 s, 1,979 MB | 4.8 |
+| Meshes | 16 | 103 ms, 278 MB | 2.6 s, 3,887 MB | 25 |
 
 | Work | What it includes |
 | :--- | :--- |

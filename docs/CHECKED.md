@@ -1,6 +1,6 @@
 # What was checked on real files
 
-**Status:** record, 2026-12-26. What each reader was compared with on real files, and what only files made by the tests have tested.
+**Status:** record, 2026-12-26. What each reader was compared with on real files, what only files made by the tests have tested, and what is not read.
 
 *The game* is Wuthering Waves, an Unreal 4.26 game. *The Unity game* is Zenless Zone Zero, of Unity 2019.4. The other
 files are the test files that [retoc](https://github.com/trumank/retoc) and
@@ -44,3 +44,15 @@ The game's morph targets, materials and shader libraries were read, but not comp
 - Scrambled archives packed in LZ4.
 - Unity's archives of versions 7 and 8 that the engine itself wrote.
 - Unity's serialized files of formats 18 to 20 and 22 that the engine wrote.
+
+## Not read
+
+- Animations, sounds, virtual textures, and cube, array and volume textures.
+- Nanite's own geometry: a Nanite mesh is marked as one and gives its fallback mesh.
+- Static meshes that the wind moves (SpeedTree), and the vertex colours of skeletal meshes.
+- The shader maps inside an Unreal 5 material.
+- An encrypted IoStore container that lists no paths.
+- In a package without property names, an object whose class was made in the game's editor, or one that holds a struct
+  whose binary format Urtext does not know.
+- Paks older than Unreal 4.20's (version 5) or after version 12, paks with a frozen index, IoStore tables after version
+  9, Oodle's older codecs, and `.usmap` files compressed with Brotli.

@@ -193,6 +193,12 @@ name = "lz4-block"
 version = "0.1.0"
 
 [[package]]
+name = "lzma-rust2"
+version = "0.25.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ef1d73c59a56771343712b22ea5615092c612c16ba291c0979e3105dfeec4890"
+
+[[package]]
 name = "metronome"
 version = "0.1.0"
 source = "git+https://github.com/tonewright/metronome?rev=9c990b90a5260fbec908e2073dd98dbd5a8652a8#9c990b90a5260fbec908e2073dd98dbd5a8652a8"
@@ -260,9 +266,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "urtext-archive"
+version = "0.1.0"
+dependencies = [
+ "read-at",
+ "urtext-blocks",
+ "urtext-cursor",
+ "urtext-unity-fixtures",
+]
+
+[[package]]
 name = "urtext-block-fixtures"
 version = "0.1.0"
 dependencies = [
+ "lzma-rust2",
  "zlib-rs",
  "zstd-safe",
 ]
@@ -273,6 +290,7 @@ version = "0.1.0"
 dependencies = [
  "kraken",
  "lz4-block",
+ "lzma-rust2",
  "urtext-block-fixtures",
  "urtext-cursor",
  "zlib-rs",
@@ -410,6 +428,7 @@ name = "urtext-unity"
 version = "0.1.0"
 dependencies = [
  "read-at",
+ "urtext-archive",
  "urtext-cursor",
  "urtext-serialized",
  "urtext-trees",
@@ -418,6 +437,9 @@ dependencies = [
 [[package]]
 name = "urtext-unity-fixtures"
 version = "0.1.0"
+dependencies = [
+ "urtext-block-fixtures",
+]
 
 [[package]]
 name = "urtext-unreal"

@@ -130,6 +130,11 @@ impl<'a> Cursor<'a> {
         self.array().map(i64::from_le_bytes)
     }
 
+    /// Reads a big-endian `u16`.
+    pub fn be_u16(&mut self) -> Result<u16, Refused> {
+        self.array().map(u16::from_be_bytes)
+    }
+
     /// Reads a big-endian `u32`.
     pub fn be_u32(&mut self) -> Result<u32, Refused> {
         self.array().map(u32::from_be_bytes)

@@ -137,8 +137,8 @@ Other versions are tested only on files the tests make. [CHECKED](docs/CHECKED.m
 with. Packages inside a container are read from 4.26 on. Compression can be Oodle (Kraken, Mermaid, Selkie, Leviathan),
 LZ4, Zlib, Gzip or Zstandard.
 
-Unity has begun: [`urtext-unity`](crates/unity/unity) reads the objects of serialized files of Unity 5.5 to 6.4 by their
-type trees, but not yet the archives that games pack them in.
+Unity has begun: [`urtext-unity`](crates/unity/unity) opens the archives (`UnityFS`) of Unity 5.3 to 6.6, and reads the
+objects of the serialized files of Unity 5.5 to 6.4 by their type trees. It does not read meshes or textures yet.
 
 It does not read:
 

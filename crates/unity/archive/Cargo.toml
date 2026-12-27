@@ -1,0 +1,24 @@
+[package]
+name = "urtext-archive"
+version.workspace = true
+edition.workspace = true
+description = "Unity's archives, which hold a game's files in compressed blocks"
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+# A source read at any offset by several threads at once.
+read-at.workspace = true
+# Decodes the blocks.
+urtext-blocks.workspace = true
+# Reads each number, checked, and says why an archive is refused.
+urtext-cursor.workspace = true
+
+[dev-dependencies]
+# Makes the archives its tests read.
+urtext-unity-fixtures.workspace = true
+
+[lints]
+workspace = true

@@ -108,14 +108,11 @@ impl W {
     }
 }
 
+/// The codecs that Unreal's archives are packed in, each with the name an archive gives it.
+pub const CODECS: [(Packing, &str); 5] = [(Packing::Oodle, "Oodle"), (Packing::Lz4, "LZ4"), (Packing::Zlib, "Zlib"), (Packing::Gzip, "Gzip"), (Packing::Zstd, "Zstd")];
+
 pub(crate) fn codec_name(packing: Packing) -> &'static str {
-    match packing {
-        Packing::Oodle => "Oodle",
-        Packing::Lz4 => "LZ4",
-        Packing::Zlib => "Zlib",
-        Packing::Gzip => "Gzip",
-        Packing::Zstd => "Zstd",
-    }
+    CODECS.iter().find(|codec| codec.0 == packing).expect("a codec of Unreal's").1
 }
 
 /// Returns the `.uasset` and the `.uexp` of a package that exports the texture `T_Skin`, with `top` as its one mip of

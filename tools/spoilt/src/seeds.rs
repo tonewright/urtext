@@ -3,7 +3,7 @@
 
 use urtext_unreal_fixtures::{bulk, container, data_table, five_mappings, five_texture, formatted, header_len, inline_maps, listing, morph_target, nameless, object, package, pak, pak_as, pak_deleting, scripts, shader, skeletal_mesh_listing, still_chunks, texture, Bulk, Bundle, Cooked, Engine, Export, File, Filed, FiveBuffers, FiveMesh, FiveCooked, FiveMorph, FiveMoved, FiveSkin, FixtureLod, FixtureSection, FrozenMap, Held, KEY, Layout, Master, Material, Packing, Shelved, Shelving, Shown, StillBuffers, StillMesh, Typed, Usmap, W};
 
-use urtext_unity_fixtures::Serialized;
+use urtext_unity_fixtures::{Archive, Serialized};
 
 use kraken_fixtures::{arrays, coded, huffman, quantum, stream, Back, Distances, Leviathan, Lz, Mermaid, Run, Step, Written, KRAKEN};
 
@@ -14,7 +14,7 @@ pub fn seeds(reader: &str) -> Vec<Vec<u8>> {
     match reader {
         "kraken" => blocks(),
         "runs" => (0..32).chain((0x80..=0xff).step_by(7)).map(|flags| [&[flags, 11, 3, 2, 30, 9, 0, 0, 90, 220, 200, 3, 0, 203, 5, 1, 0, 0][..], b"the literals"].concat()).collect(),
-        "blocks" => [Packing::Lz4, Packing::Zlib, Packing::Gzip, Packing::Zstd].iter().zip(0..).flat_map(|(packing, codec)| {
+        "blocks" => [Packing::Lz4, Packing::Zlib, Packing::Gzip, Packing::Zstd, Packing::Lzma].iter().zip(0..).flat_map(|(packing, codec)| {
             [(0..900u32).map(|n| (n * n / 7 % 40) as u8).collect(), vec![5; 3_000]].map(|data: Vec<u8>| [&[codec][..], &(data.len() as u32).to_le_bytes()[..3], &packing.pack(&data)].concat())
         }).collect(),
         "bc7" => vec![[&[0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 1][..], &[7; 16], &[9; 16], &[1; 4], &[0x84, 9]].concat()],
@@ -25,6 +25,9 @@ pub fn seeds(reader: &str) -> Vec<Vec<u8>> {
         "mappings" => [None, Some(Packing::Oodle), Some(Packing::Zstd)].map(|packing| Usmap { packing, ..usmap() }.bytes()).to_vec(),
         "library" => libraries(),
         "shader" => vec![shaders()],
+        "archive" => [(7, None, false), (6, Some(Packing::Lz4), true), (8, Some(Packing::Lzma), false)].map(|(version, packing, list_last)| {
+            Archive { version, list_last, raw: vec![2], ..Archive::hats(packing, &[5; 700]) }.bytes()
+        }).to_vec(),
         "serialized" => [17, 21, 22].map(|format| Serialized::hats(format).bytes()).to_vec(),
         other => panic!("no reader is named {other}"),
     }

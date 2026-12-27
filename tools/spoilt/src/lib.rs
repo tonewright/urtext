@@ -18,13 +18,13 @@ pub use container::container;
 pub use packages::{bundle, library, mappings, package, shader};
 pub use pak::pak;
 pub use seeds::seeds;
-pub use unity::serialized;
+pub use unity::{archive, serialized};
 
 /// A reader over arbitrary bytes, which returns whether it accepted them.
 pub type Reader = fn(&[u8]) -> bool;
 
 /// Every reader, with the name of its fuzz target.
-pub const READERS: [(&str, Reader); 12] = [("kraken", kraken), ("runs", runs), ("blocks", blocks), ("bc7", bc7), ("pak", pak), ("container", container), ("package", package), ("bundle", bundle), ("mappings", mappings), ("library", library), ("shader", shader), ("serialized", serialized)];
+pub const READERS: [(&str, Reader); 13] = [("kraken", kraken), ("runs", runs), ("blocks", blocks), ("bc7", bc7), ("pak", pak), ("container", container), ("package", package), ("bundle", bundle), ("mappings", mappings), ("library", library), ("shader", shader), ("archive", archive), ("serialized", serialized)];
 
 /// Returns two files as one input: a byte of `flags`, the size of `first` in 4 bytes, then both files.
 pub fn joined(flags: u8, first: &[u8], second: &[u8]) -> Vec<u8> {

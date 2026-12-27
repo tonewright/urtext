@@ -88,6 +88,11 @@ too, as the engine does not make that hash from the tree alone.
 wrong tree or a damaged object is refused there, and no value read later can fail. Building every value first took
 several times as long, and most programs want a few fields and the bytes of one long array.
 
-**Zlib and Zstandard are other people's libraries**, [`zlib-rs`](https://crates.io/crates/zlib-rs) and Zstandard's own.
-Both are fast and long tested on hostile files. Oodle's codecs and LZ4 are decoded here. Only `urtext-blocks` calls the
-decoders, so one can be replaced without touching a reader.
+**An archive's layout is found by its length, not by the engine's version.** A Unity archive says in a flag that its
+blocks are padded, but older engines meant encryption by the same flag, and games strip the engine's version. The
+archive states its length, and only one layout adds up to it.
+
+**Zlib, Zstandard and LZMA are other people's libraries**: [`zlib-rs`](https://crates.io/crates/zlib-rs), Zstandard's
+own, and [`lzma-rust2`](https://crates.io/crates/lzma-rust2) without its `unsafe` code. The first two are fast and long
+tested on hostile files. LZMA is rare in installed games, as the engine repacks downloads in LZ4. Oodle's codecs and LZ4
+are decoded here. Only `urtext-blocks` calls the decoders, so one can be replaced without touching a reader.

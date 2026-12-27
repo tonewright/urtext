@@ -6,8 +6,10 @@
 #![warn(missing_debug_implementations)]
 
 use std::fmt;
+use std::io::Read;
 use std::ops::Range;
 
+use lzma_rust2::LzmaReader;
 use urtext_cursor::Refused;
 use zlib_rs::{decompress_slice, Inflate, InflateConfig, InflateFlush, ReturnCode, Status};
 use zstd_safe::DCtx;
@@ -23,6 +25,8 @@ pub enum Codec {
     Oodle,
     /// LZ4, as a bare block without a frame.
     Lz4,
+    /// LZMA without a file's header: the coder's properties in 5 bytes, then the stream.
+    Lzma,
     /// Deflate in a Zlib frame.
     Zlib,
     /// Deflate in a Gzip frame.
@@ -32,8 +36,8 @@ pub enum Codec {
 }
 
 impl Codec {
-    /// Returns the codec whose mark `packed` begins with. LZ4 has no mark, so its blocks give `None`, or another codec
-    /// if they happen to begin like one.
+    /// Returns the codec whose mark `packed` begins with. LZ4 and LZMA have no mark, so their blocks give `None`, or
+    /// another codec if they happen to begin like one.
     pub fn marked(packed: &[u8]) -> Option<Codec> {
         match *packed {
             [first, second, ..] if first & 0x8f == 8 && u16::from_be_bytes([first, second]) % 31 == 0 => Some(Codec::Zlib),
@@ -49,6 +53,8 @@ impl Codec {
         match self {
             Codec::Oodle => kraken::most(packed),
             Codec::Lz4 => lz4_block::most(packed),
+            // LZMA codes a match of 273 bytes in 14 binary choices, of 0.022 bits each at least.
+            Codec::Lzma => packed.saturating_mul(7_100),
             // Deflate codes a match of 258 bytes in two bits at least.
             Codec::Zlib | Codec::Gzip => packed.saturating_mul(1032),
             // Zstandard codes 128 KB of one repeated byte in four bytes at least.
@@ -103,6 +109,7 @@ impl Blocks {
         let filled = match codec {
             Codec::Oodle => self.kraken.get_or_insert_default().decode(packed, out).is_ok_and(|made| made == out.len()),
             Codec::Lz4 => lz4_block::decode(packed, out).is_ok(),
+            Codec::Lzma => unpack_lzma(packed, out).is_some(),
             Codec::Zlib => {
                 let zlib = self.zlib.get_or_insert_with(|| Inflate::new(true, WINDOW));
                 zlib.reset(true);
@@ -119,6 +126,15 @@ impl Blocks {
     }
 }
 
+fn unpack_lzma(packed: &[u8], out: &mut [u8]) -> Option<()> {
+    let (&[properties, window @ ..], stream) = packed.split_first_chunk::<5>()?;
+    // The decoder reserves the window that a block states, which can be far larger than the block.
+    let window = u32::from_le_bytes(window).min(u32::try_from(out.len()).unwrap_or(u32::MAX));
+    let mut lzma = LzmaReader::new_with_props(stream, out.len() as u64, properties, window, None).ok()?;
+    lzma.set_relaxed_end_condition(false);
+    lzma.read_exact(out).ok()
+}
+
 /// Grows `out` to at least `len` bytes. Fails with [`Refused::Malformed`] if there is no memory for them.
 pub fn room(out: &mut Vec<u8>, len: usize) -> Result<(), Refused> {
     if let Some(more) = len.checked_sub(out.len()) {
@@ -133,7 +149,7 @@ mod tests {
     use super::*;
     use urtext_block_fixtures::Packing;
 
-    const PACKED: [(Packing, Codec); 5] = [(Packing::Oodle, Codec::Oodle), (Packing::Lz4, Codec::Lz4), (Packing::Zlib, Codec::Zlib), (Packing::Gzip, Codec::Gzip), (Packing::Zstd, Codec::Zstd)];
+    const PACKED: [(Packing, Codec); 6] = [(Packing::Oodle, Codec::Oodle), (Packing::Lz4, Codec::Lz4), (Packing::Lzma, Codec::Lzma), (Packing::Zlib, Codec::Zlib), (Packing::Gzip, Codec::Gzip), (Packing::Zstd, Codec::Zstd)];
 
     #[test]
     fn a_block_of_each_codec_fills_the_room_it_was_said_to_and_no_larger() {
@@ -141,7 +157,7 @@ mod tests {
         let mut blocks = Blocks::default();
         for (packing, codec) in PACKED.into_iter().chain(PACKED) {
             let packed = packing.pack(&data);
-            assert_eq!(Codec::marked(&packed), (codec != Codec::Lz4).then_some(codec));
+            assert_eq!(Codec::marked(&packed), (!matches!(codec, Codec::Lz4 | Codec::Lzma)).then_some(codec));
             let under = if codec == Codec::Oodle { Ok(()) } else { Err(Refused::Corrupt) };
             for (size, read) in [(data.len(), Ok(())), (data.len() + 1, Err(Refused::Corrupt)), (data.len() - 1, under)] {
                 let mut out = vec![0xa5; size];
@@ -150,6 +166,15 @@ mod tests {
             }
             assert_eq!(blocks.decode(codec, &packed[..packed.len() / 2], &mut vec![0; data.len()]), Err(Refused::Corrupt), "{codec:?} cut");
         }
+    }
+
+    #[test]
+    fn an_lzma_block_of_another_encoder_decodes_though_it_states_a_window_of_4_gb() {
+        // Packed by liblzma, with an end mark.
+        let packed = b"]\xff\xff\xff\xff\x00:\x1a\x08\xcevvh_\x9a\xf9\xf0N}\xce\xf83\xdeN\xfb\xea\xa3\x94^\x82\xfb\x92\x06\x18\x9d\xb3\x1c\x80\x98ek\xdf\xffM\x88\x00\x00";
+        let mut out = [0; 52];
+        assert_eq!(Blocks::default().decode(Codec::Lzma, packed, &mut out), Ok(()));
+        assert_eq!(&out, b"the hat, the cap and the hat again: the hat, the cap");
     }
 
     #[test]

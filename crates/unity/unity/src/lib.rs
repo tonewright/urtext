@@ -4,7 +4,8 @@
 //! Reads the files of games made with Unity, without the engine. This is the crate a tool depends on; the other
 //! `urtext-*` crates are its parts.
 //!
-//! 1. [`Archive::read`] lists the files in an archive, and [`Contents`] reads them. A game keeps some files outside
+//! 1. [`Archive::read`] lists the files in an archive, and [`Contents`] reads them. If the game scrambled its archives,
+//!    [`ScrambleTables::archives`] lists them instead, by tables that you supply. A game keeps some files outside
 //!    archives, and those are read in the same way.
 //! 2. [`SerializedFile::read`] reads what a file holds: its [objects](Object), by number.
 //! 3. [`SerializedFile::tree`] returns the [`Tree`] that says how objects of one [`Kind`] are stored. Many files lack
@@ -19,5 +20,6 @@
 pub use read_at::{OnDisk, ReadAt};
 pub use urtext_archive::{Archive, Contents, Entry, Member};
 pub use urtext_cursor::{Ranges, Refused};
+pub use urtext_scrambled::{NotTables, ScrambleTables};
 pub use urtext_serialized::{Object, SerializedFile};
 pub use urtext_trees::{Array, Fields, Hash128, Items, Kind, Reference, Struct, Tree, Trees, Value};

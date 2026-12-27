@@ -1,14 +1,26 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use urtext_unity::{Archive, Contents, Ranges, SerializedFile, Struct, Trees, Value};
+use std::sync::LazyLock;
+
+use urtext_unity::{Archive, Contents, Ranges, ScrambleTables, SerializedFile, Struct, Trees, Value};
+use urtext_unity_fixtures::tables;
 
 const MOST: u64 = 1 << 20;
 
-/// Runs the reader of Unity's archives, and reads every small file in it. Its halves must make up the whole.
+/// Runs the reader of Unity's archives, and reads every small file in one. Its halves must make up the whole.
 pub fn archive(input: &[u8]) -> bool {
-    let Ok(archive) = Archive::read(&input) else { return false };
-    let (mut contents, mut whole, mut half, mut read) = (Contents::new(&archive, &input), Vec::new(), Vec::new(), true);
+    Archive::read(&input).is_ok_and(|archive| files(&archive, input))
+}
+
+/// Runs the reader of scrambled archives in the same way, with the tables that the seeds are scrambled by.
+pub fn scrambled(input: &[u8]) -> bool {
+    static TABLES: LazyLock<ScrambleTables> = LazyLock::new(|| ScrambleTables::new(&tables()).expect("are tables"));
+    TABLES.archives(&input).is_ok_and(|archives| archives.iter().all(|archive| files(archive, input)))
+}
+
+fn files(archive: &Archive, input: &[u8]) -> bool {
+    let (mut contents, mut whole, mut half, mut read) = (Contents::new(archive, &input), Vec::new(), Vec::new(), true);
     for entry in archive.entries().iter().filter(|entry| entry.size <= MOST) {
         let (mut member, size) = (contents.member(entry), entry.size as usize);
         if member.range(0, size, &mut whole).is_err() {

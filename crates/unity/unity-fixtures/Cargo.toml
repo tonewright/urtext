@@ -9,6 +9,8 @@ rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]
+# One step of the scrambling.
+aes.workspace = true
 # Packs an archive's blocks.
 urtext-block-fixtures.workspace = true
 

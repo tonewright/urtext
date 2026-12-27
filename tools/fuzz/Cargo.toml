@@ -103,6 +103,13 @@ doc = false
 bench = false
 
 [[bin]]
+name = "scrambled"
+path = "targets/scrambled.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
 name = "serialized"
 path = "targets/serialized.rs"
 test = false

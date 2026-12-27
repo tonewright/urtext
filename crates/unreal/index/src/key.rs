@@ -8,7 +8,7 @@ use aes::Aes256;
 use std::fmt;
 use std::str::FromStr;
 
-use urtext_cursor::Refused;
+use urtext_cursor::{unhex, Refused};
 use urtext_fields::Guid;
 
 /// Returns the error for a file whose key, named `guid`, the caller lacks.
@@ -38,10 +38,8 @@ impl FromStr for Key {
 
     /// Parses a key from 64 hexadecimal digits, with or without `0x` before them.
     fn from_str(text: &str) -> Result<Key, NotAKey> {
-        let digits = text.strip_prefix("0x").or(text.strip_prefix("0X")).unwrap_or(text).as_bytes().as_chunks::<2>();
-        let digit = |byte: u8| char::from(byte).to_digit(16);
-        let bytes: Option<Vec<u8>> = digits.0.iter().map(|&[high, low]| Some((digit(high)? << 4 | digit(low)?) as u8)).collect();
-        let key: Option<[u8; 32]> = bytes.filter(|_| digits.1.is_empty()).and_then(|bytes| bytes.try_into().ok());
+        let digits = text.strip_prefix("0x").or(text.strip_prefix("0X")).unwrap_or(text);
+        let key: Option<[u8; 32]> = unhex(digits).and_then(|bytes| bytes.try_into().ok());
         key.map(Key::new).ok_or(NotAKey)
     }
 }

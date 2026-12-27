@@ -12,7 +12,7 @@ Urtext knows how the engine stores a thing. The program that uses it, the *host*
 | :--- | :--- |
 | lists, decrypts and decompresses archives, and mounts several over each other | finds the installed game and its folders |
 | sorts a folder's files into archives, and puts them in the engine's order | opens the files, through [`ReadAt`](../crates/base/read-at), and decides when they may be read |
-| tries each key it is given | finds, asks for, stores and hides keys |
+| tries each key it is given, and restores what a game scrambled by the tables it is given | finds, asks for, stores and hides keys and tables |
 | reads a format that a game changed, when a field of `PakDepartures` or `Departures` says so | knows which game made that change |
 | reads what an object states: a mesh's sections, a material's textures | knows what a texture or a part is for |
 | can be read from many threads | starts the threads |
@@ -91,6 +91,9 @@ several times as long, and most programs want a few fields and the bytes of one 
 **An archive's layout is found by its length, not by the engine's version.** A Unity archive says in a flag that its
 blocks are padded, but older engines meant encryption by the same flag, and games strip the engine's version. The
 archive states its length, and only one layout adds up to it.
+
+**Another form of archive fills in the same `Listing`.** Reading a file by range, keeping a block and checking what the
+list states are then written once. A form that also changes the bytes of its blocks gives an `Unscramble`.
 
 **Zlib, Zstandard and LZMA are other people's libraries**: [`zlib-rs`](https://crates.io/crates/zlib-rs), Zstandard's
 own, and [`lzma-rust2`](https://crates.io/crates/lzma-rust2) without its `unsafe` code. The first two are fast and long

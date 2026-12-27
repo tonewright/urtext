@@ -3,7 +3,7 @@
 
 use urtext_unreal_fixtures::{bulk, container, data_table, five_mappings, five_texture, formatted, header_len, inline_maps, listing, morph_target, nameless, object, package, pak, pak_as, pak_deleting, scripts, shader, skeletal_mesh_listing, still_chunks, texture, Bulk, Bundle, Cooked, Engine, Export, File, Filed, FiveBuffers, FiveMesh, FiveCooked, FiveMorph, FiveMoved, FiveSkin, FixtureLod, FixtureSection, FrozenMap, Held, KEY, Layout, Master, Material, Packing, Shelved, Shelving, Shown, StillBuffers, StillMesh, Typed, Usmap, W};
 
-use urtext_unity_fixtures::{Archive, Serialized};
+use urtext_unity_fixtures::{scrambled, Archive, Serialized};
 
 use kraken_fixtures::{arrays, coded, huffman, quantum, stream, Back, Distances, Leviathan, Lz, Mermaid, Run, Step, Written, KRAKEN};
 
@@ -28,6 +28,7 @@ pub fn seeds(reader: &str) -> Vec<Vec<u8>> {
         "archive" => [(7, None, false), (6, Some(Packing::Lz4), true), (8, Some(Packing::Lzma), false)].map(|(version, packing, list_last)| {
             Archive { version, list_last, raw: vec![2], ..Archive::hats(packing, &[5; 700]) }.bytes()
         }).to_vec(),
+        "scrambled" => [Packing::Lz4, Packing::Oodle].map(|packing| [scrambled(&Archive::hats(Some(packing), &[5; 700])), vec![0; 9], scrambled(&Archive { block: 9, files: vec![("a.bin", vec![1; 30])], ..Archive::hats(Some(packing), &[]) })].concat()).to_vec(),
         "serialized" => [17, 21, 22].map(|format| Serialized::hats(format).bytes()).to_vec(),
         other => panic!("no reader is named {other}"),
     }

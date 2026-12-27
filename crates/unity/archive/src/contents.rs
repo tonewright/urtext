@@ -51,6 +51,12 @@ impl<'a> Contents<'a> {
         Contents { archive, source, blocks: Blocks::default(), stored: Vec::new(), decoded: Vec::new(), held: None }
     }
 
+    /// Turns to another archive, which `source` holds. This is faster than a new reader for each of many small archives, as
+    /// the buffers and decoders are kept.
+    pub fn turn_to(&mut self, archive: &'a Archive, source: &'a dyn ReadAt) {
+        (self.archive, self.source, self.held) = (archive, source, None);
+    }
+
     /// Returns `entry`, one of the archive's, to read by range.
     pub fn member<'c>(&'c mut self, entry: &'c Entry) -> Member<'c, 'a> {
         Member { contents: self, entry }
@@ -90,15 +96,19 @@ impl<'a> Contents<'a> {
             let to = &mut out[(part.start - content.start) as usize..(part.end - content.start) as usize];
             if self.held != Some(index) {
                 let codec = block.codec.expect("is packed");
-                let packed = (block.stored - from) as usize..(blocks[index + 1].stored - from) as usize;
+                let stored = &mut self.stored[(block.stored - from) as usize..(blocks[index + 1].stored - from) as usize];
+                let packed = match &self.archive.scramble {
+                    Some(scramble) => scramble.unscramble(stored)?,
+                    None => stored,
+                };
                 if part == (block.at..end) {
-                    self.blocks.decode(codec, &self.stored[packed], to)?;
+                    self.blocks.decode(codec, packed, to)?;
                     continue;
                 }
                 let size = (end - block.at) as usize;
                 self.held = None;
                 room(&mut self.decoded, size)?;
-                self.blocks.decode(codec, &self.stored[packed], &mut self.decoded[..size])?;
+                self.blocks.decode(codec, packed, &mut self.decoded[..size])?;
                 self.held = Some(index);
             }
             to.copy_from_slice(&self.decoded[(part.start - block.at) as usize..(part.end - block.at) as usize]);

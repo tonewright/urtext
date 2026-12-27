@@ -354,6 +354,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "urtext-scrambled"
+version = "0.1.0"
+dependencies = [
+ "aes",
+ "read-at",
+ "urtext-archive",
+ "urtext-blocks",
+ "urtext-cursor",
+]
+
+[[package]]
 name = "urtext-serialized"
 version = "0.1.0"
 dependencies = [
@@ -385,6 +396,7 @@ dependencies = [
  "read-at",
  "urtext-archive",
  "urtext-cursor",
+ "urtext-scrambled",
  "urtext-serialized",
  "urtext-trees",
 ]
@@ -393,6 +405,7 @@ dependencies = [
 name = "urtext-unity-fixtures"
 version = "0.1.0"
 dependencies = [
+ "aes",
  "urtext-block-fixtures",
 ]
 

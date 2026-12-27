@@ -13,6 +13,8 @@ publish.workspace = true
 read-at.workspace = true
 # The archives that hold a game's files.
 urtext-archive.workspace = true
+# The archives that a game scrambled.
+urtext-scrambled.workspace = true
 # How a file is read by range, and why one is not.
 urtext-cursor.workspace = true
 # The objects of a file.

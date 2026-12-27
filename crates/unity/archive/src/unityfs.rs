@@ -42,15 +42,9 @@ impl Archive {
             true => (head.len.checked_sub(packed).ok_or(Refused::Short)?, head.len - packed),
             false => (end, head.len),
         };
-        let (mut stored, mut bytes) = (Vec::new(), Vec::new());
+        let mut stored = Vec::new();
         (&mut source).range(list, head.list.0 as usize, &mut stored)?;
-        let size = u64::from(head.list.1);
-        match codec(head.flags)? {
-            Some(codec) => _ = Blocks::default().put(codec, &stored, size, 0..size, &mut bytes, 0)?,
-            None if size == packed => bytes = stored,
-            None => return Err(Refused::Malformed("the size of an archive's list")),
-        }
-        let listing = listing(&bytes)?;
+        let listing = listing(&Listing::unpack(&mut Blocks::default(), codec(head.flags)?, &stored, head.list.1)?)?;
         // A flag asks for padding here, but in some versions it means encryption. The length tells.
         let first = if head.list_is_last() { end } else { list + packed };
         let Some(first) = [first, first.next_multiple_of(16)].into_iter().find(|first| first + listing.stored() == stop) else {
@@ -74,22 +68,18 @@ fn listing(bytes: &[u8]) -> Result<Listing, Refused> {
     let (mut c, mut listing) = (Cursor::new(bytes), Listing::default());
     // The hash of the content, which is often zeros.
     c.skip(16)?;
-    for _ in 0..count(&mut c, 10)? {
+    let blocks = c.be_u32()?;
+    for _ in 0..c.counted(blocks as usize, 10)? {
         let (size, stored, flags) = (c.be_u32()?, c.be_u32()?, u32::from(c.be_u16()?));
         if flags & ENCRYPTED != 0 {
             return Err(Refused::unsupported("an encrypted archive"));
         }
         listing.block(size, stored, codec(flags)?)?;
     }
-    for _ in 0..count(&mut c, 21)? {
+    let files = c.be_u32()?;
+    for _ in 0..c.counted(files as usize, 21)? {
         let (at, size, flags) = (c.be_u64()?, c.be_u64()?, c.be_u32()?);
         listing.entry(c.until_null()?, at, size, flags & SERIALIZED != 0)?;
     }
     Ok(listing)
-}
-
-// Reads a count of elements of at least `size` bytes each.
-fn count(c: &mut Cursor, size: usize) -> Result<usize, Refused> {
-    let count = c.be_u32()? as usize;
-    if count > c.left() / size { Err(Refused::Malformed("a count")) } else { Ok(count) }
 }

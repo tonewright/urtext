@@ -10,6 +10,7 @@
 mod list;
 mod tables;
 
+pub use list::archives;
 pub use tables::{NotTables, ScrambleTables};
 
 #[cfg(test)]

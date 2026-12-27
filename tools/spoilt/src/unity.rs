@@ -3,26 +3,31 @@
 
 use std::sync::LazyLock;
 
-use urtext_unity::{Archive, Contents, Ranges, ScrambleTables, SerializedFile, Struct, Trees, Value};
+use urtext_unity::{archives, Archive, Contents, Ranges, ScrambleTables, SerializedFile, Struct, Trees, Unpacker, Value};
 use urtext_unity_fixtures::tables;
 
 const MOST: u64 = 1 << 20;
 
 /// Runs the reader of Unity's archives, and reads every small file in one. Its halves must make up the whole.
 pub fn archive(input: &[u8]) -> bool {
-    Archive::read(&input).is_ok_and(|archive| files(&archive, input))
+    read(input, None)
 }
 
 /// Runs the reader of scrambled archives in the same way, with the tables that the seeds are scrambled by.
 pub fn scrambled(input: &[u8]) -> bool {
     static TABLES: LazyLock<ScrambleTables> = LazyLock::new(|| ScrambleTables::new(&tables()).expect("are tables"));
-    TABLES.archives(&input).is_ok_and(|archives| archives.iter().all(|archive| files(archive, input)))
+    read(input, Some(&TABLES))
 }
 
-fn files(archive: &Archive, input: &[u8]) -> bool {
-    let (mut contents, mut whole, mut half, mut read) = (Contents::new(archive, &input), Vec::new(), Vec::new(), true);
-    for entry in archive.entries().iter().filter(|entry| entry.size <= MOST) {
-        let (mut member, size) = (contents.member(entry), entry.size as usize);
+fn read(input: &[u8], tables: Option<&ScrambleTables>) -> bool {
+    let mut unpacker = Unpacker::default();
+    archives(&input, tables).is_ok_and(|archives| archives.iter().all(|archive| files(archive, input, &mut unpacker)))
+}
+
+fn files(archive: &Archive, input: &[u8], unpacker: &mut Unpacker) -> bool {
+    let (mut contents, mut whole, mut half, mut read) = (Contents::new(archive, &input, unpacker), Vec::new(), Vec::new(), true);
+    for entry in archive.entries().filter(|entry| entry.size() <= MOST) {
+        let (mut member, size) = (contents.member(entry), entry.size() as usize);
         if member.range(0, size, &mut whole).is_err() {
             read = false;
             continue;
@@ -31,7 +36,7 @@ fn files(archive: &Archive, input: &[u8]) -> bool {
             member.range(from as u64, to - from, &mut half).expect("reads as a part of the whole");
             assert!(half == whole[from..to]);
         }
-        if entry.serialized {
+        if entry.is_serialized() {
             _ = SerializedFile::read(&mut member, &Trees::default());
         }
     }

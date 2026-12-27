@@ -162,7 +162,7 @@ impl Unscramble for Tables {
     }
 }
 
-// Returns the product of two numbers in the field that AES uses.
+// In the field that AES uses.
 fn product(one: u8, other: u8) -> u8 {
     let doubled = |byte: u8| byte << 1 ^ if byte & 0x80 == 0 { 0 } else { 0x1b };
     let powers = std::iter::successors(Some(one), |&power| Some(doubled(power)));

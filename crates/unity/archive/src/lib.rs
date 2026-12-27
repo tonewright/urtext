@@ -13,9 +13,9 @@ mod head;
 mod listing;
 mod unityfs;
 
-pub use archive::{Archive, Entry};
-pub use contents::{Contents, Member};
-pub use listing::{Listing, Unscramble};
+pub use archive::{Archive, Entry, Unscramble};
+pub use contents::{Contents, Member, Unpacker};
+pub use listing::Listing;
 
 #[cfg(test)]
 mod tests;

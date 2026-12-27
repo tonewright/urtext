@@ -5,10 +5,11 @@ use std::io;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use read_at::ReadAt;
+use urtext_blocks::{Blocks, Codec};
 use urtext_cursor::{Ranges, Refused};
 use urtext_unity_fixtures::{patterned, Archive as Made, Packing};
 
-use crate::{Archive, Contents};
+use crate::{Archive, Contents, Listing, Unpacker};
 
 const PACKINGS: [Option<Packing>; 3] = [None, Some(Packing::Lz4), Some(Packing::Lzma)];
 // The number of bytes in the file of `Made::hats` that is no serialized file. It ends in the content's last block.
@@ -51,8 +52,9 @@ fn every_file_of_an_archive_reads_back_however_it_is_laid_out() {
         let (source, mut out) = (&bytes[..], Vec::new());
         let archive = Archive::read(&source).unwrap_or_else(|why| panic!("{what}: {why}"));
         assert_eq!(archive.engine(), "2019.4.41f1");
-        assert_eq!(archive.entries().iter().map(|entry| (&entry.path[..], entry.serialized)).collect::<Vec<_>>(), [("CAB-1", true), ("CAB-1.resS", false)]);
-        let mut contents = Contents::new(&archive, &source);
+        assert_eq!(archive.entries().map(|entry| (entry.path(), entry.is_serialized())).collect::<Vec<_>>(), [("CAB-1", true), ("CAB-1.resS", false)]);
+        let mut unpacker = Unpacker::default();
+        let mut contents = Contents::new(&archive, &source, &mut unpacker);
         for (path, want) in &made.files {
             let mut member = contents.member(archive.find(path).expect("holds it"));
             member.range(0, want.len(), &mut out).expect("reads");
@@ -68,7 +70,8 @@ fn any_part_of_a_file_reads_as_that_part() {
         let bytes = Made { raw, ..Made::hats(packing, &data) }.bytes();
         let source = &bytes[..];
         let archive = Archive::read(&source).expect("reads");
-        let (mut contents, mut out) = (Contents::new(&archive, &source), Vec::new());
+        let (mut unpacker, mut out) = (Unpacker::default(), Vec::new());
+        let mut contents = Contents::new(&archive, &source, &mut unpacker);
         let mut member = contents.member(archive.find("CAB-1.resS").expect("holds it"));
         for from in (0..=LEN).step_by(50) {
             for to in (from..=LEN).step_by(25) {
@@ -88,7 +91,8 @@ fn a_file_is_read_from_the_source_at_once_and_the_block_of_its_last_part_no_more
         let bytes = Made::hats(packing, &patterned(LEN, 3)).bytes();
         let source = Counted(&bytes, AtomicUsize::new(0));
         let archive = Archive::read(&source).expect("reads");
-        let (mut contents, mut out, opened) = (Contents::new(&archive, &source), Vec::new(), source.1.load(Ordering::Relaxed));
+        let (mut unpacker, mut out, opened) = (Unpacker::default(), Vec::new(), source.1.load(Ordering::Relaxed));
+        let mut contents = Contents::new(&archive, &source, &mut unpacker);
         let mut member = contents.member(archive.find("CAB-1.resS").expect("holds it"));
         member.range(0, LEN - 1, &mut out).expect("reads");
         assert_eq!(source.1.load(Ordering::Relaxed) - opened, 1, "{packing:?}");
@@ -100,12 +104,13 @@ fn a_file_is_read_from_the_source_at_once_and_the_block_of_its_last_part_no_more
 }
 
 #[test]
-fn an_entry_of_another_archive_that_lies_past_the_end_is_refused() {
-    let [long, short] = [LEN, 10].map(|len| Made::hats(None, &patterned(len, 3)).bytes());
-    let (long, source) = (Archive::read(&&long[..]).expect("reads"), &short[..]);
-    let archive = Archive::read(&source).expect("reads");
-    let entry = long.find("CAB-1.resS").expect("holds it");
-    assert_eq!(Contents::new(&archive, &source).member(entry).range(0, LEN, &mut Vec::new()), Err(Refused::Short));
+fn an_entry_of_another_archive_is_refused() {
+    let bytes = Made::hats(None, &patterned(LEN, 3)).bytes();
+    let source = &bytes[..];
+    let [archive, other] = [(); 2].map(|()| Archive::read(&source).expect("reads"));
+    let (mut unpacker, entry) = (Unpacker::default(), other.find("CAB-1.resS").expect("holds it"));
+    let read = Contents::new(&archive, &source, &mut unpacker).member(entry).range(0, LEN, &mut Vec::new());
+    assert_eq!(read, Err(Refused::Missing("the archive that holds CAB-1.resS".into())));
 }
 
 #[test]
@@ -116,7 +121,8 @@ fn a_damaged_block_is_refused_and_the_others_still_read() {
     bytes[len - 150..].fill(0xff);
     let source = &bytes[..];
     let archive = Archive::read(&source).expect("reads");
-    let (mut contents, mut out) = (Contents::new(&archive, &source), Vec::new());
+    let (mut unpacker, mut out) = (Unpacker::default(), Vec::new());
+    let mut contents = Contents::new(&archive, &source, &mut unpacker);
     let mut member = contents.member(archive.find("CAB-1.resS").expect("holds it"));
     member.range(0, 10, &mut out).expect("reads");
     assert_eq!(member.range(890, 10, &mut out), Err(Refused::Corrupt));
@@ -164,4 +170,11 @@ fn an_archive_whose_parts_do_not_add_up_is_refused() {
     assert_eq!(refused(&with(&good, &block, &41u32.to_be_bytes())), Refused::Malformed("a block's size"));
     assert_eq!(refused(&with(&good, &block, &[39u32.to_be_bytes(), 39u32.to_be_bytes()].concat())), Refused::Malformed("an archive's length"));
     assert_eq!(refused(&with(&good, &[&[0, 0, 0, 2][..], &[0; 8], &size].concat(), &[1, 0])), Refused::Malformed("a count"));
+}
+
+#[test]
+fn a_list_that_takes_far_more_than_it_was_packed_into_is_refused() {
+    let packed = Packing::Lzma.pack(&[0; 1 << 20]);
+    let unpacked = |size| Listing::unpack(&mut Blocks::default(), Some(Codec::Lzma), &packed, size).map(|list| list.len());
+    assert_eq!(unpacked(1 << 20), Err(Refused::Malformed("the size of an archive's list")));
 }

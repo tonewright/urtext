@@ -28,11 +28,10 @@ pub fn tables() -> [u8; 1344] {
     bytes.try_into().expect("all of them")
 }
 
-/// Returns `archive` as one that is scrambled by [`tables`]. Its version and its padding are not used.
+/// Returns `archive` as one that is scrambled by [`tables`]. Of its settings only the codec and the size of a block are used.
 pub fn scrambled(archive: &Archive) -> Vec<u8> {
     let packing = archive.packing.expect("a scrambled archive is packed");
-    let content = archive.files.iter().flat_map(|file| &file.1).copied().collect::<Vec<u8>>();
-    let blocks: Vec<_> = content.chunks(archive.block).map(|block| (block.len() as u32, scramble([&[7; 28][..], &packing.pack(block)].concat(), 36))).collect();
+    let blocks: Vec<_> = archive.content().chunks(archive.block).map(|block| (block.len() as u32, scramble([&[7; 28][..], &packing.pack(block)].concat(), 36))).collect();
     let (mut list, mut at) = (short(archive.files.len() as u32).to_vec(), 0);
     for (name, bytes) in &archive.files {
         let mut held = name.as_bytes().to_vec();

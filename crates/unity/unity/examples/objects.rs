@@ -12,7 +12,7 @@
 use std::error::Error;
 use std::path::Path;
 
-use urtext_unity::{Archive, Contents, OnDisk, Ranges, Refused, ScrambleTables, SerializedFile, Trees, Value};
+use urtext_unity::{archives, Contents, OnDisk, Ranges, Refused, ScrambleTables, SerializedFile, Trees, Unpacker, Value};
 
 const SHOWN: usize = 8;
 
@@ -21,33 +21,23 @@ fn main() -> Result<(), Box<dyn Error>> {
     let path = args.next().ok_or("name a serialized file or an archive")?;
     let id = args.next().map(|id| id.parse()).transpose()?;
     let (disk, trees) = (OnDisk::open(Path::new(&path))?, Trees::default());
-    let archives = archives(&disk)?;
-    if archives.is_empty() {
-        return objects(&mut &disk, &trees, id);
-    }
-    let mut contents = Contents::new(&archives[0], &disk);
+    let tables = std::env::var_os("URTEXT_TABLES").map(std::fs::read_to_string).transpose()?;
+    let tables = tables.map(|text| text.parse::<ScrambleTables>()).transpose()?;
+    let archives = match archives(&disk, tables.as_ref()) {
+        Err(Refused::Magic) => return objects(&mut &disk, &trees, id),
+        archives => archives?,
+    };
+    let mut unpacker = Unpacker::default();
     for archive in &archives {
-        contents.turn_to(archive, &disk);
+        let mut contents = Contents::new(archive, &disk, &mut unpacker);
         for entry in archive.entries() {
-            println!("{}: {} bytes", entry.path, entry.size);
-            if entry.serialized {
+            println!("{}: {} bytes", entry.path(), entry.size());
+            if entry.is_serialized() {
                 objects(&mut contents.member(entry), &trees, id)?;
             }
         }
     }
     Ok(())
-}
-
-// Returns the archives in a file, or none if it is a file of another kind.
-fn archives(disk: &OnDisk) -> Result<Vec<Archive>, Box<dyn Error>> {
-    let mut read = Archive::read(disk).map(|archive| vec![archive]);
-    if let (Err(Refused::Magic), Some(path)) = (&read, std::env::var_os("URTEXT_TABLES")) {
-        read = std::fs::read_to_string(path)?.parse::<ScrambleTables>()?.archives(disk);
-    }
-    match read {
-        Err(Refused::Magic) => Ok(Vec::new()),
-        read => Ok(read?),
-    }
 }
 
 // Lists the objects of a file, or shows the one numbered `id`.

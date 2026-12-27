@@ -6,11 +6,13 @@
 //! ```text
 //! cargo run --release -p urtext-unity --example objects -- <file> [<object's number>]
 //! ```
+//!
+//! If the game scrambled its archives, `URTEXT_TABLES` names the text file that holds the tables, in hexadecimal digits.
 
 use std::error::Error;
 use std::path::Path;
 
-use urtext_unity::{Archive, Contents, OnDisk, Ranges, Refused, SerializedFile, Trees, Value};
+use urtext_unity::{archives, Contents, OnDisk, Ranges, Refused, ScrambleTables, SerializedFile, Trees, Unpacker, Value};
 
 const SHOWN: usize = 8;
 
@@ -19,15 +21,20 @@ fn main() -> Result<(), Box<dyn Error>> {
     let path = args.next().ok_or("name a serialized file or an archive")?;
     let id = args.next().map(|id| id.parse()).transpose()?;
     let (disk, trees) = (OnDisk::open(Path::new(&path))?, Trees::default());
-    let archive = match Archive::read(&disk) {
+    let tables = std::env::var_os("URTEXT_TABLES").map(std::fs::read_to_string).transpose()?;
+    let tables = tables.map(|text| text.parse::<ScrambleTables>()).transpose()?;
+    let archives = match archives(&disk, tables.as_ref()) {
         Err(Refused::Magic) => return objects(&mut &disk, &trees, id),
-        archive => archive?,
+        archives => archives?,
     };
-    let mut contents = Contents::new(&archive, &disk);
-    for entry in archive.entries() {
-        println!("{}: {} bytes", entry.path, entry.size);
-        if entry.serialized {
-            objects(&mut contents.member(entry), &trees, id)?;
+    let mut unpacker = Unpacker::default();
+    for archive in &archives {
+        let mut contents = Contents::new(archive, &disk, &mut unpacker);
+        for entry in archive.entries() {
+            println!("{}: {} bytes", entry.path(), entry.size());
+            if entry.is_serialized() {
+                objects(&mut contents.member(entry), &trees, id)?;
+            }
         }
     }
     Ok(())

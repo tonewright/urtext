@@ -54,8 +54,8 @@ impl Scripts {
     }
 
     fn listed(texts: &[Cow<str>], mut c: Cursor) -> Result<Scripts, Refused> {
-        let count = c.i32()?;
-        let count = usize::try_from(count).ok().filter(|&n| n <= c.left() / ENTRY).ok_or(Refused::Malformed("a count"))?;
+        let count = c.count()?;
+        let count = c.counted(count, ENTRY)?;
         let mut names: Vec<String> = texts.iter().map(|text| text.to_string()).collect();
         // A name is copied for each number used with it, so a few bytes could ask for much. No engine's objects need
         // more.

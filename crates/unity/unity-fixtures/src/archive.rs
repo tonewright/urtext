@@ -36,6 +36,11 @@ impl Archive {
         Archive { packing, block: 256, files: vec![("CAB-1", Serialized::hats(21).bytes()), ("CAB-1.resS", data.to_vec())], ..Archive::default() }
     }
 
+    // The bytes of the files, one after another.
+    pub(crate) fn content(&self) -> Vec<u8> {
+        self.files.iter().flat_map(|file| &file.1).copied().collect()
+    }
+
     /// Returns the archive's bytes.
     pub fn bytes(&self) -> Vec<u8> {
         let codec = match self.packing {
@@ -45,8 +50,7 @@ impl Archive {
             Some(other) => panic!("Unity packs nothing in {other:?}"),
         };
         let pack = |bytes: &[u8]| self.packing.map_or(bytes.to_vec(), |packing| packing.pack(bytes));
-        let content = self.files.iter().flat_map(|file| &file.1).copied().collect::<Vec<u8>>();
-        let blocks: Vec<_> = content.chunks(self.block).enumerate().map(|(n, block)| match self.raw.contains(&n) {
+        let blocks: Vec<_> = self.content().chunks(self.block).enumerate().map(|(n, block)| match self.raw.contains(&n) {
             true => (block.len() as u32, 0, block.to_vec()),
             false => (block.len() as u32, codec, pack(block)),
         }).collect();

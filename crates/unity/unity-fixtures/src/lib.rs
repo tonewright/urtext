@@ -2,17 +2,19 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! Makes Unity's files in memory for tests: type trees, objects stored by them, serialized files, and archives of
-//! files, as the engine writes them.
+//! files, as the engine writes them and as a game scrambles them.
 
 #![warn(missing_debug_implementations)]
 
 mod archive;
 mod object;
+mod scrambled;
 mod serialized;
 mod tree;
 
 pub use archive::Archive;
 pub use object::{object, OBJECT};
+pub use scrambled::{scrambled, tables};
 pub use serialized::{Serialized, Typed};
 pub use tree::{tree, Node};
 pub use urtext_block_fixtures::{patterned, Packing};

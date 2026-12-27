@@ -148,6 +148,12 @@ impl<'a> Cursor<'a> {
     /// Reads a count of elements of at least one byte each. Fails with [`Refused::Malformed`] if fewer bytes are left.
     pub fn count(&mut self) -> Result<usize, Refused> {
         let n = self.i32()?;
-        usize::try_from(n).ok().filter(|&n| n <= self.bytes.len() - self.at).ok_or(Refused::Malformed("a count"))
+        self.counted(usize::try_from(n).map_err(|_| Refused::Malformed("a count"))?, 1)
+    }
+
+    /// Returns `count`, a number of elements of at least `size` bytes each. Fails with [`Refused::Malformed`] if they take
+    /// more bytes than are left.
+    pub fn counted(&self, count: usize, size: usize) -> Result<usize, Refused> {
+        if count > self.left() / size { Err(Refused::Malformed("a count")) } else { Ok(count) }
     }
 }

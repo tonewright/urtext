@@ -2,13 +2,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! What the readers of every engine's files share: a [`Cursor`] over bytes in memory, [`Ranges`] for files read a part
-//! at a time, and [`Refused`], the reasons a file is not read.
+//! at a time, [`Refused`], the reasons a file is not read, and [`unhex`] for the keys a caller spells.
 
 #![warn(missing_debug_implementations)]
 
+mod hex;
 mod reading;
 mod ranges;
 
+pub use hex::unhex;
 pub use reading::Cursor;
 pub use ranges::Ranges;
 

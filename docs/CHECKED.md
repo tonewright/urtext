@@ -26,6 +26,8 @@ programs are not in the repository.
 | Unity's archives of versions 6 to 8, uncompressed and LZ4 | the files packed | those five, packed by rabex | the same |
 | An archive that is one LZMA block | the file packed | one of those five, packed by [liblzma](https://tukaani.org/xz/) | the same |
 | Archives that the engine wrote, version 6, LZ4 and LZMA | rabex, and liblzma for LZMA | four of Unity 5.6 to 2018.4 | the same, and every object in them reads |
+| Scrambled archives, packed in Oodle | [AnimeStudio](https://github.com/Escartem/AnimeStudio) | one file in sixty of the Unity game, and one in ten of its patch | the same |
+| Objects whose files lack their type trees | the length each object should have | the same files, by the trees of those five | every one of a class that a tree was at hand for fits it |
 
 The game's morph targets, materials and shader libraries were read, but not compared with another tool.
 
@@ -39,5 +41,6 @@ The game's morph targets, materials and shader libraries were read, but not comp
 - Shader libraries of 5.5 to 5.8, and the shaders inside any Unreal 5 library.
 - Morph targets packed for the GPU: one of two vertices, of 5.8, was the only one available. A target that packs its own
   movement, as 5.7 can, was not.
+- Scrambled archives packed in LZ4.
 - Unity's archives of versions 7 and 8 that the engine itself wrote.
-- Unity's serialized files that a game wrote in another format than 21, and objects read by another file's type tree.
+- Unity's serialized files of formats 18 to 20 and 22 that the engine wrote.

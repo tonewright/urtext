@@ -19,7 +19,7 @@ on another engine's; a dev-dependency may also use a later layer.
 | `base` | the codecs, and `read-at`, the source of bytes. A crate here has a plain name (`kraken`) and depends on no other |
 | `reading` | what the readers of every engine share: a cursor over bytes, the reasons a file is not read, and one entry to the codecs. A crate here or in an engine's layer is named `urtext-<folder>` |
 | `unreal` | Unreal Engine: names, numbers and strings, paks, IoStore containers, mounting, cooked packages, the fixtures that make each for tests, and `urtext-unreal`, the one crate a host depends on |
-| `unity` | Unity: archives, type trees, serialized files, the fixtures that make each for tests, and `urtext-unity`, the one crate a host depends on |
+| `unity` | Unity: archives, scrambled ones too, type trees, serialized files, the fixtures that make each for tests, and `urtext-unity`, the one crate a host depends on |
 
 Each engine has a layer of its own, after `reading`. `tools` holds what is not a library: the `urtext` program, built on
 `urtext-unreal` alone; `bench`; `given`, which opens a game from command-line options for both; `spoilt` and `fuzz`,
@@ -35,8 +35,8 @@ which run every reader on damaged files; and `checks`.
 - **Never guess.** An unknown version, codec or layout gives an error that names it.
 - **Name no game** or studio in code, tests or comments. A change a game made to a format is a field named for what
   differs. Records of measurements may name a game.
-- **Keys come from the caller.** They are never shipped, written down, printed, logged or guessed. No crate reads
-  another process.
+- **Keys come from the caller**, and so do the tables that a game scrambles its files by. They are never shipped,
+  written down, printed, logged or guessed. No crate reads another process.
 - **A library has no side effects.** It opens no network connection, writes nothing, logs nothing, and reads no setting
   or environment variable. It reads through the source its caller gives.
 - **Measure speed.** A change to what is read or how fast is measured before and after, the digests first

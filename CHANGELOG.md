@@ -4,8 +4,8 @@ Changes that matter to a program that links Urtext, newest first.
 
 ## Not yet released
 
-`urtext-unity` is new. It opens Unity's archives, and reads serialized files and any object in them that has a type
-tree.
+`urtext-unity` is new. It opens Unity's archives, also scrambled ones, and reads serialized files and any object in them
+that has a type tree.
 
 `Codec::Lzma` is new, and links the crate `lzma-rust2`.
 

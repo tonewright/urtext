@@ -5,8 +5,9 @@
 *The game* is Wuthering Waves, an Unreal 4.26 game. *The Unity game* is Zenless Zone Zero, of Unity 2019.4. The other
 files are the test files that [retoc](https://github.com/trumank/retoc) and
 [CUE4Parse](https://github.com/FabianFG/CUE4Parse) keep in their repositories: retoc's are of Unreal 4.27, 5.4, 5.5 and
-5.6, and CUE4Parse's of 5.8. The [benchmark](BENCHMARKS.md#run-it-again) repeats the comparisons of the game's files,
-textures and meshes. The other programs are not in the repository.
+5.6, and CUE4Parse's of 5.8. Four Unity archives are test files of [UnityPy](https://github.com/K0lb3/UnityPy). The
+[benchmark](BENCHMARKS.md#run-it-again) repeats the comparisons of the game's files, textures and meshes. The other
+programs are not in the repository.
 
 | What | Compared with | Files | Result |
 | :--- | :--- | :--- | :--- |
@@ -24,6 +25,7 @@ textures and meshes. The other programs are not in the repository.
 | Serialized files of formats 17 to 22 | the same objects in format 21 | those five, rewritten by rabex | the same |
 | Unity's archives of versions 6 to 8, uncompressed and LZ4 | the files packed | those five, packed by rabex | the same |
 | An archive that is one LZMA block | the file packed | one of those five, packed by [liblzma](https://tukaani.org/xz/) | the same |
+| Archives that the engine wrote, version 6, LZ4 and LZMA | rabex, and liblzma for LZMA | four of Unity 5.6 to 2018.4 | the same, and every object in them reads |
 
 The game's morph targets, materials and shader libraries were read, but not compared with another tool.
 
@@ -37,5 +39,5 @@ The game's morph targets, materials and shader libraries were read, but not comp
 - Shader libraries of 5.5 to 5.8, and the shaders inside any Unreal 5 library.
 - Morph targets packed for the GPU: one of two vertices, of 5.8, was the only one available. A target that packs its own
   movement, as 5.7 can, was not.
-- Unity's archives that the engine itself wrote.
+- Unity's archives of versions 7 and 8 that the engine itself wrote.
 - Unity's serialized files that a game wrote in another format than 21, and objects read by another file's type tree.

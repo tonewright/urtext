@@ -1,0 +1,22 @@
+[package]
+name = "urtext-serialized"
+version.workspace = true
+edition.workspace = true
+description = "Unity's serialized files: the objects each holds, their types and the files they refer to"
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+# Reads each number, checked, and says why a file is refused.
+urtext-cursor.workspace = true
+# The type trees a file holds.
+urtext-trees.workspace = true
+
+[dev-dependencies]
+# Makes the files its tests read.
+urtext-unity-fixtures.workspace = true
+
+[lints]
+workspace = true

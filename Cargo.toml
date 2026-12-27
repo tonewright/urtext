@@ -52,7 +52,11 @@ urtext-mounted = { path = "crates/unreal/mounted" }
 urtext-names = { path = "crates/unreal/names" }
 urtext-packages = { path = "crates/unreal/packages" }
 urtext-pak = { path = "crates/unreal/pak" }
+urtext-serialized = { path = "crates/unity/serialized" }
 urtext-shaders = { path = "crates/unreal/shaders" }
+urtext-trees = { path = "crates/unity/trees" }
+urtext-unity = { path = "crates/unity/unity" }
+urtext-unity-fixtures = { path = "crates/unity/unity-fixtures" }
 urtext-unreal = { path = "crates/unreal/unreal" }
 urtext-unreal-fixtures = { path = "crates/unreal/unreal-fixtures" }
 

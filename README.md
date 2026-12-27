@@ -111,9 +111,8 @@ Run one from a checkout. `URTEXT_KEYS` holds the game's keys, separated by space
 
 ```sh
 cargo run --release -p urtext-unreal --example texture -- Game/Content/Paks /Game/Characters/T_Hair_D hair.dds
+cargo doc --locked -p urtext-unreal --no-deps --open # the API reference
 ```
-
-`cargo doc --locked -p urtext-unreal --no-deps --open` opens the API reference.
 
 ### Requirements
 
@@ -138,6 +137,9 @@ Other versions are tested only on files the tests make. [CHECKED](docs/CHECKED.m
 with. Packages inside a container are read from 4.26 on. Compression can be Oodle (Kraken, Mermaid, Selkie, Leviathan),
 LZ4, Zlib, Gzip or Zstandard.
 
+Unity has begun: [`urtext-unity`](crates/unity/unity) reads the objects of serialized files of Unity 5.5 to 6.4 by their
+type trees, but not yet the archives that games pack them in.
+
 It does not read:
 
 - animations, sounds, virtual textures, and cube, array and volume textures;
@@ -150,9 +152,8 @@ It does not read:
 - paks older than Unreal 4.20's (version 5) or after version 12, paks with a frozen index, IoStore tables after version
   9, Oodle's older codecs, and `.usmap` files compressed with Brotli.
 
-It does not write paks, PNG or glTF. [CUE4Parse](https://github.com/FabianFG/CUE4Parse) reads more kinds of asset, from
-.NET. [repak](https://github.com/trumank/repak) and [retoc](https://github.com/trumank/retoc) write paks and IoStore
-containers, from Rust.
+It does not write paks, PNG or glTF. [CUE4Parse](https://github.com/FabianFG/CUE4Parse) reads more kinds of asset.
+[repak](https://github.com/trumank/repak) writes paks, and [retoc](https://github.com/trumank/retoc) containers.
 
 ## Speed
 
@@ -196,5 +197,4 @@ here](docs/DESIGN.md#what-belongs-in-urtext) before a larger change. Report a se
 
 ## Licence
 
-[GPL-3.0-or-later](LICENSE). [NOTICES](NOTICES.md) lists the work Urtext derives from. Unreal Engine and Oodle are
-trademarks of Epic Games, which has no part in Urtext.
+[GPL-3.0-or-later](LICENSE). [NOTICES](NOTICES.md) lists the work Urtext derives from, and whose trademarks it names.

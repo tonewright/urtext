@@ -31,6 +31,8 @@ The readers of these formats were written from what these projects show, and con
   and materials; and the structs the engine writes in a binary format of their own.
 - **CUE4Parse and [retoc](https://github.com/trumank/retoc)** (MIT licence): IoStore tables, the packages and shader
   libraries inside them, and Unreal 5's `.uasset`.
+- **[rabex](https://crates.io/crates/rabex)** (MIT or Apache-2.0 licence): Unity's serialized files and type trees, and
+  the names every engine holds, listed in `src/names.rs` of [`crates/unity/trees`](crates/unity/trees).
 
 ## Dependencies
 

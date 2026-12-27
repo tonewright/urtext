@@ -204,6 +204,8 @@ dependencies = [
  "urtext-packages",
  "urtext-pak",
  "urtext-shaders",
+ "urtext-unity",
+ "urtext-unity-fixtures",
  "urtext-unreal",
  "urtext-unreal-fixtures",
 ]
@@ -236,6 +238,9 @@ dependencies = [
 [[package]]
 name = "urtext-cursor"
 version = "0.1.0"
+dependencies = [
+ "read-at",
+]
 
 [[package]]
 name = "urtext-fields"
@@ -332,6 +337,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "urtext-serialized"
+version = "0.1.0"
+dependencies = [
+ "urtext-cursor",
+ "urtext-trees",
+]
+
+[[package]]
 name = "urtext-shaders"
 version = "0.1.0"
 dependencies = [
@@ -340,6 +353,27 @@ dependencies = [
  "urtext-fields",
  "urtext-ids",
 ]
+
+[[package]]
+name = "urtext-trees"
+version = "0.1.0"
+dependencies = [
+ "urtext-cursor",
+]
+
+[[package]]
+name = "urtext-unity"
+version = "0.1.0"
+dependencies = [
+ "read-at",
+ "urtext-cursor",
+ "urtext-serialized",
+ "urtext-trees",
+]
+
+[[package]]
+name = "urtext-unity-fixtures"
+version = "0.1.0"
 
 [[package]]
 name = "urtext-unreal"

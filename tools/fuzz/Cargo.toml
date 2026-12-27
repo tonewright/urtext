@@ -94,3 +94,10 @@ path = "targets/shader.rs"
 test = false
 doc = false
 bench = false
+
+[[bin]]
+name = "serialized"
+path = "targets/serialized.rs"
+test = false
+doc = false
+bench = false

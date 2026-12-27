@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+use read_at::ReadAt;
+
 use crate::Refused;
 
 /// A file that can be read a part at a time, such as an entry of a pak or bytes in memory.
@@ -18,15 +20,15 @@ pub trait Ranges {
     fn range(&mut self, from: u64, len: usize, out: &mut Vec<u8>) -> Result<(), Refused>;
 }
 
-impl Ranges for &[u8] {
+/// The whole of a source, such as a file on disk or bytes in memory.
+impl<S: ReadAt + ?Sized> Ranges for &S {
     fn len(&self) -> u64 {
-        <[u8]>::len(self) as u64
+        ReadAt::len(*self)
     }
 
     fn range(&mut self, from: u64, len: usize, out: &mut Vec<u8>) -> Result<(), Refused> {
-        let end = from.checked_add(len as u64).filter(|&end| end <= <[u8]>::len(self) as u64).ok_or(Refused::Short)?;
-        out.clear();
-        out.extend_from_slice(&self[from as usize..end as usize]);
-        Ok(())
+        from.checked_add(len as u64).filter(|&end| end <= ReadAt::len(*self)).ok_or(Refused::Short)?;
+        out.resize(len, 0);
+        Ok(self.read_at(from, out)?)
     }
 }

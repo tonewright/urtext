@@ -1,0 +1,12 @@
+[package]
+name = "urtext-unity-fixtures"
+version.workspace = true
+edition.workspace = true
+description = "Unity's files made in memory for tests"
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true

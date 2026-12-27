@@ -136,3 +136,17 @@ path = "targets/layouts.rs"
 test = false
 doc = false
 bench = false
+
+[[bin]]
+name = "model"
+path = "targets/model.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "skeleton"
+path = "targets/skeleton.rs"
+test = false
+doc = false
+bench = false

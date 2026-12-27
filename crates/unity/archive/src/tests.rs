@@ -104,6 +104,40 @@ fn a_file_is_read_from_the_source_at_once_and_the_block_of_its_last_part_no_more
 }
 
 #[test]
+fn parts_of_two_blocks_by_turns_read_each_block_once() {
+    for packing in PACKINGS.into_iter().flatten() {
+        let content = patterned(LEN, 3);
+        let bytes = Made { block: 200, ..Made::hats(Some(packing), &content) }.bytes();
+        let source = Counted(&bytes, AtomicUsize::new(0));
+        let archive = Archive::read(&source, &mut Unpacker::default()).expect("reads");
+        let (mut unpacker, mut out, opened) = (Unpacker::default(), Vec::new(), source.1.load(Ordering::Relaxed));
+        let mut contents = Contents::new(&archive, &source, &mut unpacker);
+        let mut member = contents.member(archive.find("CAB-1.resS").expect("holds it"));
+        for from in [0, LEN - 1].repeat(5) {
+            member.range(from as u64, 1, &mut out).expect("reads");
+            assert_eq!(out, content[from..][..1]);
+        }
+        assert_eq!(source.1.load(Ordering::Relaxed) - opened, 2, "{packing:?}");
+        assert!((201..=400).contains(&unpacker.decoded()), "{packing:?}: each block once, the last a short one");
+    }
+}
+
+#[test]
+fn a_kept_block_within_a_longer_part_is_not_decoded_again() {
+    let content = patterned(LEN, 3);
+    let good = Made { block: 200, ..Made::hats(Some(Packing::Lz4), &content) }.bytes();
+    let archive = Archive::read(&&good[..], &mut Unpacker::default()).expect("reads");
+    let (entry, mut unpacker, mut out) = (archive.find("CAB-1.resS").expect("holds it"), Unpacker::default(), Vec::new());
+    let kept = archive.holding(entry.file.at + 500);
+    let mut damaged = good.clone();
+    damaged[archive.blocks[kept].stored as usize..archive.blocks[kept + 1].stored as usize].fill(0xff);
+    let mut read = |source: &[u8], from: u64, len: usize, unpacker: &mut Unpacker| Contents::new(&archive, &source, unpacker).member(entry).range(from, len, &mut out).map(|()| out.clone());
+    assert!(read(&damaged, 0, LEN, &mut Unpacker::default()).is_err());
+    read(&good, 500, 1, &mut unpacker).expect("reads");
+    assert_eq!(read(&damaged, 0, LEN, &mut unpacker), Ok(content));
+}
+
+#[test]
 fn an_entry_of_another_archive_is_refused() {
     let bytes = Made::hats(None, &patterned(LEN, 3)).bytes();
     let source = &bytes[..];

@@ -5,8 +5,9 @@ use std::sync::LazyLock;
 
 use urtext_cursor::sealed;
 use urtext_unity::files::{archives, Archive, Contents, Ranges, SerializedFile, Unpacker};
-use urtext_unity::{Indexer, Kind, Page, ReadAt, Refused, ScrambleTables, Struct, Trees, Value, Wanted, Worker};
-use urtext_unity_fixtures::tables;
+use urtext_unity::assets::{Attribute, Data};
+use urtext_unity::{Hash128, Indexer, Kind, Mesh, Page, ReadAt, Refused, ScrambleTables, SkinnedRenderer, Struct, Trees, Value, Wanted, Worker};
+use urtext_unity_fixtures::{tables, MODEL};
 
 const MOST: u64 = 1 << 20;
 
@@ -79,6 +80,54 @@ pub fn layouts(input: &[u8]) -> bool {
     let (Ok(text), trees) = (std::str::from_utf8(input), Trees::default()) else { return false };
     let Ok(supplied) = trees.supply(text) else { return false };
     supplied.iter().for_each(|layout| assert!(restated(&trees, &layout.kind)));
+    true
+}
+
+/// Reads the skeleton of every skinned renderer in a serialized file of a scene or in an archive, and finds its bones again by their paths.
+pub fn skeleton(input: &[u8]) -> bool {
+    let trees = Trees::default();
+    trees.supply(MODEL).expect("are layouts");
+    let (indexer, mut worker) = (Indexer::new(Wanted::new(SkinnedRenderer::CLASSES.iter().copied())).with_trees(trees), Worker::default());
+    let Ok(page) = indexer.page("level0", &input, &mut worker) else { return false };
+    let game = indexer.game(vec![(input, page)]).expect("is of its size");
+    let mut read = false;
+    for asset in game.catalogue().assets().take(8) {
+        let Ok(file) = game.open(asset.file, &mut worker) else { continue };
+        let Ok(loaded) = game.load(&file, asset.id, &mut worker) else { continue };
+        let Some(renderer) = loaded.fields().ok().and_then(|object| SkinnedRenderer::read(&object).ok()?) else { continue };
+        let Ok((skeleton, joints)) = game.skeleton(&file, &renderer.bones, &mut worker) else { continue };
+        assert_eq!(joints.len(), renderer.bones.len());
+        assert!(skeleton.joints().iter().enumerate().all(|(n, joint)| joint.parent.is_none_or(|parent| (parent as usize) < n)));
+        assert_eq!(skeleton.joints_of(&[0, 1, 0xdead]).len(), 3);
+        read = true;
+    }
+    read
+}
+
+/// Runs the readers of a mesh and of a skinned renderer over an object's bytes, and reads everything in what they give.
+pub fn model(input: &[u8]) -> bool {
+    static TREES: LazyLock<Trees> = LazyLock::new(|| {
+        let trees = Trees::default();
+        trees.supply(MODEL).expect("are layouts");
+        trees
+    });
+    let Some((&class, bytes)) = input.split_first() else { return false };
+    let Some(tree) = TREES.get(&Kind::new(class.into(), Hash128([class; 16]))) else { return false };
+    let Ok(object) = tree.object(bytes) else { return false };
+    let mesh = Mesh::read(&object);
+    let Ok(Some(mesh)) = mesh else { return matches!(SkinnedRenderer::read(&object), Ok(Some(_))) };
+    mesh.sections.iter().filter_map(|section| mesh.indices(section).ok()).for_each(|indices| assert_eq!(indices.len(), indices.count()));
+    mesh.shapes.iter().flat_map(|shape| &shape.frames).for_each(|frame| assert_eq!(frame.len(), frame.iter().count()));
+    let held = if let Data::Held(bytes) = mesh.data { bytes } else { bytes };
+    let Ok(vertices) = mesh.vertices(held) else { return true };
+    let count = vertices.count();
+    for n in (0..count.min(1000)).chain([count, u32::MAX]) {
+        let attributes = [Attribute::Position, Attribute::Tangent, Attribute::Colour, Attribute::Uv(7), Attribute::Weights, Attribute::Bones];
+        for channel in attributes.into_iter().filter_map(|attribute| vertices.channel(attribute)) {
+            assert_eq!(channel.floats(n).is_some(), n < count);
+        }
+        assert!(vertices.influences(n).count() <= 4);
+    }
     true
 }
 

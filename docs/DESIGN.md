@@ -62,7 +62,8 @@ Taking a header and bytes separately would let a host pair one package with anot
 
 **Properties borrow their names from the package; assets own theirs.** One object can hold hundreds of thousands of
 names, and a string for each took half the time of reading it. A material or a skeleton is small, and is often kept
-after its package is closed.
+after its package is closed. A Unity mesh borrows its names, indices and blend shapes from the object's bytes, as they
+are most of it.
 
 **Types that a reader returns can gain fields**, so they are `#[non_exhaustive]`. `Departures`, which a host fills in,
 is not: a new field then shows up in every host that lists them all.
@@ -119,14 +120,29 @@ too, as the engine does not make that hash from the tree alone.
 
 **A layout that no file holds comes from the caller**, as text, and counts for one class and hash only. An update that
 changes the class changes the hash, so its objects are then refused and not misread. The engine makes the hash from the
-names, types, sizes, versions, padding and order of the fields, so Urtext computes it and says whether the two agree. The hash does not
-cover which field lies in which. A layout that does not agree is still used, as the caller may know the types and not
-each name. A page of the index notes the layouts it was read by, and is read again when others are supplied. None is
-shipped: a layout that a game changed belongs to that game.
+names, types, sizes, versions, padding and order of the fields, so Urtext computes it and says whether the two agree.
+The hash does not cover which field lies in which. A layout that does not agree is still used, as the caller may know
+the types and not each name. A page of the index notes the layouts it was read by, and is read again when others are
+supplied. None is shipped: a layout that a game changed belongs to that game.
 
 **A Unity object is checked whole, then read as it is asked for.** `Tree::object` passes over every byte once, so a
 wrong tree or a damaged object is refused there, and no value read later can fail. Building every value first took
 several times as long, and most programs want a few fields and the bytes of one long array.
+
+**A Unity mesh is read by the version of its type.** The engine numbers the formats of vertices, and Unity 2019 gave the
+numbers other meanings. It raised the version of `VertexData` with them, which the type tree states, so the reader goes
+by that and not by the engine's name, which a game can strip. Another version is refused.
+
+**A mesh does not name its bones; the scene does.** A mesh holds the CRC-32 of each bone's path from the root of its
+model, and a renderer refers to the bones as objects of the scene. `Game::skeleton` reads the names of those and of the
+joints above, and `Skeleton::joints_of` finds the bones of a mesh among them by their hashes. A path does not say which
+joint is the model's root, so it takes the one below which the most bones are found. Many renderers name no mesh, as the
+game sets it while it runs, and the hashes are then the only tie.
+
+**A thread keeps the last 16 blocks it decoded a part of**, up to 4 MB or one larger block. The objects of one skeleton
+lie in a few blocks by turns, and decoding a block anew for each took about five times as long. The next block takes the
+place of those whose archive is closed, so a program that reads one archive after another keeps the blocks of one. A
+small file can hold two blocks that are too large to be kept together, so `Game::skeleton` bounds what it decodes.
 
 **An archive's layout is found by its length, not by the engine's version.** A Unity archive says in a flag that its
 blocks are padded, but older engines meant encryption by the same flag, and games strip the engine's version. The

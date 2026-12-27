@@ -10,11 +10,13 @@
 //! If the game scrambled its archives, `URTEXT_TABLES` names the text file that holds the tables, in hexadecimal digits. If its
 //! files lack type trees, `URTEXT_LAYOUTS` names one that holds them, in the form of `Trees::supply`.
 
+mod supplied;
+
 use std::error::Error;
 use std::path::Path;
 
 use urtext_unity::files::{archives, Contents, Ranges, SerializedFile, Unpacker};
-use urtext_unity::{OnDisk, Refused, ScrambleTables, Trees, Value};
+use urtext_unity::{OnDisk, Refused, Trees, Value};
 
 const SHOWN: usize = 8;
 
@@ -23,17 +25,8 @@ fn main() -> Result<(), Box<dyn Error>> {
     let path = args.next().ok_or("name a serialized file or an archive")?;
     let id = args.next().map(|id| id.parse()).transpose()?;
     let (disk, trees) = (OnDisk::open(Path::new(&path))?, Trees::default());
-    let tables = std::env::var_os("URTEXT_TABLES").map(std::fs::read_to_string).transpose()?;
-    let tables = tables.map(|text| text.parse::<ScrambleTables>()).transpose()?;
-    if let Some(layouts) = std::env::var_os("URTEXT_LAYOUTS") {
-        for layout in trees.supply(&std::fs::read_to_string(layouts)?)? {
-            println!("class {}: {}", layout.kind.class, match layout.matches_hash {
-                Some(true) => "has the engine's hash",
-                Some(false) => "has not the engine's hash",
-                None => "is of a script, whose hash cannot be checked",
-            });
-        }
-    }
+    let tables = supplied::tables()?;
+    supplied::layouts(&trees)?;
     let mut unpacker = Unpacker::default();
     let archives = match archives(&disk, tables.as_ref(), &mut unpacker) {
         Err(Refused::Magic) => return objects(&mut &disk, &trees, id),

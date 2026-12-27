@@ -107,6 +107,11 @@ impl<'v> Struct<'v> {
         self.from.tree.type_of(self.node)
     }
 
+    /// The version of the struct's type, which the engine raises when it stores the same fields in another way.
+    pub fn version(&self) -> u16 {
+        self.from.tree.version_of(self.node)
+    }
+
     /// Returns the value of the field named `name`. It passes over the fields before it, so read many fields of a large
     /// object by [`Struct::fields`].
     pub fn get(&self, name: &str) -> Option<Value<'v>> {

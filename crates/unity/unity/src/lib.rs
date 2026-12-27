@@ -12,7 +12,10 @@
 //! 2. [`Indexer::game`] makes a [`Game`] of the pages. Its [`Catalogue`] lists the assets.
 //! 3. [`Game::open`] opens the file that holds an asset, and [`Game::load`] reads the asset. [`Game::follow`] finds the object
 //!    that a [`Reference`] refers to, and [`Game::stream`] reads the large data that an object keeps in a file of its own.
-//! 4. Save [`Page::bytes`] of each file and [`Trees::bytes`]. The next time, only files that changed are read again. Every
+//! 4. [`Mesh::read`], [`SkinnedRenderer::read`], [`Transform::read`] and [`GameObject::read`] each read an object of their class
+//!    from its [fields](Loaded::fields). [`Game::fetch`] reads the vertices of a mesh, and [`Game::skeleton`] the bones of a
+//!    renderer.
+//! 5. Save [`Page::bytes`] of each file and [`Trees::bytes`]. The next time, only files that changed are read again. Every
 //!    file is, if the trees are lost.
 //!
 //! To read one file alone:
@@ -33,6 +36,7 @@ pub mod files;
 mod game;
 mod index;
 mod indexer;
+mod joints;
 mod opened;
 mod worker;
 
@@ -41,10 +45,16 @@ pub use index::{Asset, Catalogue, FileId, Page, Wanted};
 pub use indexer::Indexer;
 pub use opened::Opened;
 pub use read_at::{OnDisk, ReadAt};
+pub use urtext_assets::{GameObject, Mesh, Skeleton, SkinnedRenderer, Transform};
 pub use urtext_cursor::Refused;
 pub use urtext_scrambled::{NotTables, ScrambleTables};
 pub use urtext_trees::{Array, Fields, Hash128, Items, Kind, NotLayouts, Reference, Struct, Supplied, Tree, Trees, Value};
 pub use worker::Worker;
+
+/// The parts of a [`Mesh`] and a [`Skeleton`].
+pub mod assets {
+    pub use urtext_assets::{Attribute, Channel, Data, Frame, Influence, Joint, Moved, NumberFormat, Pose, Section, Shape, Topology, Vertices};
+}
 
 #[cfg(test)]
 mod tests;

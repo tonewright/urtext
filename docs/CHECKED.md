@@ -31,6 +31,9 @@ programs are not in the repository.
 | Objects whose files lack their type trees | the length each object should have | the same files, by the trees of those five | every one of a class that a tree was at hand for fits it |
 | The hash of a type tree | the hash that the file states | every tree of that game without a script | the same |
 | Supplied layouts of mesh filters, mesh renderers and skinned renderers | the length of each object, and what its references lead to | all of that game's; references, one object in forty | every object fits, and each reference that was found leads to an object of its class. Only that of mesh filters has the hash that the file states |
+| Unity's meshes: vertices, indices, weights, bind poses, bones and blend shapes | AnimeStudio | 2,808 of that game, among them its characters | the same |
+| Where the streams of a mesh's vertices lie | the size of the vertices | every mesh of that game | exact, but for one compressed mesh, which is refused |
+| The bones found by their paths | the bones that the renderer names | the skinned renderers of that game that name a mesh, one in ten | the same for 98 in 100. The others lack bones in the scene, or have two of one path |
 
 The game's morph targets, materials and shader libraries were read, but not compared with another tool.
 
@@ -45,12 +48,14 @@ The game's morph targets, materials and shader libraries were read, but not comp
 - Morph targets packed for the GPU: one of two vertices, of 5.8, was the only one available. A target that packs its own
   movement, as 5.7 can, was not.
 - Scrambled archives packed in LZ4.
+- Meshes of Unity 2020 and later, and a mesh with normals, tangents or colours in signed or integer formats.
 - Unity's archives of versions 7 and 8 that the engine itself wrote.
 - Unity's serialized files of formats 18 to 20 and 22 that the engine wrote.
 
 ## Not read
 
 - Animations, sounds, virtual textures, and cube, array and volume textures.
+- Unity's meshes before 2019, compressed meshes, and the fifth and later bones of a vertex.
 - Nanite's own geometry: a Nanite mesh is marked as one and gives its fallback mesh.
 - Static meshes that the wind moves (SpeedTree), and the vertex colours of skeletal meshes.
 - The shader maps inside an Unreal 5 material.

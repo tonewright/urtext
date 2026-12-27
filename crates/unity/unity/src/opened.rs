@@ -5,7 +5,9 @@ use std::fmt;
 use std::sync::Arc;
 
 use urtext_archive::Archive;
+use urtext_cursor::Refused;
 use urtext_serialized::SerializedFile;
+use urtext_trees::Reference;
 
 use crate::FileId;
 
@@ -41,6 +43,11 @@ impl Opened {
     /// The file's name.
     pub fn name(&self) -> &str {
         &self.at.name
+    }
+
+    // The name of the file that `to`, a reference in this one, leads to.
+    pub(crate) fn names(&self, to: Reference) -> Result<&str, Refused> {
+        if to.file == 0 { Ok(self.name()) } else { self.file.external(to.file).ok_or(Refused::Malformed("the file of a reference")) }
     }
 
     /// The file's objects, and the files it refers to.

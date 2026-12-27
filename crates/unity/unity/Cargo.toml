@@ -17,6 +17,8 @@ read-at.workspace = true
 urtext-archive.workspace = true
 # The archives that a game scrambled.
 urtext-scrambled.workspace = true
+# The meshes, and what draws them.
+urtext-assets.workspace = true
 # How a file is read by range, and why one is not.
 urtext-cursor.workspace = true
 # The objects of a file.

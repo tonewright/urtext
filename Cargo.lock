@@ -260,6 +260,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "urtext-assets"
+version = "0.1.0"
+dependencies = [
+ "crc32fast",
+ "urtext-cursor",
+ "urtext-trees",
+ "urtext-unity-fixtures",
+]
+
+[[package]]
 name = "urtext-block-fixtures"
 version = "0.1.0"
 dependencies = [
@@ -427,6 +437,7 @@ dependencies = [
  "cityhasher",
  "read-at",
  "urtext-archive",
+ "urtext-assets",
  "urtext-cursor",
  "urtext-scrambled",
  "urtext-serialized",

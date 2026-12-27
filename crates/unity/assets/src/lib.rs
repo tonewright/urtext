@@ -1,0 +1,33 @@
+// SPDX-FileCopyrightText: 2026 stringwright
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! Unity's assets, read from the fields that a type tree gives an object.
+//!
+//! An asset borrows what it can from the object's bytes. Its largest part, such as the vertices of a [`Mesh`], is its
+//! [`Data`], which often lies in another file of the game.
+
+#![warn(missing_debug_implementations)]
+
+mod channel;
+mod data;
+mod fields;
+mod mesh;
+mod object;
+mod renderer;
+mod shape;
+mod skeleton;
+mod transform;
+mod vertices;
+
+pub use channel::{Channel, NumberFormat};
+pub use data::Data;
+pub use mesh::{Mesh, Section, Topology};
+pub use object::GameObject;
+pub use renderer::SkinnedRenderer;
+pub use shape::{Frame, Moved, Shape};
+pub use skeleton::{Joint, Skeleton};
+pub use transform::{Pose, Transform};
+pub use vertices::{Attribute, Influence, Vertices};
+
+#[cfg(test)]
+mod tests;

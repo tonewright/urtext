@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
 
 use read_at::{Ahead, ReadAt};
@@ -9,7 +9,7 @@ use urtext_archive::{Archive, Contents, Unpacker};
 use urtext_cursor::{sealed, Ranges, Refused};
 use urtext_scrambled::ScrambleTables;
 use urtext_serialized::{Object, SerializedFile};
-use urtext_trees::{Hash128, Kind, Reference, Tree, Trees, Value};
+use urtext_trees::{Missed, Reference, Tree, Trees, Value};
 
 use super::page::{FORM, MARK};
 use super::{named, Page, Wanted};
@@ -24,8 +24,7 @@ const RAW: [&str; 2] = [".resS", ".resource"];
 // The tables of a page, while it is written.
 #[derive(Default)]
 pub(crate) struct Draft {
-    // The kinds of which no file held a tree, each with what was used instead.
-    lacked: BTreeMap<Kind, Hash128>,
+    missed: BTreeSet<Missed>,
     unread: Vec<u8>,
     archives: Vec<u8>,
     files: Vec<u8>,
@@ -120,11 +119,9 @@ impl Draft {
     }
 
     fn tree(&mut self, file: &SerializedFile, held: &Object, trees: &Trees) -> Option<Arc<Tree>> {
-        let kind = file.kinds()[held.kind as usize];
-        if let Some(instead) = Some(held.kind).filter(|&kind| !file.is_own(kind)).and_then(|_| trees.instead(&kind)) {
-            self.lacked.insert(kind, instead);
-        }
-        file.tree(held.kind, trees).ok()
+        let (tree, missed) = file.look_up(held.kind, trees);
+        self.missed.extend(missed);
+        tree
     }
 
     fn paths(&mut self, file: &SerializedFile, source: &mut dyn Ranges, trees: &Trees) -> Result<HashMap<i64, String>, Refused> {
@@ -152,12 +149,12 @@ impl Draft {
         if i32::try_from(self.text.len()).is_err() {
             return Err(Refused::unsupported("a file with more than 2 GB of names"));
         }
-        let (mut classes, mut lacked) = (Vec::new(), Vec::new());
+        let (mut classes, mut missed) = (Vec::new(), Vec::new());
         wanted.classes.iter().for_each(|class| classes.extend(class.to_le_bytes()));
-        self.lacked.iter().for_each(|(kind, instead)| lacked.extend([&kind.to_bytes()[..], &instead.0].concat()));
+        self.missed.iter().for_each(|note| missed.extend(note.to_bytes()));
         let tables = [
             (&classes[..], 4),
-            (&lacked, Page::LACKED),
+            (&missed, Missed::SIZE),
             (loose.as_bytes(), 1),
             (&self.unread, 4),
             (&self.archives, Page::ARCHIVE),

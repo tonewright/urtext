@@ -100,7 +100,7 @@ fn a_page_is_current_while_the_layouts_it_was_read_by_are_the_ones_supplied() {
         trees.supply(text).expect("is a layout");
         trees
     };
-    let (right, wrong) = (supplied(&right), supplied(&right.replace("m_Name", "m_Title")));
+    let (right, wrong) = (supplied(&right), supplied(&right.replace("m_Name", "m_Nome")));
     for (trees, name) in [(&right, "Cap"), (&wrong, "")] {
         let page = page_of("level0", &bytes, &wanted, trees).expect("reads");
         assert_eq!(catalogue(&[&page]).asset(0).map(shown), Some((-4, 28, name, "")));
@@ -161,8 +161,8 @@ fn a_saved_page_comes_back_and_one_that_does_not_add_up_is_refused() {
 fn a_page_that_changes_has_a_new_form() {
     let mut damaged = Serialized::hats(21).bytes();
     damaged[8..12].copy_from_slice(&99u32.to_be_bytes());
-    let made = Archive { backwards: true, ..Archive::of(vec![("CAB-1", damaged), ("CAB-2", Serialized::hats(21).bytes())]) };
-    assert_eq!((FORM, cityhasher::hash::<u64>(page("a.bundle", &made.bytes()).bytes())), (3, 5_059_041_758_144_622_977));
+    let made = Archive { backwards: true, ..Archive::of(vec![("CAB-0", Serialized { trees: false, ..Serialized::hats(21) }.bytes()), ("CAB-1", damaged), ("CAB-2", Serialized::hats(21).bytes())]) };
+    assert_eq!((FORM, cityhasher::hash::<u64>(page("a.bundle", &made.bytes()).bytes())), (3, 7_369_131_267_270_562_985));
 }
 
 #[test]

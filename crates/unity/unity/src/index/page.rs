@@ -6,7 +6,7 @@ use std::ops::Range;
 use std::sync::Arc;
 
 use urtext_cursor::{unsealed, Cursor, Refused};
-use urtext_trees::{Kind, Trees};
+use urtext_trees::{Missed, Trees};
 
 use super::Wanted;
 
@@ -24,7 +24,7 @@ pub struct Page {
     source: u64,
     paths: bool,
     classes: Table,
-    lacked: Table,
+    missed: Table,
     // The file's name, unless it holds archives.
     loose: Table,
     unread: Table,
@@ -55,8 +55,6 @@ impl fmt::Debug for Page {
 }
 
 impl Page {
-    // A kind of which no file held a tree, and the digest of the one supplied, or zeros.
-    pub(crate) const LACKED: usize = Kind::SIZE + 16;
     // An archive: the offset where it begins, and the number of the page's files up to its last.
     pub(crate) const ARCHIVE: usize = 8 + 4;
     // A file: the hash of its name, and the number of the page's assets up to its last.
@@ -83,7 +81,7 @@ impl Page {
             source,
             paths,
             classes: table(4)?,
-            lacked: table(Page::LACKED)?,
+            missed: table(Missed::SIZE)?,
             loose: table(1)?,
             unread: table(4)?,
             archives: table(Page::ARCHIVE)?,
@@ -119,11 +117,8 @@ impl Page {
 
     pub(crate) fn is_current(&self, wanted: &Wanted, trees: &Trees) -> bool {
         let classes = self.held(self.classes, 4).as_chunks().0.iter().map(|&class| i32::from_le_bytes(class));
-        let same = |row: &[u8; Page::LACKED]| {
-            let (kind, instead) = row.split_first_chunk().expect("holds a kind");
-            trees.instead(&Kind::from_bytes(kind)).is_some_and(|now| now.0 == *instead)
-        };
-        self.paths == wanted.paths && classes.eq(wanted.classes.iter().copied()) && self.held(self.lacked, Page::LACKED).as_chunks().0.iter().all(same)
+        let mut missed = self.held(self.missed, Missed::SIZE).as_chunks().0.iter().map(Missed::from_bytes);
+        self.paths == wanted.paths && classes.eq(wanted.classes.iter().copied()) && missed.all(|note| note.is_current(trees))
     }
 
     pub(crate) fn sum(&self) -> u32 {

@@ -34,7 +34,7 @@ fn a_layout_reads_as_the_tree_it_was_written_from() {
     let text = trees.layout(&KIND).expect("can be stated");
     assert!(text.starts_with(&format!("{KIND} Hat\n  m_Name: string\n    Array: Array, aligned\n      size: int\n")), "{text}");
     let again = supplied(&format!("\u{feff}# Worn.\n\n{}", text.replacen('\n', "\r\n  # Its fields.\r\n\r\n", 1)));
-    assert!(held(&again).is_same(&held(&trees)));
+    assert_eq!(again.supply(&text).map(|supplied| supplied[0].matches_hash), Ok(None));
     assert_eq!((again.layout(&KIND), again.is_empty(), again.bytes()), (Some(text), true, Trees::default().bytes()));
     let bytes = object(b"Fedora");
     assert_eq!(held(&again).object(&bytes).map(|hat| hat.fields().count()), held(&trees).object(&bytes).map(|hat| hat.fields().count()));
@@ -52,7 +52,16 @@ fn a_tree_that_the_text_cannot_state_has_no_layout() {
     }
 }
 
-// A class that no game changed, with the hash the engine gave it.
+#[test]
+fn a_tree_that_repeats_a_long_name_has_no_layout() {
+    let long = "x".repeat(4000).leak();
+    let nodes = |count| [&[Node::new(0, "Hat", "Base", -1)][..], &vec![Node::new(1, "int", long, 4); count]].concat();
+    // One long name is written once for each node here, so the text would be hundreds of times the tree.
+    assert_eq!(kept(&nodes(300)).layout(&KIND), None);
+    assert!(kept(&[&OBJECT[..], &nodes(1)[1..]].concat()).layout(&KIND).is_some());
+}
+
+// Two classes that no game changed, with the hashes the engine gave them.
 const FILTER: &str = "33 9d1630b1d7e3bc24abe46e5860a2a179 MeshFilter
   m_GameObject: PPtr<GameObject>
     m_FileID: int
@@ -62,13 +71,24 @@ const FILTER: &str = "33 9d1630b1d7e3bc24abe46e5860a2a179 MeshFilter
     m_PathID: SInt64
 ";
 
+const TEXT: &str = "49 486ba4e15dbd6aea8ac1a064305889c8 TextAsset
+  m_Name: string
+    Array: Array, aligned
+      size: int
+      data: char
+  m_Script: string
+    Array: Array, aligned
+      size: int
+      data: char
+";
+
 #[test]
-fn a_layout_is_proved_by_the_engines_hash() {
+fn a_layout_has_the_engines_hash_only_if_it_states_the_same_fields() {
     let layout = |text: &str| Trees::default().supply(text).expect("is a layout")[0];
-    assert!(layout(FILTER).proved);
+    assert_eq!([FILTER, TEXT].map(|text| layout(text).matches_hash), [Some(true); 2]);
     for (from, to) in [("m_Mesh", "m_Hat"), ("PPtr<Mesh>", "PPtr<Mesh>, aligned"), ("MeshFilter", "MeshFilter, version 2"), ("m_PathID: SInt64", "m_PathID: UInt64")] {
         let text = FILTER.replace(from, to);
-        assert!(!layout(&text).proved, "{to}");
+        assert_eq!(layout(&text).matches_hash, Some(false), "{to}");
         assert_eq!(supplied(&text).layout(&layout(&text).kind), Some(text), "{to}");
     }
 }
@@ -85,9 +105,9 @@ fn the_hash_does_not_tell_which_field_lies_in_which() {
 ";
     let trees = Trees::default();
     let layout = trees.supply(flat).expect("is a layout")[0];
-    assert!(layout.proved);
+    assert_eq!(layout.matches_hash, Some(true));
     assert_eq!(trees.get(&layout.kind).map(|tree| tree.object(&[0; 24]).is_err()), Some(true));
-    assert_ne!(trees.instead(&layout.kind), supplied(FILTER).instead(&layout.kind));
+    assert_ne!(trees.look_up(&layout.kind).1, supplied(FILTER).look_up(&layout.kind).1);
 }
 
 #[test]
@@ -110,11 +130,11 @@ fn a_text_that_is_no_layout_is_refused_by_the_line_at_fault() {
         (why.line, why.why)
     };
     let hash = "9d1630b1d7e3bc24abe46e5860a2a178";
-    let heads = ["33", "33 9d1630 Hat", "33 00000000000000000000000000000000 Hat", "33 +d1630b1d7e3bc24abe46e5860a2a179 Hat", &format!("Hat {hash} Hat"), &format!("114 {hash} script Hat")];
+    let heads = ["33", "33 9d1630 Hat", "33 00000000000000000000000000000000 Hat", "33 +d1630b1d7e3bc24abe46e5860a2a179 Hat", &format!("Hat {hash} Hat"), &format!("+33 {hash} Hat"), &format!("114 {hash} script Hat")];
     for text in heads {
         assert_eq!(refused(&format!("{FILTER}{text}\n")), (8, Refused::Malformed("the first line of a layout")), "{text}");
     }
-    let fields = ["m_Hat", "m_Hat: ", ": int", "m_Hat : int", "m_Hat: int ", "m_Hat: int, padded", "m_Hat: int, size x", "m_Hat: int, size -2", "m_Hat: int, version 70000", "m_Hat: int, size 4, size 8", "m_Hat: int, aligned, aligned"];
+    let fields = ["m_Hat", "m_Hat: ", ": int", "m_Hat : int", "m_Hat: int ", "m_Hat: int, padded", "m_Hat: int, size x", "m_Hat: int, size -2", "m_Hat: int, version 70000", "m_Hat: int, size +4", "m_Hat: int, version 02", "m_Hat: int, size 4, size 8", "m_Hat: int, aligned, aligned"];
     for text in fields {
         assert_eq!(refused(&format!("{FILTER}  {text}\n  m_Cap: int\n")), (8, Refused::Malformed("a field")), "{text}");
     }

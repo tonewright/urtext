@@ -27,7 +27,11 @@ fn main() -> Result<(), Box<dyn Error>> {
     let tables = tables.map(|text| text.parse::<ScrambleTables>()).transpose()?;
     if let Some(layouts) = std::env::var_os("URTEXT_LAYOUTS") {
         for layout in trees.supply(&std::fs::read_to_string(layouts)?)? {
-            println!("class {}: {}", layout.kind.class, if layout.proved { "has the engine's hash" } else { "has not the engine's hash" });
+            println!("class {}: {}", layout.kind.class, match layout.matches_hash {
+                Some(true) => "has the engine's hash",
+                Some(false) => "has not the engine's hash",
+                None => "is of a script, whose hash cannot be checked",
+            });
         }
     }
     let mut unpacker = Unpacker::default();

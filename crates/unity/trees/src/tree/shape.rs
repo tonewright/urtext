@@ -85,10 +85,10 @@ const PLAIN: [(&str, u32, Shape); 20] = [
 ];
 
 fn plain(of: &str, size: u32) -> Shape {
-    match PLAIN.iter().find(|plain| (plain.0, plain.1) == (of, size)) {
-        _ if size == 0 => Shape::Struct,
-        plain => plain.map_or(Shape::Unread, |plain| plain.2),
+    if size == 0 {
+        return Shape::Struct;
     }
+    PLAIN.iter().find(|plain| (plain.0, plain.1) == (of, size)).map_or(Shape::Unread, |plain| plain.2)
 }
 
 // Returns the size of the type `of`, if it is one that holds no fields.

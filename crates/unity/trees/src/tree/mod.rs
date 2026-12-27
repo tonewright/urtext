@@ -125,16 +125,10 @@ impl Tree {
         *self.held == *stored.nodes && self.names.as_bytes() == stored.names
     }
 
-    // Whether every node of `other` is the same, wherever its names lie.
-    pub(crate) fn is_same(&self, other: &Tree) -> bool {
-        let stated = |raw: Raw| (raw.version, raw.level, raw.array, raw.size, raw.aligned);
-        let words = |tree: &Tree, n| (tree.type_of(n), tree.name_of(n)) == (self.type_of(n), self.name_of(n));
-        self.nodes.len() == other.nodes.len() && self.stored().raw().map(stated).eq(other.stored().raw().map(stated)) && (0..self.nodes.len()).all(|n| words(other, n))
-    }
-
     // Tells the tree from any other, also from one of the same `hash`.
     pub(crate) fn digest(&self) -> Hash128 {
         let mut digest = Digest::new();
+        digest.add(&(self.nodes.len() as u64).to_le_bytes());
         digest.add(&self.held);
         digest.add(self.names.as_bytes());
         digest.end()

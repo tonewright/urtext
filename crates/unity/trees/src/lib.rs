@@ -19,6 +19,8 @@ mod value;
 mod walk;
 
 pub use hash::Hash128;
+#[doc(hidden)]
+pub use kept::Missed;
 pub use kept::{Kind, Trees};
 pub use layouts::{NotLayouts, Supplied};
 pub use tree::Tree;

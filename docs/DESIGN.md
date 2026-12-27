@@ -119,7 +119,7 @@ too, as the engine does not make that hash from the tree alone.
 
 **A layout that no file holds comes from the caller**, as text, and counts for one class and hash only. An update that
 changes the class changes the hash, so its objects are then refused and not misread. The engine makes the hash from the
-names, types, sizes and order of the fields, so Urtext computes it and says whether the two agree. The hash does not
+names, types, sizes, versions, padding and order of the fields, so Urtext computes it and says whether the two agree. The hash does not
 cover which field lies in which. A layout that does not agree is still used, as the caller may know the types and not
 each name. A page of the index notes the layouts it was read by, and is read again when others are supplied. None is
 shipped: a layout that a game changed belongs to that game.

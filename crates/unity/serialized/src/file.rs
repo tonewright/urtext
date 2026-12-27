@@ -6,7 +6,7 @@ use std::ops::Range;
 use std::sync::Arc;
 
 use urtext_cursor::{Cursor, Ranges, Refused};
-use urtext_trees::{Hash128, Kind, Tree, Trees};
+use urtext_trees::{Hash128, Kind, Missed, Tree, Trees};
 
 use crate::head::{Head, LARGE};
 
@@ -112,14 +112,18 @@ impl SerializedFile {
     /// Returns the type tree of the kind at `index` in [`SerializedFile::kinds`]: the file's own, or the one in `trees` of
     /// that kind, which may be one [supplied](Trees::supply). Fails with [`Refused::NoLayoutOf`] if neither has it.
     pub fn tree(&self, index: u32, trees: &Trees) -> Result<Arc<Tree>, Refused> {
-        let index = index as usize;
-        let own = self.own.get(index).ok_or(Refused::Malformed("the kind of an object"))?;
-        own.clone().or_else(|| trees.get(&self.kinds[index])).ok_or_else(|| Refused::NoLayoutOf(format!("class {}", self.kinds[index])))
+        let kind = self.kinds.get(index as usize).ok_or(Refused::Malformed("the kind of an object"))?;
+        self.look_up(index, trees).0.ok_or_else(|| Refused::NoLayoutOf(format!("class {kind}")))
     }
 
-    /// Whether the file holds the type tree of the kind at `index` itself.
-    pub fn is_own(&self, index: u32) -> bool {
-        self.own.get(index as usize).is_some_and(Option::is_some)
+    /// Returns what [`SerializedFile::tree`] does, or `None` where it fails, and a note if neither this file nor another held
+    /// the type tree.
+    #[doc(hidden)]
+    pub fn look_up(&self, index: u32, trees: &Trees) -> (Option<Arc<Tree>>, Option<Missed>) {
+        match self.own.get(index as usize) {
+            Some(None) => trees.look_up(&self.kinds[index as usize]),
+            own => (own.cloned().flatten(), None),
+        }
     }
 
     /// The files that this file's objects refer to, as it names them (`archive:/CAB-…/CAB-…`, `library/unity default

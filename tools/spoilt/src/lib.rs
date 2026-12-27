@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! Runs every reader of Urtext over arbitrary bytes, with one function for each reader. A reader may refuse its input,
-//! but must not panic, hang, or give another answer the second time. The tests here spoil seeds at random, and
-//! `tools/fuzz` runs a fuzzer.
+//! but must not panic, hang, or give another answer the second time. `tools/fuzz` runs
+//! a fuzzer over them, from the files of [`seeds`].
 
 mod codecs;
 mod container;

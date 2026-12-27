@@ -72,9 +72,9 @@ which run every reader on damaged files; and `checks`.
   DESIGN in the same commit.
 - Code or knowledge taken from another project goes into [NOTICES](NOTICES.md), with its licence, in the same commit.
 
-`cargo test -p checks` enforces the layers, names, sizes, licence headers, banned words, keys, machine paths, links and
-the form of the docs, with [Metronome](https://github.com/tonewright/metronome). `tools/checks/over.txt` lists what is
-over a limit today, and that list only shrinks.
+`cargo test --manifest-path tools/checks/Cargo.toml` enforces the layers, names, sizes, licence headers, banned words, keys,
+machine paths, links and the form of the docs, with [Metronome](https://github.com/tonewright/metronome). It is a workspace
+of its own. `tools/checks/over.txt` lists what is over a limit today, and that list only shrinks.
 
 ## Working
 

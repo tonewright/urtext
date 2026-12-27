@@ -1,8 +1,8 @@
 [workspace]
 resolver = "2"
 members = ["crates/*/*", "tools/*"]
-# Built by a nightly alone, with a sanitizer.
-exclude = ["tools/fuzz"]
+# The first adds nothing to the lock file here, and the second is built by a nightly alone, with a sanitizer.
+exclude = ["tools/checks", "tools/fuzz"]
 
 [workspace.package]
 version = "0.1.0"
@@ -31,9 +31,6 @@ hashbrown = { version = "0.17", default-features = false, features = ["default-h
 lzma-rust2 = { version = "0.25", default-features = false, features = ["std"] }
 zlib-rs = "0.6"
 zstd-safe = { version = "8.3", default-features = false }
-
-metronome = { git = "https://github.com/tonewright/metronome", rev = "9c990b90a5260fbec908e2073dd98dbd5a8652a8" }
-spoiling = { git = "https://github.com/tonewright/metronome", rev = "9c990b90a5260fbec908e2073dd98dbd5a8652a8" }
 
 bc7prep = { path = "crates/base/bc7prep" }
 kraken = { path = "crates/base/kraken" }

@@ -6,11 +6,12 @@ memory. Read [the rules](CLAUDE.md) first, and [what belongs in Urtext](docs/DES
 ## Checks
 
 While you work, run the tests of one crate: `cargo test --locked -p urtext-packages texture`. Before you open a pull
-request, run all three:
+request, run all four:
 
 ```
 cargo clippy --locked --workspace --all-targets -- -D warnings
 cargo test --locked --workspace
+cargo test --locked --manifest-path tools/checks/Cargo.toml
 cargo doc --locked --workspace --no-deps
 ```
 
@@ -21,7 +22,7 @@ names. [A weekly one](.github/workflows/weekly.yml) adds macOS, Miri and 15 minu
 
 A change to what is read, or to its speed, is also [measured on a real game](docs/BENCHMARKS.md#run-it-again). If you
 have none, a maintainer does this. List the names of the games you use in `local/unsaid.txt`, one on each line: git
-ignores that file, and `cargo test -p checks` fails if a source holds one of them.
+ignores that file, and the test in `tools/checks` fails if a source holds one of them.
 
 ## Fuzzing
 

@@ -49,13 +49,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4e7648175b45a9a48536d676f68d918270699102aa8dab5496df06904c914600"
 
 [[package]]
-name = "checks"
-version = "0.1.0"
-dependencies = [
- "metronome",
-]
-
-[[package]]
 name = "cipher"
 version = "0.5.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -199,11 +192,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ef1d73c59a56771343712b22ea5615092c612c16ba291c0979e3105dfeec4890"
 
 [[package]]
-name = "metronome"
-version = "0.1.0"
-source = "git+https://github.com/tonewright/metronome?rev=9c990b90a5260fbec908e2073dd98dbd5a8652a8#9c990b90a5260fbec908e2073dd98dbd5a8652a8"
-
-[[package]]
 name = "pkg-config"
 version = "0.3.34"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -226,18 +214,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f8fadd59c855ef2080decdef8ff161eb6661b86933c9d82e5ba29dc602a55aba"
 
 [[package]]
-name = "spoiling"
-version = "0.1.0"
-source = "git+https://github.com/tonewright/metronome?rev=9c990b90a5260fbec908e2073dd98dbd5a8652a8#9c990b90a5260fbec908e2073dd98dbd5a8652a8"
-
-[[package]]
 name = "spoilt"
 version = "0.1.0"
 dependencies = [
  "bc7prep",
  "kraken",
  "kraken-fixtures",
- "spoiling",
  "urtext-blocks",
  "urtext-iostore",
  "urtext-mounted",

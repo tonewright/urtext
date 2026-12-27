@@ -47,7 +47,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        reader: [archive, bc7, blocks, bundle, container, kraken, library, mappings, package, pak, runs, scrambled, serialized, shader]
+        reader: [archive, bc7, blocks, bundle, container, kraken, layouts, library, mappings, package, page, pak, runs, scrambled, serialized, shader, trees]
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:

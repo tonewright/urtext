@@ -7,8 +7,9 @@ use std::fmt;
 
 use urtext_cursor::{Cursor, Refused};
 
+use crate::hash::{Digest, Hash128};
 use crate::names::built_in;
-pub(crate) use shape::Shape;
+pub(crate) use shape::{plain_size, Shape};
 
 // The first format whose nodes end in a hash, of the type they refer to.
 const HASHED: u32 = 19;
@@ -55,6 +56,19 @@ pub(crate) struct Node {
     pub(crate) size: Option<u32>,
 }
 
+// A node as a file states it.
+pub(crate) struct Raw {
+    pub(crate) version: u16,
+    pub(crate) level: u8,
+    pub(crate) array: bool,
+    // The offsets of its type and its name.
+    pub(crate) of: u32,
+    pub(crate) name: u32,
+    // Negative if its values differ in size.
+    pub(crate) size: i32,
+    pub(crate) aligned: bool,
+}
+
 #[derive(Clone, Copy, Debug)]
 enum Word {
     BuiltIn(&'static str),
@@ -69,32 +83,35 @@ impl fmt::Debug for Tree {
 
 impl Tree {
     pub(crate) fn of(stored: &Stored) -> Result<Tree, Refused> {
+        Tree::read(stored).map_err(|(_, why)| why)
+    }
+
+    // Fails with the number of the node at fault.
+    pub(crate) fn read(stored: &Stored) -> Result<Tree, (usize, Refused)> {
         let Stored { count, nodes, names } = *stored;
-        let names = std::str::from_utf8(names).map_err(|_| NAME)?;
+        let names = std::str::from_utf8(names).map_err(|_| (0, NAME))?;
         let mut tree = Tree { nodes: Vec::with_capacity(count), names: names.into(), named: None, held: nodes.into() };
         let (mut stated, mut open) = (Vec::with_capacity(count), Vec::<usize>::new());
-        let (mut c, width) = (Cursor::new(nodes), nodes.len() / count.max(1));
-        for n in 0..count {
-            c.seek(n * width + 2)?;
-            let (level, flags) = (usize::from(c.u8()?), c.u8()?);
+        for (n, raw) in stored.raw().enumerate() {
+            let level = usize::from(raw.level);
             if level > open.len() || level == 0 && n > 0 {
-                return Err(Refused::Malformed("the level of a type tree's node"));
+                return Err((n, Refused::Malformed("the level of a type tree's node")));
             }
             for closed in open.drain(level..) {
                 tree.nodes[closed].end = n as u32;
             }
             open.push(n);
-            let (of, name) = (tree.word(c.u32()?)?, tree.word(c.u32()?)?);
-            stated.push((flags & ARRAY != 0, u32::try_from(c.i32()?).ok()));
-            c.skip(4)?;
-            tree.nodes.push(Node { of, name, shape: Shape::Unread, end: count as u32, aligned: c.u32()? & ALIGNED != 0, size: None });
+            let word = |at| tree.word(at).map_err(|why| (n, why));
+            let (of, name) = (word(raw.of)?, word(raw.name)?);
+            stated.push((raw.array, u32::try_from(raw.size).ok()));
+            tree.nodes.push(Node { of, name, shape: Shape::Unread, end: count as u32, aligned: raw.aligned, size: None });
         }
         if count == 0 {
-            return Err(Refused::Malformed("a type tree without a node"));
+            return Err((0, Refused::Malformed("a type tree without a node")));
         }
         // A node's shape depends on those of the nodes in it, which follow it.
         for (n, (array, size)) in stated.into_iter().enumerate().rev() {
-            (tree.nodes[n].shape, tree.nodes[n].size) = if array { (tree.array(n)?, None) } else { tree.shaped(n, size) };
+            (tree.nodes[n].shape, tree.nodes[n].size) = if array { (tree.array(n).map_err(|why| (n, why))?, None) } else { tree.shaped(n, size) };
         }
         let named = tree.fields(0).find(|&field| tree.name_of(field) == NAMED && tree.nodes[field].shape == Shape::Text);
         Ok(Tree { named: named.map(|field| field as u32), ..tree })
@@ -108,9 +125,29 @@ impl Tree {
         *self.held == *stored.nodes && self.names.as_bytes() == stored.names
     }
 
+    // Tells the tree from any other, also from one of the same `hash`.
+    pub(crate) fn digest(&self) -> Hash128 {
+        let mut digest = Digest::new();
+        digest.add(&(self.nodes.len() as u64).to_le_bytes());
+        digest.add(&self.held);
+        digest.add(self.names.as_bytes());
+        digest.end()
+    }
+
     /// The name of the objects' class (`Texture2D`).
     pub fn class(&self) -> &str {
         self.type_of(0)
+    }
+
+    /// Returns the hash that the engine gives the tree. It is that of its [`Kind`](crate::Kind), except for a script's. It is
+    /// of the type, name, size, version and padding of each field in order, and not of which field lies in which.
+    pub fn hash(&self) -> Hash128 {
+        let mut digest = Digest::new();
+        for (n, raw) in self.stored().raw().enumerate() {
+            [self.type_of(n), self.name_of(n)].iter().for_each(|word| digest.add(word.as_bytes()));
+            digest.add([raw.size, raw.array.into(), raw.version.into(), if raw.aligned { ALIGNED as i32 } else { 0 }].map(i32::to_le_bytes).as_flattened());
+        }
+        digest.end()
     }
 
     /// Whether the objects state a name, as a texture does and a transform does not.
@@ -178,11 +215,43 @@ impl Tree {
     }
 }
 
+impl Raw {
+    pub(crate) fn bytes(&self) -> [u8; NODE] {
+        let mut bytes = [0; NODE];
+        bytes[..2].copy_from_slice(&self.version.to_le_bytes());
+        bytes[2..4].copy_from_slice(&[self.level, self.array.into()]);
+        let words = [self.of, self.name, self.size as u32, 0, if self.aligned { ALIGNED } else { 0 }];
+        bytes[4..].copy_from_slice(words.map(u32::to_le_bytes).as_flattened());
+        bytes
+    }
+}
+
 impl<'a> Stored<'a> {
+    pub(crate) fn new(count: usize, nodes: &'a [u8], names: &'a [u8]) -> Stored<'a> {
+        Stored { count, nodes, names }
+    }
+
     pub(crate) fn read(c: &mut Cursor<'a>, format: u32) -> Result<Stored<'a>, Refused> {
         let (count, names) = (c.u32()? as usize, c.u32()? as usize);
         let width = if format >= HASHED { NODE_HASHED } else { NODE };
         Ok(Stored { count, nodes: c.take(count.checked_mul(width).ok_or(Refused::Short)?)?, names: c.take(names)? })
+    }
+
+    pub(crate) fn raw(&self) -> impl Iterator<Item = Raw> + 'a {
+        // Later formats add 8 bytes to each.
+        let nodes: &'a [u8] = self.nodes;
+        nodes.chunks_exact((nodes.len() / self.count.max(1)).max(1)).map(|node| {
+            let word = |at: usize| u32::from_le_bytes(*node[at..].first_chunk().expect("lies in the node"));
+            Raw {
+                version: word(0) as u16,
+                level: node[2],
+                array: node[3] & ARRAY != 0,
+                of: word(4),
+                name: word(8),
+                size: word(12) as i32,
+                aligned: word(20) & ALIGNED != 0,
+            }
+        })
     }
 
     // Reads what `write` added.

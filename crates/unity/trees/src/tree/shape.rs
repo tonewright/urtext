@@ -60,14 +60,38 @@ impl Tree {
     }
 }
 
+// The types that hold no fields, each with its size.
+const PLAIN: [(&str, u32, Shape); 20] = [
+    ("bool", 1, Shape::Bool),
+    ("char", 1, Shape::Unsigned),
+    ("SInt8", 1, Shape::Signed),
+    ("UInt8", 1, Shape::Unsigned),
+    ("short", 2, Shape::Signed),
+    ("SInt16", 2, Shape::Signed),
+    ("UInt16", 2, Shape::Unsigned),
+    ("unsigned short", 2, Shape::Unsigned),
+    ("int", 4, Shape::Signed),
+    ("SInt32", 4, Shape::Signed),
+    ("UInt32", 4, Shape::Unsigned),
+    ("unsigned int", 4, Shape::Unsigned),
+    ("Type*", 4, Shape::Unsigned),
+    ("float", 4, Shape::Float),
+    ("long long", 8, Shape::Signed),
+    ("SInt64", 8, Shape::Signed),
+    ("UInt64", 8, Shape::Unsigned),
+    ("unsigned long long", 8, Shape::Unsigned),
+    ("FileSize", 8, Shape::Unsigned),
+    ("double", 8, Shape::Float),
+];
+
 fn plain(of: &str, size: u32) -> Shape {
-    match (of, size) {
-        (_, 0) => Shape::Struct,
-        ("bool", 1) => Shape::Bool,
-        ("SInt8", 1) | ("SInt16" | "short", 2) | ("SInt32" | "int", 4) | ("SInt64" | "long long", 8) => Shape::Signed,
-        ("UInt8" | "char", 1) | ("UInt16" | "unsigned short", 2) => Shape::Unsigned,
-        ("UInt32" | "unsigned int" | "Type*", 4) | ("UInt64" | "unsigned long long" | "FileSize", 8) => Shape::Unsigned,
-        ("float", 4) | ("double", 8) => Shape::Float,
-        _ => Shape::Unread,
+    if size == 0 {
+        return Shape::Struct;
     }
+    PLAIN.iter().find(|plain| (plain.0, plain.1) == (of, size)).map_or(Shape::Unread, |plain| plain.2)
+}
+
+// Returns the size of the type `of`, if it is one that holds no fields.
+pub(crate) fn plain_size(of: &str) -> Option<i32> {
+    PLAIN.iter().find(|plain| plain.0 == of).map(|plain| plain.1 as i32)
 }

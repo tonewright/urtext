@@ -6,14 +6,14 @@ use std::ops::Range;
 use std::sync::Arc;
 
 use urtext_cursor::{unsealed, Cursor, Refused};
-use urtext_trees::{Kind, Trees};
+use urtext_trees::{Missed, Trees};
 
 use super::Wanted;
 
 pub(crate) const MARK: &[u8; 4] = b"UrPg";
 // It also changes when a file is refused or read that was not before, or when an archive gives its files in another order, as
 // a saved page numbers them by it.
-pub(crate) const FORM: u32 = 2;
+pub(crate) const FORM: u32 = 3;
 
 /// What one file of a game holds, as an index lists it. It is one run of bytes, which are also what a host saves, so that it
 /// reads the file again only if the file changed. A copy shares the bytes.
@@ -24,7 +24,7 @@ pub struct Page {
     source: u64,
     paths: bool,
     classes: Table,
-    lacked: Table,
+    missed: Table,
     // The file's name, unless it holds archives.
     loose: Table,
     unread: Table,
@@ -81,7 +81,7 @@ impl Page {
             source,
             paths,
             classes: table(4)?,
-            lacked: table(Kind::SIZE)?,
+            missed: table(Missed::SIZE)?,
             loose: table(1)?,
             unread: table(4)?,
             archives: table(Page::ARCHIVE)?,
@@ -117,8 +117,8 @@ impl Page {
 
     pub(crate) fn is_current(&self, wanted: &Wanted, trees: &Trees) -> bool {
         let classes = self.held(self.classes, 4).as_chunks().0.iter().map(|&class| i32::from_le_bytes(class));
-        let mut lacked = self.held(self.lacked, Kind::SIZE).as_chunks().0.iter().map(Kind::from_bytes);
-        self.paths == wanted.paths && classes.eq(wanted.classes.iter().copied()) && lacked.all(|kind| trees.get(&kind).is_none())
+        let mut missed = self.held(self.missed, Missed::SIZE).as_chunks().0.iter().map(Missed::from_bytes);
+        self.paths == wanted.paths && classes.eq(wanted.classes.iter().copied()) && missed.all(|note| note.is_current(trees))
     }
 
     pub(crate) fn sum(&self) -> u32 {

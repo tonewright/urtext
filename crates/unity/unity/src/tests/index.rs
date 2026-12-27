@@ -9,7 +9,7 @@ use urtext_trees::Trees;
 use urtext_unity_fixtures::{scrambled, tables, Archive, Node, Packing, Serialized, Typed};
 
 use super::Counted;
-use crate::files::WINDOW;
+use crate::files::{SerializedFile, WINDOW};
 use crate::index::{Place, FORM, MARK};
 use crate::{Asset, Catalogue, Page, Wanted};
 
@@ -89,6 +89,27 @@ fn a_page_is_current_until_a_tree_it_lacked_is_known_or_other_objects_are_wanted
 }
 
 #[test]
+fn a_page_is_current_while_the_layouts_it_was_read_by_are_the_ones_supplied() {
+    let (wanted, bytes) = (Wanted::new([28]), Serialized { trees: false, ..Serialized::hats(21) }.bytes());
+    let kind = SerializedFile::read(&mut &bytes[..], &Trees::default()).expect("reads").kinds().iter().find(|kind| kind.class == 28).copied().expect("has a cap");
+    let known = Trees::default();
+    page_of("level1", &Serialized::hats(21).bytes(), &wanted, &known).expect("reads");
+    let right = known.layout(&kind).expect("is kept");
+    let supplied = |text: &str| {
+        let trees = Trees::default();
+        trees.supply(text).expect("is a layout");
+        trees
+    };
+    let (right, wrong) = (supplied(&right), supplied(&right.replace("m_Name", "m_Nome")));
+    for (trees, name) in [(&right, "Cap"), (&wrong, "")] {
+        let page = page_of("level0", &bytes, &wanted, trees).expect("reads");
+        assert_eq!(catalogue(&[&page]).asset(0).map(shown), Some((-4, 28, name, "")));
+        let current = [&right, &wrong, &Trees::default(), &known].map(|trees| page.is_current(&wanted, trees));
+        assert_eq!(current, [name == "Cap", name.is_empty(), false, false]);
+    }
+}
+
+#[test]
 fn a_file_that_cannot_be_read_is_listed_as_such_unless_the_source_failed() {
     let mut damaged = Serialized::hats(21).bytes();
     damaged[8..12].copy_from_slice(&99u32.to_be_bytes());
@@ -140,8 +161,8 @@ fn a_saved_page_comes_back_and_one_that_does_not_add_up_is_refused() {
 fn a_page_that_changes_has_a_new_form() {
     let mut damaged = Serialized::hats(21).bytes();
     damaged[8..12].copy_from_slice(&99u32.to_be_bytes());
-    let made = Archive { backwards: true, ..Archive::of(vec![("CAB-1", damaged), ("CAB-2", Serialized::hats(21).bytes())]) };
-    assert_eq!((FORM, cityhasher::hash::<u64>(page("a.bundle", &made.bytes()).bytes())), (2, 5_296_391_971_532_903_202));
+    let made = Archive { backwards: true, ..Archive::of(vec![("CAB-0", Serialized { trees: false, ..Serialized::hats(21) }.bytes()), ("CAB-1", damaged), ("CAB-2", Serialized::hats(21).bytes())]) };
+    assert_eq!((FORM, cityhasher::hash::<u64>(page("a.bundle", &made.bytes()).bytes())), (3, 7_369_131_267_270_562_985));
 }
 
 #[test]

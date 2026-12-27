@@ -90,7 +90,7 @@ impl<S: ReadAt> Game<S> {
     }
 
     /// Reads the object numbered `id` of an opened file. Fails with [`Refused::NoLayoutOf`] if no file of the game holds its
-    /// type tree.
+    /// type tree and none is [supplied](Trees::supply).
     pub fn load(&self, file: &Opened, id: i64, worker: &mut Worker) -> Result<Loaded, Refused> {
         self.holds(file)?;
         let object = file.file.find(id).ok_or_else(|| missing(id, file.name()))?;

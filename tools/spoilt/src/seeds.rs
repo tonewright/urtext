@@ -42,6 +42,11 @@ pub fn seeds(reader: &str) -> Vec<Vec<u8>> {
             SerializedFile::read(&mut &hats()[..], &trees).expect("reads");
             vec![trees.bytes()]
         }
+        "layouts" => {
+            let trees = Trees::default();
+            let file = SerializedFile::read(&mut &hats()[..], &trees).expect("reads");
+            vec![file.kinds().iter().filter_map(|kind| trees.layout(kind)).collect::<String>().into_bytes()]
+        }
         other => panic!("no reader is named {other}"),
     }
 }

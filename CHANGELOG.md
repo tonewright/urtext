@@ -6,6 +6,7 @@ Changes that matter to a program that links Urtext, newest first.
 
 `urtext-unity` is new. It opens Unity's archives, also scrambled ones, and reads serialized files and any object in them
 that has a type tree. `Indexer` lists the assets of a whole game by class, name and path, in pages that a host can save.
+`Trees::supply` takes the type trees that a game's files lack, as text, and says which of them have the engine's hash.
 `Game` opens them, and follows a reference from one file to another. Each thread has a `Worker`, which keeps the last
 files.
 

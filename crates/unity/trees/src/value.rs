@@ -201,6 +201,19 @@ impl Tree {
         self.check(bytes)?;
         Ok(Struct { from: Place { tree: self, bytes, at: 0 }, node: 0 })
     }
+
+    /// Returns the string in the object's field `name` from only the first of its bytes, as an object's name lies near its
+    /// start and a mesh is large. Returns `None` if there is no such field, or if it does not hold UTF-8 text.
+    ///
+    /// Fails with [`Refused::Short`] if the field does not end in `first`. Unlike [`Tree::object`], this checks nothing
+    /// after the field.
+    pub fn text_in<'v>(&self, first: &'v [u8], name: &str) -> Result<Option<&'v str>, Refused> {
+        let Some(asked) = self.fields(0).find(|&field| self.name_of(field) == name && self.node(field).shape == Shape::Text) else { return Ok(None) };
+        let (mut c, mut empty) = (Cursor::new(first), self.most_empty(first));
+        self.fields(0).take_while(|&field| field != asked).try_for_each(|field| self.pass(field, &mut c, &mut empty))?;
+        let count = c.u32()? as usize;
+        Ok(std::str::from_utf8(c.take(count)?).ok())
+    }
 }
 
 // An offset in an object whose bytes were checked against its tree. Reading there gives `None` only without that check.

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use std::fmt;
+use std::ops::Range;
 use std::sync::Arc;
 
 use urtext_blocks::Codec;
@@ -16,10 +17,13 @@ pub trait Unscramble: Send + Sync {
 /// An opened archive: the files in it by name, without their bytes. [`Contents`](crate::Contents) reads those.
 pub struct Archive {
     pub(crate) engine: String,
+    pub(crate) at: u64,
     pub(crate) files: Vec<File>,
     // In order. The last is empty, and starts where the content ends.
     pub(crate) blocks: Vec<Block>,
     pub(crate) scramble: Option<Arc<dyn Unscramble>>,
+    // Tells this archive from every other, for a block of it that outlives a `Contents`.
+    pub(crate) token: Arc<()>,
 }
 
 pub(crate) struct File {
@@ -78,6 +82,11 @@ impl Archive {
     /// some games change it.
     pub fn engine(&self) -> &str {
         &self.engine
+    }
+
+    /// The offsets in the source where the archive begins and ends. A source may hold many archives.
+    pub fn place(&self) -> Range<u64> {
+        self.at..self.blocks[self.blocks.len() - 1].stored
     }
 
     /// The files, in the order the archive lists them.

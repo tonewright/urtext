@@ -22,6 +22,8 @@ urtext-mounted.workspace = true
 urtext-pak.workspace = true
 urtext-shaders.workspace = true
 urtext-unreal.workspace = true
+# Seals what a damaged saved page or tree holds.
+urtext-cursor.workspace = true
 # The reader of Unity's files, and what makes them.
 urtext-unity.workspace = true
 urtext-unity-fixtures.workspace = true

@@ -44,6 +44,7 @@ given = { path = "tools/given" }
 urtext-archive = { path = "crates/unity/archive" }
 urtext-block-fixtures = { path = "crates/reading/block-fixtures" }
 urtext-blocks = { path = "crates/reading/blocks" }
+urtext-catalogue = { path = "crates/unity/catalogue" }
 urtext-cursor = { path = "crates/reading/cursor" }
 urtext-fields = { path = "crates/unreal/fields" }
 urtext-ids = { path = "crates/unreal/ids" }

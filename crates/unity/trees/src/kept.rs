@@ -10,7 +10,7 @@ use urtext_cursor::{Cursor, Refused};
 use crate::tree::{Stored, Tree};
 
 /// Sixteen bytes by which the engine tells type trees, or scripts, apart.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Default)]
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
 pub struct Hash128(pub [u8; 16]);
 
 impl fmt::Debug for Hash128 {
@@ -20,7 +20,7 @@ impl fmt::Debug for Hash128 {
 }
 
 /// What an object is and how it was written. Objects of one kind are stored by the same tree.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[non_exhaustive]
 pub struct Kind {
     /// The number of the engine's class: 28 for `Texture2D`, 43 for `Mesh`.
@@ -59,7 +59,7 @@ impl fmt::Debug for Trees {
 }
 
 impl Trees {
-    fn held(&self) -> RwLockReadGuard<'_, HashMap<Kind, Arc<Tree>>> {
+    pub(crate) fn held(&self) -> RwLockReadGuard<'_, HashMap<Kind, Arc<Tree>>> {
         self.kept.read().unwrap_or_else(PoisonError::into_inner)
     }
 

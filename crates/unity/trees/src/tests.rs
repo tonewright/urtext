@@ -151,3 +151,31 @@ fn files_that_hold_the_same_tree_share_one() {
     let again = trees.read(&KIND, &mut Cursor::new(&tree(21, &OBJECT)), 21).expect("reads");
     assert!(Arc::ptr_eq(&again, &kept));
 }
+
+#[test]
+fn a_string_is_read_from_the_first_bytes_of_an_object() {
+    let (hat, bytes) = (read(&OBJECT).expect("reads"), object(b"Fedora"));
+    assert_eq!(hat.text_in(&bytes[..10], "m_Name"), Ok(Some("Fedora")));
+    assert_eq!(hat.text_in(&bytes[..9], "m_Name"), Err(Refused::Short));
+    assert_eq!((hat.text_in(&bytes, "last"), hat.text_in(&bytes, "lost")), (Ok(None), Ok(None)));
+    assert_eq!(hat.text_in(&object(&[0xff]), "m_Name"), Ok(None));
+    assert_eq!(hat.text_in(&[], "lost"), Ok(None), "nothing is read to find that there is no such field");
+    let late = read(&[Node::new(0, "Hat", "Base", -1), Node::new(1, "int", "size", 4), Node::new(1, "string", "m_Name", -1), OBJECT[2], OBJECT[3], OBJECT[4]]).expect("reads");
+    assert_eq!(late.text_in(&[&[9, 0, 0, 0, 3, 0, 0, 0][..], b"Cap"].concat(), "m_Name"), Ok(Some("Cap")));
+}
+
+#[test]
+fn saved_trees_read_the_same_objects() {
+    let (trees, plain) = (Trees::default(), Kind { script: None, ..KIND });
+    trees.keep(KIND, &read(&OBJECT).expect("reads"));
+    let bytes = tree(18, &OBJECT[..5]);
+    trees.keep(plain, &trees.read(&plain, &mut Cursor::new(&bytes), 18).expect("reads"));
+    let saved = trees.bytes();
+    let back = Trees::saved(&saved).expect("reads");
+    assert_eq!((back.len(), back.bytes() == saved), (2, true));
+    let fedora = object(b"Fedora");
+    let shown_by = |trees: &Trees| shown(Value::Struct(trees.get(&KIND).expect("is kept").object(&fedora).expect("reads")));
+    assert_eq!(shown_by(&back), shown_by(&trees));
+    assert_eq!(Trees::saved(&saved[..saved.len() - 1]).err(), Some(Refused::Corrupt));
+    assert_eq!(Trees::saved(b"").err(), Some(Refused::Magic));
+}

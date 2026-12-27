@@ -5,7 +5,10 @@ Changes that matter to a program that links Urtext, newest first.
 ## Not yet released
 
 `urtext-unity` is new. It opens Unity's archives, also scrambled ones, and reads serialized files and any object in them
-that has a type tree.
+that has a type tree. `Indexer` lists the assets of a whole game by class, name and path, in pages that a host can save.
+`Game` opens them, and follows a reference from one file to another.
+
+`OnDisk::closed` reads a file without keeping it open, for games of many thousand files.
 
 `Codec::Lzma` is new, and links the crate `lzma-rust2`.
 

@@ -7,7 +7,11 @@ use urtext_unity_fixtures::{scrambled, Archive, Serialized};
 
 use kraken_fixtures::{arrays, coded, huffman, quantum, stream, Back, Distances, Leviathan, Lz, Mermaid, Run, Step, Written, KRAKEN};
 
+use urtext_unity::files::SerializedFile;
+use urtext_unity::{Trees, Unpacker};
+
 use crate::joined;
+use crate::unity::indexer;
 
 /// Returns valid inputs of the reader that [`crate::READERS`] names `reader`. Panics if there is no such reader.
 pub fn seeds(reader: &str) -> Vec<Vec<u8>> {
@@ -29,9 +33,21 @@ pub fn seeds(reader: &str) -> Vec<Vec<u8>> {
             Archive { version, list_last, raw: vec![2], ..Archive::hats(packing, &[5; 700]) }.bytes()
         }).to_vec(),
         "scrambled" => [Packing::Lz4, Packing::Oodle].map(|packing| [scrambled(&Archive::hats(Some(packing), &[5; 700])), vec![0; 9], scrambled(&Archive { block: 9, files: vec![("a.bin", vec![1; 30])], ..Archive::hats(Some(packing), &[]) })].concat()).to_vec(),
-        "serialized" => [17, 21, 22].map(|format| Serialized::hats(format).bytes()).to_vec(),
+        "serialized" => [17, 21, 22].map(|format| Serialized::hats(format).bytes()).into_iter().chain([hats()]).collect(),
+        "page" => [("a.bundle", Archive::of(vec![("CAB-1", hats()), ("CAB-2", Serialized::hats(22).bytes())]).bytes()), ("level0", Serialized { trees: false, ..Serialized::hats(21) }.bytes())].map(|(name, bytes)| {
+            indexer().page(name, &bytes, &mut Unpacker::default()).expect("reads").bytes().to_vec()
+        }).to_vec(),
+        "trees" => {
+            let trees = Trees::default();
+            SerializedFile::read(&mut &hats()[..], &trees).expect("reads");
+            vec![trees.bytes()]
+        }
         other => panic!("no reader is named {other}"),
     }
+}
+
+fn hats() -> Vec<u8> {
+    Serialized::bundled(&[("assets/fedora", 0, 9)]).bytes()
 }
 
 fn blocks() -> Vec<Vec<u8>> {

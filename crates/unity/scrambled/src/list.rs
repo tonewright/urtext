@@ -11,7 +11,9 @@ use crate::ScrambleTables;
 
 const MARK: &[u8] = b"mhy1";
 const OLDER: &[u8] = b"mhy0";
-const HEAD: u64 = 8;
+const HEAD: usize = 8;
+// Read at once, as it holds the head and the list of most archives.
+const FIRST: u64 = 1024;
 // Where the size of the list begins. Its first bytes are not scrambled, as the stream begins later.
 const LIST: usize = 48;
 const STREAMED: usize = 52;
@@ -24,21 +26,26 @@ const STEP: u64 = 4096;
 pub fn archives(source: &dyn ReadAt, tables: Option<&ScrambleTables>) -> Result<Vec<Archive>, Refused> {
     let (mut archives, mut blocks, mut at) = (Vec::new(), Blocks::default(), 0);
     while let Some(from) = if at == 0 { Some(0) } else { filled(source, at)? } {
-        let (archive, end) = archive(source, from, tables, &mut blocks).map_err(|why| match why {
+        let archive = read(source, from, tables, &mut blocks).map_err(|why| match why {
             // The tables opened the archives before it.
             Refused::Magic | Refused::NoKey(_) if from > 0 => Refused::Malformed("what follows an archive"),
             why => why,
         })?;
+        at = archive.place().end;
         archives.push(archive);
-        at = end;
     }
     Ok(archives)
 }
 
-// Reads the archive at offset `at`. Returns the offset where it ends too.
-fn archive(mut source: &dyn ReadAt, at: u64, tables: Option<&ScrambleTables>, blocks: &mut Blocks) -> Result<(Archive, u64), Refused> {
+/// Reads what the archive that begins at offset `at` of `source` holds, as [`archives`] does for each. [`Archive::place`]
+/// says where an archive begins.
+pub fn archive(source: &dyn ReadAt, at: u64, tables: Option<&ScrambleTables>) -> Result<Archive, Refused> {
+    read(source, at, tables, &mut Blocks::default())
+}
+
+fn read(mut source: &dyn ReadAt, at: u64, tables: Option<&ScrambleTables>, blocks: &mut Blocks) -> Result<Archive, Refused> {
     let (len, mut bytes) = (source.len(), Vec::new());
-    (&mut source).range(at, (len - at).min(HEAD) as usize, &mut bytes)?;
+    (&mut source).range(at, len.saturating_sub(at).min(FIRST) as usize, &mut bytes)?;
     let mut c = Cursor::new(&bytes);
     match c.take(4) {
         Ok(MARK) => {}
@@ -46,23 +53,26 @@ fn archive(mut source: &dyn ReadAt, at: u64, tables: Option<&ScrambleTables>, bl
         _ => return Err(Refused::Magic),
     }
     let (size, tables) = (c.u32()?, &tables.ok_or(Refused::NoKey(None))?.0);
-    (&mut source).range(at + HEAD, size as usize, &mut bytes)?;
-    if bytes.len() < STREAMED {
+    let whole = (size as usize).checked_add(HEAD).ok_or(Refused::Short)?;
+    if whole > bytes.len() {
+        (&mut source).range(at, whole, &mut bytes)?;
+    }
+    let head = &mut bytes[HEAD..whole];
+    if head.len() < STREAMED {
         return Err(Refused::Malformed("the size of an archive's head"));
     }
-    tables.restore(&mut bytes, STREAMED).ok_or(Refused::NoKey(None))?;
-    let mut c = Cursor::new(&bytes);
+    tables.restore(head, STREAMED).ok_or(Refused::NoKey(None))?;
+    let mut c = Cursor::new(head);
     c.skip(LIST)?;
     let (size, packed) = (long(&mut c)?, c.take(c.left())?);
     // Nothing states the codec, but only one of the two has a mark.
     let codec = if Codec::marked(packed) == Some(Codec::Oodle) { Codec::Oodle } else { Codec::Lz4 };
     let listing = listing(&Listing::unpack(blocks, Some(codec), packed, size)?, codec)?;
-    let first = at + HEAD + bytes.len() as u64;
-    let end = first + listing.stored();
-    if end > len {
+    let first = at + whole as u64;
+    if first + listing.stored() > len {
         return Err(Refused::Short);
     }
-    Ok((listing.archive(String::new(), first, Some(tables.clone()))?, end))
+    listing.archive(String::new(), at, first, Some(tables.clone()))
 }
 
 // Returns the offset of the first byte from `at` that is not zero.

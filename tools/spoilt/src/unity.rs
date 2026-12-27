@@ -3,20 +3,86 @@
 
 use std::sync::LazyLock;
 
-use urtext_unity::{archives, Archive, Contents, Ranges, ScrambleTables, SerializedFile, Struct, Trees, Unpacker, Value};
+use urtext_cursor::sealed;
+use urtext_unity::files::{archives, Archive, Contents, Ranges, SerializedFile};
+use urtext_unity::{Indexer, Page, ReadAt, Refused, ScrambleTables, Struct, Trees, Unpacker, Value, Wanted};
 use urtext_unity_fixtures::tables;
 
 const MOST: u64 = 1 << 20;
 
 /// Runs the reader of Unity's archives, and reads every small file in one. Its halves must make up the whole.
 pub fn archive(input: &[u8]) -> bool {
+    indexed("a.bundle", input, &indexer());
     read(input, None)
 }
 
 /// Runs the reader of scrambled archives in the same way, with the tables that the seeds are scrambled by.
 pub fn scrambled(input: &[u8]) -> bool {
     static TABLES: LazyLock<ScrambleTables> = LazyLock::new(|| ScrambleTables::new(&tables()).expect("are tables"));
+    indexed("a.blk", input, &indexer().with_tables(TABLES.clone()));
     read(input, Some(&TABLES))
+}
+
+pub(crate) fn indexer() -> Indexer {
+    Indexer::new(Wanted::new([28, 114]).with_paths())
+}
+
+// Indexes the file, whose page must be one that can be saved, and opens every asset in it.
+fn indexed(name: &str, input: &[u8], indexer: &Indexer) {
+    let mut unpacker = Unpacker::default();
+    let page = match indexer.page(name, &input, &mut unpacker) {
+        Err(why) => return assert_ne!(why, Refused::Malformed("a saved page")),
+        Ok(page) => page,
+    };
+    let game = self::indexer().game(vec![(input, page)]).expect("is of its size");
+    for asset in game.catalogue().assets().take(8) {
+        _ = game.open(asset.file, &mut unpacker).and_then(|file| game.load(&file, asset.id, &mut unpacker));
+    }
+}
+
+/// Runs the reader of saved pages over a page whose checksum is made to fit, and looks up everything in it.
+pub fn page(input: &[u8]) -> bool {
+    let Some(input) = resealed(input) else { return false };
+    let Ok(page) = Page::saved(input) else { return false };
+    let mut unpacker = Unpacker::default();
+    let len = page.source_len();
+    let game = indexer().game(vec![(Empty(len), page)]).expect("is of its size");
+    for (n, asset) in game.catalogue().assets().enumerate() {
+        assert_eq!(game.catalogue().asset(n), Some(asset));
+        assert!(game.open(asset.file, &mut unpacker).is_err());
+    }
+    game.catalogue().unread().for_each(|file| assert!(game.open(file, &mut unpacker).is_err()));
+    true
+}
+
+/// Runs the reader of saved type trees over some whose checksum is made to fit. They must be the same when saved again.
+pub fn trees(input: &[u8]) -> bool {
+    let Some(input) = resealed(input) else { return false };
+    let Ok(trees) = Trees::saved(&input) else { return false };
+    let again = Trees::saved(&trees.bytes()).expect("reads what it wrote");
+    assert!(again.bytes() == trees.bytes());
+    true
+}
+
+// A source that fails wherever it is read.
+struct Empty(u64);
+
+impl ReadAt for Empty {
+    fn read_at(&self, _: u64, _: &mut [u8]) -> std::io::Result<()> {
+        Err(std::io::ErrorKind::UnexpectedEof.into())
+    }
+
+    fn len(&self) -> u64 {
+        self.0
+    }
+}
+
+// Almost every change to saved bytes fails their checksum, which would hide what else is checked.
+fn resealed(input: &[u8]) -> Option<Vec<u8>> {
+    let (mark, rest) = input.split_first_chunk::<4>()?;
+    let (form, rest) = rest.split_first_chunk::<4>()?;
+    let body = rest.get(4..)?;
+    Some(sealed(mark, u32::from_le_bytes(*form), |out| out.extend(body)))
 }
 
 fn read(input: &[u8], tables: Option<&ScrambleTables>) -> bool {
@@ -46,6 +112,7 @@ fn files(archive: &Archive, input: &[u8], unpacker: &mut Unpacker) -> bool {
 /// Runs the reader of Unity's serialized files, and reads every value of the objects whose types it holds. A field must
 /// be the same by name as in order, unless another has its name.
 pub fn serialized(input: &[u8]) -> bool {
+    indexed("level0", input, &indexer());
     let trees = Trees::default();
     let Ok(file) = SerializedFile::read(&mut &*input, &trees) else { return false };
     let mut bytes = Vec::new();

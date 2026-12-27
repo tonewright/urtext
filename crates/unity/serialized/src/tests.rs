@@ -77,7 +77,7 @@ fn a_file_of_another_kind_or_version_is_refused() {
     assert_eq!(refused(&|bytes| bytes[..12].copy_from_slice(b"UnityFS\0\0\0\0\x07")), Some(Refused::Magic), "a bundle");
     assert!(matches!(refused(&|bytes| bytes[16] = 1), Some(Refused::Unsupported(_))), "its numbers are big-endian");
     assert_eq!(refused(&|bytes| _ = bytes.pop()), Some(Refused::Short));
-    assert_eq!(refused(&|bytes| bytes.clear()), Some(Refused::Short));
+    assert_eq!(refused(&|bytes| bytes.truncate(19)), Some(Refused::Magic));
 }
 
 #[test]

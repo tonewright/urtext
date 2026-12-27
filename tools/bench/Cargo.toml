@@ -15,6 +15,7 @@ bc7prep.workspace = true
 crc32fast.workspace = true
 # Opens a game's folders from the command line.
 given.workspace = true
+urtext-unity.workspace = true
 urtext-unreal.workspace = true
 # The readers measured alone, over files made in memory.
 urtext-packages.workspace = true

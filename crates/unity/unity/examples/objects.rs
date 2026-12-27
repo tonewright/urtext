@@ -12,7 +12,8 @@
 use std::error::Error;
 use std::path::Path;
 
-use urtext_unity::{archives, Contents, OnDisk, Ranges, Refused, ScrambleTables, SerializedFile, Trees, Unpacker, Value};
+use urtext_unity::files::{archives, Contents, Ranges, SerializedFile};
+use urtext_unity::{OnDisk, Refused, ScrambleTables, Trees, Unpacker, Value};
 
 const SHOWN: usize = 8;
 

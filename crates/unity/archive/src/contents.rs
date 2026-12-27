@@ -3,6 +3,7 @@
 
 use std::fmt;
 use std::ops::Range;
+use std::sync::Arc;
 
 use read_at::ReadAt;
 use urtext_blocks::{room, Blocks};
@@ -14,24 +15,24 @@ use crate::{Archive, Entry};
 const MOST_READ: u64 = 4 << 20;
 
 /// The buffers and decoders that read an archive. Keep one per thread, and lend it to the [`Contents`] of one archive after
-/// another.
+/// another. It keeps the last block it had to decode for a part of it, as the next part asked for is often in the same
+/// block.
 #[derive(Default)]
 pub struct Unpacker {
     blocks: Blocks,
     stored: Vec<u8>,
     decoded: Vec<u8>,
+    // Which block is in `decoded`: the token of its archive, and its index there.
+    held: Option<(Arc<()>, usize)>,
 }
 
-/// Reads the files in an archive. It keeps the last block it had to decode for a part of it, as the next part asked for is
-/// often in the same block.
+/// Reads the files in an archive.
 ///
 /// An archive packed with LZMA can be one block, which every thread that reads it then decodes and keeps whole.
 pub struct Contents<'a> {
     archive: &'a Archive,
     source: &'a dyn ReadAt,
     unpacker: &'a mut Unpacker,
-    // The index of the block in the unpacker's `decoded`.
-    held: Option<usize>,
 }
 
 /// A file in an archive, read by range through [`Ranges`].
@@ -61,7 +62,7 @@ impl fmt::Debug for Member<'_, '_> {
 impl<'a> Contents<'a> {
     /// Creates a reader of `archive`, which `source` holds.
     pub fn new(archive: &'a Archive, source: &'a dyn ReadAt, unpacker: &'a mut Unpacker) -> Self {
-        Contents { archive, source, unpacker, held: None }
+        Contents { archive, source, unpacker }
     }
 
     /// Returns `entry` to read by range. Reading fails with [`Refused::Missing`] if it is another archive's.
@@ -91,7 +92,8 @@ impl<'a> Contents<'a> {
     // Puts what `run`, which are packed blocks, holds of `content` in its place in `out`.
     fn unpack(&mut self, run: Range<usize>, content: &Range<u64>, out: &mut [u8]) -> Result<(), Refused> {
         let (blocks, unpacker) = (&self.archive.blocks, &mut *self.unpacker);
-        let from = blocks[run.start + usize::from(self.held == Some(run.start))].stored;
+        let mut held = unpacker.held.as_ref().filter(|(token, _)| Arc::ptr_eq(token, &self.archive.token)).map(|&(_, index)| index);
+        let from = blocks[run.start + usize::from(held == Some(run.start))].stored;
         let len = (blocks[run.end].stored - from) as usize;
         room(&mut unpacker.stored, len)?;
         if len > 0 {
@@ -101,7 +103,7 @@ impl<'a> Contents<'a> {
             let (block, end) = (&blocks[index], blocks[index + 1].at);
             let part = content.start.max(block.at)..content.end.min(end);
             let to = &mut out[(part.start - content.start) as usize..(part.end - content.start) as usize];
-            if self.held != Some(index) {
+            if held != Some(index) {
                 let codec = block.codec.expect("is packed");
                 let stored = &mut unpacker.stored[(block.stored - from) as usize..(blocks[index + 1].stored - from) as usize];
                 let packed = match &self.archive.scramble {
@@ -113,10 +115,10 @@ impl<'a> Contents<'a> {
                     continue;
                 }
                 let size = (end - block.at) as usize;
-                self.held = None;
+                unpacker.held = None;
                 room(&mut unpacker.decoded, size)?;
                 unpacker.blocks.decode(codec, packed, &mut unpacker.decoded[..size])?;
-                self.held = Some(index);
+                (held, unpacker.held) = (Some(index), Some((self.archive.token.clone(), index)));
             }
             to.copy_from_slice(&unpacker.decoded[(part.start - block.at) as usize..(part.end - block.at) as usize]);
         }

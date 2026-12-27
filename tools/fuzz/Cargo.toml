@@ -115,3 +115,17 @@ path = "targets/serialized.rs"
 test = false
 doc = false
 bench = false
+
+[[bin]]
+name = "page"
+path = "targets/page.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "trees"
+path = "targets/trees.rs"
+test = false
+doc = false
+bench = false

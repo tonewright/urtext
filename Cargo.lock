@@ -26,6 +26,7 @@ dependencies = [
  "given",
  "urtext-packages",
  "urtext-pak",
+ "urtext-unity",
  "urtext-unreal",
  "urtext-unreal-fixtures",
 ]
@@ -239,6 +240,7 @@ dependencies = [
  "kraken-fixtures",
  "spoiling",
  "urtext-blocks",
+ "urtext-cursor",
  "urtext-iostore",
  "urtext-mounted",
  "urtext-packages",
@@ -298,9 +300,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "urtext-catalogue"
+version = "0.1.0"
+dependencies = [
+ "cityhasher",
+ "read-at",
+ "urtext-archive",
+ "urtext-cursor",
+ "urtext-scrambled",
+ "urtext-serialized",
+ "urtext-trees",
+ "urtext-unity-fixtures",
+]
+
+[[package]]
 name = "urtext-cursor"
 version = "0.1.0"
 dependencies = [
+ "crc32fast",
  "read-at",
 ]
 
@@ -441,10 +458,12 @@ version = "0.1.0"
 dependencies = [
  "read-at",
  "urtext-archive",
+ "urtext-catalogue",
  "urtext-cursor",
  "urtext-scrambled",
  "urtext-serialized",
  "urtext-trees",
+ "urtext-unity-fixtures",
 ]
 
 [[package]]

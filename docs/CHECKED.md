@@ -1,6 +1,6 @@
 # What was checked on real files
 
-**Status:** record, 2026-12-26. What each reader was compared with on real files, what only files made by the tests have tested, and what is not read.
+**Status:** record, 2026-12-27. What each reader was compared with on real files, what only files made by the tests have tested, and what is not read.
 
 *The game* is Wuthering Waves, an Unreal 4.26 game. *The Unity game* is Zenless Zone Zero, of Unity 2019.4. The other
 files are the test files that [retoc](https://github.com/trumank/retoc) and
@@ -27,6 +27,7 @@ programs are not in the repository.
 | An archive that is one LZMA block | the file packed | one of those five, packed by [liblzma](https://tukaani.org/xz/) | the same |
 | Archives that the engine wrote, version 6, LZ4 and LZMA | rabex, and liblzma for LZMA | four of Unity 5.6 to 2018.4 | the same, and every object in them reads |
 | Scrambled archives, packed in Oodle | [AnimeStudio](https://github.com/Escartem/AnimeStudio) | one file in sixty of the Unity game, and one in ten of its patch | the same |
+| Names in the index, read from an object's first bytes | the same objects, read whole | one asset in twenty of the Unity game | the same |
 | Objects whose files lack their type trees | the length each object should have | the same files, by the trees of those five | every one of a class that a tree was at hand for fits it |
 
 The game's morph targets, materials and shader libraries were read, but not compared with another tool.

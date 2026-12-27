@@ -1,0 +1,32 @@
+[package]
+name = "urtext-catalogue"
+version.workspace = true
+edition.workspace = true
+description = "An index of the assets in a Unity game's files, small enough to keep and quick to save"
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+# Hashes the names of files, by which other files refer to them.
+cityhasher.workspace = true
+# A source read at any offset by several threads at once.
+read-at.workspace = true
+# The archives that hold a game's files.
+urtext-archive.workspace = true
+# Reads each number of a saved page, checked, and says why a file is refused.
+urtext-cursor.workspace = true
+# The archives that a game scrambled.
+urtext-scrambled.workspace = true
+# The files that hold the objects.
+urtext-serialized.workspace = true
+# Says how an object is stored, to read its name.
+urtext-trees.workspace = true
+
+[dev-dependencies]
+# Makes the files its tests index.
+urtext-unity-fixtures.workspace = true
+
+[lints]
+workspace = true

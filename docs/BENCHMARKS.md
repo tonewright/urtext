@@ -1,6 +1,6 @@
 # Benchmarks
 
-**Status:** record, 2026-12-26. Urtext's speed and memory beside other tools, how they were measured, and how to measure them again.
+**Status:** record, 2026-12-27. Urtext's speed and memory beside other tools, how they were measured, and how to measure them again.
 
 ## Beside CUE4Parse
 
@@ -68,6 +68,25 @@ options that `cargo run -p bench -- help` lists, or keep them in a file and give
 here needs all of the options for a modified engine; their values are not in the repository.
 
 Without arguments, the bench times files it makes in memory. Use that for a before and after when you have no game.
+
+## Indexing a Unity game
+
+Zenless Zone Zero, a Unity 2019.4 game, on sixteen threads of the same PC, with the files in the system's cache. The
+index lists every texture, mesh, material, text, animation, sound, controller and sprite by name.
+
+| Work | Time | Most memory |
+| :--- | ---: | ---: |
+| Read the index from the game's files | 10.9 to 14.5 s | 130 MB |
+| Open it again from its saved form, one thread | 72 to 100 ms | |
+| Open the file that an asset lies in, one thread | 0.2 ms, the median | |
+
+The times are the medians of two rounds of three passes; other programs were busy during the slower one.
+
+```sh
+cargo run --release -p bench -- index --tables tables.txt --threads 16 <the game's data folder>
+```
+
+Only a game that scrambled its archives needs `--tables`. No other tool was measured.
 
 ## Beside other libraries
 

@@ -25,6 +25,11 @@ fn every_file_of_the_archives_in_a_file_reads_back() {
     let (source, mut out) = (&bytes[..], Vec::new());
     let archives = archives(&source, Some(&held())).expect("reads");
     assert_eq!(archives.len(), 3);
+    let places: Vec<_> = archives.iter().map(|archive| archive.place()).collect();
+    assert_eq!((places[0].start, places[1].start - places[0].end, places[2].start - places[1].end, places[2].end), (0, 5000, 0, bytes.len() as u64 - 3));
+    let again = list::archive(&source, places[1].start, Some(&held())).expect("reads");
+    assert_eq!((again.place(), again.entries().len()), (places[1].clone(), all[1].files.len()));
+    assert_eq!(list::archive(&source, u64::MAX, Some(&held())).err(), Some(Refused::Short));
     let mut unpacker = Unpacker::default();
     for (archive, made) in archives.iter().zip(&all) {
         assert_eq!(archive.entries().map(|entry| (entry.path(), entry.is_serialized())).collect::<Vec<_>>(), made.files.iter().map(|file| (file.0, !file.0.contains('.'))).collect::<Vec<_>>());

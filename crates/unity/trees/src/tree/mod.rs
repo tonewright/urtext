@@ -96,6 +96,10 @@ impl Tree {
         Ok(tree)
     }
 
+    pub(crate) fn stored(&self) -> Stored<'_> {
+        Stored { count: self.nodes.len(), nodes: &self.held, names: self.names.as_bytes() }
+    }
+
     pub(crate) fn is_stored(&self, stored: &Stored) -> bool {
         *self.held == *stored.nodes && self.names.as_bytes() == stored.names
     }
@@ -170,5 +174,18 @@ impl<'a> Stored<'a> {
         let (count, names) = (c.u32()? as usize, c.u32()? as usize);
         let width = if format >= HASHED { NODE_HASHED } else { NODE };
         Ok(Stored { count, nodes: c.take(count.checked_mul(width).ok_or(Refused::Short)?)?, names: c.take(names)? })
+    }
+
+    // Reads what `write` added.
+    pub(crate) fn saved(c: &mut Cursor<'a>) -> Result<Stored<'a>, Refused> {
+        let format = c.u32()?;
+        Stored::read(c, format)
+    }
+
+    // Adds the tree as a serialized file stores it, after a format that stores it so.
+    pub(crate) fn write(&self, out: &mut Vec<u8>) {
+        let format = if self.nodes.len() == self.count * NODE_HASHED { HASHED } else { HASHED - 1 };
+        out.extend([format, self.count as u32, self.names.len() as u32].map(u32::to_le_bytes).concat());
+        out.extend([self.nodes, self.names].concat());
     }
 }

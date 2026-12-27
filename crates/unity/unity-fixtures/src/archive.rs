@@ -31,6 +31,11 @@ impl Default for Archive {
 }
 
 impl Archive {
+    /// Returns an archive with `files`, packed in LZ4.
+    pub fn of(files: Vec<(&'static str, Vec<u8>)>) -> Archive {
+        Archive { files, ..Archive::default() }
+    }
+
     /// Returns an archive with the file of [`Serialized::hats`], and one of the bytes `data`.
     pub fn hats(packing: Option<Packing>, data: &[u8]) -> Archive {
         Archive { packing, block: 256, files: vec![("CAB-1", Serialized::hats(21).bytes()), ("CAB-1.resS", data.to_vec())], ..Archive::default() }

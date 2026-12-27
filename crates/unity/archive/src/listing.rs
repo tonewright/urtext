@@ -67,9 +67,10 @@ impl Listing {
         self.stored
     }
 
-    /// Returns the archive whose first block is stored at offset `first`. `engine` is the version of the engine it
-    /// states. `scramble` restores its blocks if they are scrambled, and then each must be packed.
-    pub fn archive(mut self, engine: String, first: u64, scramble: Option<Arc<dyn Unscramble>>) -> Result<Archive, Refused> {
+    /// Returns the archive that begins at offset `at` of its source, and whose first block is stored at offset `first`.
+    /// `engine` is the version of the engine it states. `scramble` restores its blocks if they are scrambled, and then
+    /// each must be packed.
+    pub fn archive(mut self, engine: String, at: u64, first: u64, scramble: Option<Arc<dyn Unscramble>>) -> Result<Archive, Refused> {
         if scramble.is_some() && self.blocks.iter().any(|block| block.codec.is_none()) {
             return Err(Refused::unsupported("a scrambled block that is not packed"));
         }
@@ -82,6 +83,6 @@ impl Listing {
         first.checked_add(self.stored).ok_or(Refused::Short)?;
         self.blocks.push(Block { at: self.size, stored: self.stored, codec: None });
         self.blocks.iter_mut().for_each(|block| block.stored += first);
-        Ok(Archive { engine, files: self.files, blocks: self.blocks, scramble })
+        Ok(Archive { engine, at, files: self.files, blocks: self.blocks, scramble, token: Arc::default() })
     }
 }

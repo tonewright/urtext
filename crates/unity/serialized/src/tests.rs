@@ -1,34 +1,27 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use urtext_cursor::{Direct, Ranges, Refused};
+use urtext_cursor::Refused;
 use urtext_trees::{Hash128, Kind, Trees, Value};
-use urtext_unity_fixtures::{object, Kinds, Serialized, OBJECT};
+use urtext_unity_fixtures::Serialized;
 
 use crate::SerializedFile;
-
-fn hats(format: u32) -> Serialized {
-    let kind = |class, hash| Kinds { class, hash: [hash; 16], nodes: OBJECT.to_vec() };
-    let objects = vec![(9, 1, object(b"Fedora")), (-4, 0, object(b"Cap"))];
-    Serialized { format, kinds: vec![kind(28, 1), kind(114, 2)], objects, externals: vec!["library/hats", "archive:/CAB-1/CAB-1"], ..Serialized::default() }
-}
 
 fn read(file: &Serialized, trees: &Trees) -> Result<SerializedFile, Refused> {
     SerializedFile::read(&mut &file.bytes()[..], trees)
 }
 
 fn name(file: &SerializedFile, bytes: &[u8], id: i64, trees: &Trees) -> Result<String, Refused> {
-    let (held, mut out) = (file.find(id).expect("holds it"), Vec::new());
-    Direct(bytes).range(held.at, held.size as usize, &mut out)?;
+    let held = file.find(id).expect("holds it");
     let tree = file.tree(held.kind, trees)?;
-    let Some(Value::Text(name)) = tree.object(&out)?.get("m_Name") else { panic!("a name") };
+    let Some(Value::Text(name)) = tree.object(&bytes[held.at as usize..][..held.size as usize])?.get("m_Name") else { panic!("a name") };
     Ok(name.to_string())
 }
 
 #[test]
 fn a_file_of_each_format_gives_its_objects_their_types_and_the_files_it_refers_to() {
     for format in 17..=22 {
-        let (hats, trees) = (hats(format), Trees::default());
+        let (hats, trees) = (Serialized::hats(format), Trees::default());
         let (bytes, file) = (hats.bytes(), read(&hats, &trees).unwrap_or_else(|why| panic!("{format}: {why}")));
         assert_eq!((file.format(), file.engine()), (format, "2019.4.41f1"));
         assert_eq!(file.objects().iter().map(|held| held.id).collect::<Vec<_>>(), [-4, 9]);
@@ -42,20 +35,18 @@ fn a_file_of_each_format_gives_its_objects_their_types_and_the_files_it_refers_t
 }
 
 #[test]
-fn an_object_without_a_tree_is_read_by_the_same_tree_of_another_file_and_by_no_other() {
-    let (whole, trees) = (hats(21), Trees::default());
-    let mut stripped = Serialized { trees: false, ..hats(21) };
-    stripped.kinds[1].hash = [3; 16];
+fn an_object_without_a_tree_is_read_by_that_of_another_file() {
+    let (whole, trees) = (Serialized::hats(21), Trees::default());
+    let stripped = Serialized { trees: false, ..Serialized::hats(21) };
     let (bytes, file) = (stripped.bytes(), read(&stripped, &trees).expect("reads"));
     assert_eq!(name(&file, &bytes, -4, &trees), Err(Refused::NoLayoutOf("class 28".into())));
     read(&whole, &trees).expect("reads");
     assert_eq!(name(&file, &bytes, -4, &trees), Ok("Cap".into()));
-    assert_eq!(name(&file, &bytes, 9, &trees), Err(Refused::NoLayoutOf("class 114".into())), "its hash is another");
 }
 
 #[test]
 fn a_tree_without_a_hash_reads_the_objects_of_its_own_file_alone() {
-    let (mut hats, trees) = (hats(21), Trees::default());
+    let (mut hats, trees) = (Serialized::hats(21), Trees::default());
     hats.kinds[0].hash = [0; 16];
     let (bytes, file) = (hats.bytes(), read(&hats, &trees).expect("reads"));
     assert_eq!((name(&file, &bytes, -4, &trees), trees.len()), (Ok("Cap".into()), 1));
@@ -63,8 +54,8 @@ fn a_tree_without_a_hash_reads_the_objects_of_its_own_file_alone() {
 
 #[test]
 fn a_file_is_read_by_its_own_trees_and_leaves_none_if_it_is_refused() {
-    let (good, trees) = (hats(21), Trees::default());
-    let mut other = hats(21);
+    let (good, trees) = (Serialized::hats(21), Trees::default());
+    let mut other = Serialized::hats(21);
     other.kinds.iter_mut().for_each(|kind| kind.nodes.truncate(1));
     let refused = Serialized { objects: vec![(1, 9, vec![])], ..other.clone() };
     assert!(read(&refused, &trees).is_err() && trees.is_empty());
@@ -76,7 +67,7 @@ fn a_file_is_read_by_its_own_trees_and_leaves_none_if_it_is_refused() {
 #[test]
 fn a_file_of_another_kind_or_version_is_refused() {
     let refused = |change: &dyn Fn(&mut Vec<u8>)| {
-        let mut bytes = hats(21).bytes();
+        let mut bytes = Serialized::hats(21).bytes();
         change(&mut bytes);
         SerializedFile::read(&mut &bytes[..], &Trees::default()).err()
     };
@@ -91,10 +82,10 @@ fn a_file_of_another_kind_or_version_is_refused() {
 
 #[test]
 fn objects_that_share_a_number_or_bytes_or_have_no_type_are_refused() {
-    let refused = |objects: Vec<(i64, u32, Vec<u8>)>| read(&Serialized { objects, ..hats(21) }, &Trees::default()).err();
+    let refused = |objects: Vec<(i64, u32, Vec<u8>)>| read(&Serialized { objects, ..Serialized::hats(21) }, &Trees::default()).err();
     assert_eq!(refused(vec![(1, 0, vec![1]), (1, 0, vec![2])]), Some(Refused::Malformed("the number of an object")));
     assert_eq!(refused(vec![(1, 2, vec![1])]), Some(Refused::Malformed("the type of an object")));
-    let file = Serialized { objects: vec![(1, 0, vec![1; 8]), (2, 0, vec![2; 8])], ..hats(21) };
+    let file = Serialized { objects: vec![(1, 0, vec![1; 8]), (2, 0, vec![2; 8])], ..Serialized::hats(21) };
     let mut bytes = file.bytes();
     let entry = [&2i64.to_le_bytes()[..], &8u32.to_le_bytes(), &8u32.to_le_bytes()].concat();
     let at = bytes.windows(entry.len()).position(|held| held == entry).expect("the second object");

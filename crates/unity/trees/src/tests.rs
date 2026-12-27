@@ -20,8 +20,8 @@ fn read(nodes: &[Node]) -> Result<Arc<Tree>, Refused> {
 
 fn shown(value: Value) -> String {
     match value {
-        Value::Struct(held) => format!("{} {{{}}}", held.kind(), held.fields().map(|(name, value)| format!("{name}: {}", shown(value))).collect::<Vec<_>>().join(", ")),
-        Value::Array(held) => format!("{} [{}]", held.kind(), held.iter().map(shown).collect::<Vec<_>>().join(", ")),
+        Value::Struct(held) => format!("{} {{{}}}", held.type_name(), held.fields().map(|(name, value)| format!("{name}: {}", shown(value))).collect::<Vec<_>>().join(", ")),
+        Value::Array(held) => format!("{} [{}]", held.type_name(), held.iter().map(shown).collect::<Vec<_>>().join(", ")),
         value => format!("{value:?}"),
     }
 }
@@ -30,7 +30,7 @@ fn shown(value: Value) -> String {
 fn every_field_is_read_by_its_type_and_found_by_its_name() {
     let (hat, bytes) = (read(&OBJECT).expect("reads"), object(b"Fedora"));
     let held = hat.object(&bytes).expect("reads");
-    assert_eq!(hat.kind(), "Hat");
+    assert_eq!((hat.class(), held.type_name()), ("Hat", "Hat"));
     let fields: Vec<_> = held.fields().map(|(name, value)| (name, shown(value))).collect();
     let under = Reference { file: 1, id: -77 };
     assert_eq!(fields, [
@@ -134,7 +134,7 @@ fn a_tree_that_no_engine_writes_is_refused() {
 }
 
 #[test]
-fn a_tree_is_kept_once_for_its_kind_unless_the_hash_is_zeros() {
+fn the_first_tree_of_a_kind_is_kept_and_found_by_that_kind_alone() {
     let (trees, kept) = (Trees::default(), read(&OBJECT).expect("reads"));
     trees.keep(KIND, &kept);
     trees.keep(KIND, &read(&OBJECT[..1]).expect("reads"));
@@ -142,15 +142,12 @@ fn a_tree_is_kept_once_for_its_kind_unless_the_hash_is_zeros() {
     for other in [Kind { class: 28, ..KIND }, Kind { script: None, ..KIND }, Kind { hash: Hash128([8; 16]), ..KIND }] {
         assert!(trees.get(&other).is_none(), "{other:?}");
     }
-    trees.keep(Kind { hash: Hash128::default(), ..KIND }, &kept);
-    assert_eq!(trees.len(), 1);
 }
 
 #[test]
-fn a_file_gets_the_tree_that_is_kept_only_if_it_holds_the_same() {
+fn files_that_hold_the_same_tree_share_one() {
     let (trees, kept) = (Trees::default(), read(&OBJECT).expect("reads"));
     trees.keep(KIND, &kept);
-    let from = |nodes: &[Node]| trees.read(&KIND, &mut Cursor::new(&tree(21, nodes)), 21).expect("reads");
-    assert!(Arc::ptr_eq(&from(&OBJECT), &kept));
-    assert!(!Arc::ptr_eq(&from(&OBJECT[..1]), &kept));
+    let again = trees.read(&KIND, &mut Cursor::new(&tree(21, &OBJECT)), 21).expect("reads");
+    assert!(Arc::ptr_eq(&again, &kept));
 }

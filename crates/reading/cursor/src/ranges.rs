@@ -20,32 +20,15 @@ pub trait Ranges {
     fn range(&mut self, from: u64, len: usize, out: &mut Vec<u8>) -> Result<(), Refused>;
 }
 
-impl Ranges for &[u8] {
+/// The whole of a source, such as a file on disk or bytes in memory.
+impl<S: ReadAt + ?Sized> Ranges for &S {
     fn len(&self) -> u64 {
-        <[u8]>::len(self) as u64
+        ReadAt::len(*self)
     }
 
     fn range(&mut self, from: u64, len: usize, out: &mut Vec<u8>) -> Result<(), Refused> {
-        let end = from.checked_add(len as u64).filter(|&end| end <= <[u8]>::len(self) as u64).ok_or(Refused::Short)?;
-        out.clear();
-        out.extend_from_slice(&self[from as usize..end as usize]);
-        Ok(())
-    }
-}
-
-/// The whole of a [`ReadAt`] source, such as a file on disk, read as [`Ranges`].
-#[derive(Clone, Copy, Debug)]
-pub struct Direct<S>(pub S);
-
-impl<S: ReadAt> Ranges for Direct<S> {
-    fn len(&self) -> u64 {
-        self.0.len()
-    }
-
-    fn range(&mut self, from: u64, len: usize, out: &mut Vec<u8>) -> Result<(), Refused> {
-        from.checked_add(len as u64).filter(|&end| end <= self.0.len()).ok_or(Refused::Short)?;
-        out.clear();
+        from.checked_add(len as u64).filter(|&end| end <= ReadAt::len(*self)).ok_or(Refused::Short)?;
         out.resize(len, 0);
-        Ok(self.0.read_at(from, out)?)
+        Ok(self.read_at(from, out)?)
     }
 }

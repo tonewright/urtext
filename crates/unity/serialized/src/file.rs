@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use std::fmt;
+use std::ops::Range;
 use std::sync::Arc;
 
 use urtext_cursor::{Cursor, Ranges, Refused};
@@ -11,7 +12,7 @@ use crate::head::{Head, LARGE};
 
 const SCRIPTED: i32 = 114;
 // The first format whose types list the types they hold references to.
-const WITH_REFERRED: u32 = 21;
+const DEPENDENT: u32 = 21;
 
 /// An opened serialized file: its objects by number, without their bytes.
 pub struct SerializedFile {
@@ -46,8 +47,9 @@ impl fmt::Debug for SerializedFile {
 }
 
 impl SerializedFile {
-    /// Reads what the file holds, but none of its objects. It reads formats 17 to 22, which Unity 5.5 to 6.4 write. The
-    /// file's type trees are kept in `trees`, which the files of one game share.
+    /// Reads what the file holds, but none of its objects. `source` is the file, a `&OnDisk` for one. The file's type
+    /// trees are kept in `trees`, which the files of one game share. It reads formats 17 to 22, which Unity 5.5 to 6.4
+    /// write.
     ///
     /// Fails with [`Refused::Version`] for another format, and with [`Refused::Magic`] for a file of another kind. A file
     /// that is refused leaves nothing in `trees`.
@@ -55,26 +57,14 @@ impl SerializedFile {
         let Head { format, data, len, metadata } = Head::read(source)?;
         let mut c = Cursor::new(&metadata);
         let engine = text(&mut c)?.trim().to_string();
+        // The platform the file was made for.
         c.skip(4)?;
         let with_trees = c.u8()? != 0;
         let held = (0..c.count()?).map(|_| kind(&mut c, format, with_trees, trees)).collect::<Result<Vec<_>, _>>()?;
         let (kinds, own): (Vec<_>, Vec<_>) = held.into_iter().unzip();
-        let mut objects = (0..c.count()?).map(|_| Object::read(&mut c, format, data)).collect::<Result<Vec<_>, _>>()?;
-        let mut room = len - data;
-        for object in &objects {
-            if object.at < data || object.at.checked_add(object.size.into()).is_none_or(|end| end > len) {
-                return Err(Refused::Short);
-            }
-            if object.kind as usize >= kinds.len() {
-                return Err(Refused::Malformed("the type of an object"));
-            }
-            // Objects that overlap could cost their size many times over to read.
-            room = room.checked_sub(object.size.into()).ok_or(Refused::Malformed("the size of the objects"))?;
-        }
-        objects.sort_unstable_by_key(|object| object.id);
-        if objects.windows(2).any(|two| two[0].id == two[1].id) {
-            return Err(Refused::Malformed("the number of an object"));
-        }
+        let objects = (0..c.count()?).map(|_| Object::read(&mut c, format, data)).collect::<Result<_, _>>()?;
+        let objects = placed(objects, kinds.len(), data..len)?;
+        // The scripts of the objects, each a reference.
         for _ in 0..c.count()? {
             c.skip(4)?;
             c.align(4)?;
@@ -82,10 +72,12 @@ impl SerializedFile {
         }
         let mut externals = Vec::new();
         for _ in 0..c.count()? {
+            // An empty name, then the GUID and the type of an asset, which the path makes needless.
             c.until_null()?;
             c.skip(16 + 4)?;
             externals.push(text(&mut c)?.to_string());
         }
+        // The rest is not read: the types of managed references, and a line of the author's.
         for (kind, tree) in kinds.iter().zip(&own) {
             tree.iter().for_each(|tree| trees.keep(*kind, tree));
         }
@@ -97,7 +89,7 @@ impl SerializedFile {
         self.format
     }
 
-    /// The version of the engine that wrote the file (`2019.4.41f1`), as the file states it. A game can strip it.
+    /// The version of the engine that wrote the file (`2019.4.41f1`), if the game did not strip or change it.
     pub fn engine(&self) -> &str {
         &self.engine
     }
@@ -147,8 +139,29 @@ impl Object {
     }
 }
 
+// Returns the objects in order of their numbers, if each has a kind and bytes in `data` of its own.
+fn placed(mut objects: Vec<Object>, kinds: usize, data: Range<u64>) -> Result<Vec<Object>, Refused> {
+    let mut room = data.end - data.start;
+    for object in &objects {
+        if object.at.checked_add(object.size.into()).is_none_or(|end| end > data.end) {
+            return Err(Refused::Short);
+        }
+        if object.kind as usize >= kinds {
+            return Err(Refused::Malformed("the type of an object"));
+        }
+        // Objects that overlap could cost their size many times over to read.
+        room = room.checked_sub(object.size.into()).ok_or(Refused::Malformed("the size of the objects"))?;
+    }
+    objects.sort_unstable_by_key(|object| object.id);
+    if objects.windows(2).any(|two| two[0].id == two[1].id) {
+        return Err(Refused::Malformed("the number of an object"));
+    }
+    Ok(objects)
+}
+
 fn kind(c: &mut Cursor, format: u32, with_tree: bool, trees: &Trees) -> Result<(Kind, Option<Arc<Tree>>), Refused> {
     let class = c.i32()?;
+    // Whether the type is stripped, and which of the file's scripts it is.
     c.skip(1 + 2)?;
     let script = if class == SCRIPTED { Some(hash(c)?) } else { None };
     let kind = Kind::new(class, hash(c)?);
@@ -157,14 +170,14 @@ fn kind(c: &mut Cursor, format: u32, with_tree: bool, trees: &Trees) -> Result<(
         return Ok((kind, None));
     }
     let tree = trees.read(&kind, c, format)?;
-    if format >= WITH_REFERRED {
+    if format >= DEPENDENT {
         c.list(4)?;
     }
     Ok((kind, Some(tree)))
 }
 
 fn hash(c: &mut Cursor) -> Result<Hash128, Refused> {
-    Ok(Hash128(c.take(16)?.try_into().expect("taken whole")))
+    c.array().map(Hash128)
 }
 
 fn text<'a>(c: &mut Cursor<'a>) -> Result<&'a str, Refused> {

@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use crate::{tree, Node};
+use crate::{object, tree, Node, OBJECT};
 
 /// A serialized file.
 #[derive(Clone, Debug)]
@@ -13,16 +13,16 @@ pub struct Serialized {
     /// Whether it holds its types' trees.
     pub trees: bool,
     /// The types of its objects.
-    pub kinds: Vec<Kinds>,
+    pub kinds: Vec<Typed>,
     /// Its objects: the number, the index of the type and the bytes of each.
     pub objects: Vec<(i64, u32, Vec<u8>)>,
     /// The files it refers to.
     pub externals: Vec<&'static str>,
 }
 
-/// The type of some objects.
+/// What some objects are.
 #[derive(Clone, Debug)]
-pub struct Kinds {
+pub struct Typed {
     /// The number of their class.
     pub class: i32,
     /// The hash of their type tree.
@@ -38,6 +38,19 @@ impl Default for Serialized {
 }
 
 impl Serialized {
+    /// Returns a file of version `format` with two objects stored by [`OBJECT`]: number 9 of a script, named `Fedora`, and
+    /// number -4 of class 28, named `Cap`.
+    pub fn hats(format: u32) -> Serialized {
+        let kind = |class, hash| Typed { class, hash: [hash; 16], nodes: OBJECT.to_vec() };
+        Serialized {
+            format,
+            kinds: vec![kind(28, 1), kind(114, 2)],
+            objects: vec![(9, 1, object(b"Fedora")), (-4, 0, object(b"Cap"))],
+            externals: vec!["library/hats", "archive:/CAB-1/CAB-1"],
+            ..Serialized::default()
+        }
+    }
+
     /// Returns the file's bytes.
     pub fn bytes(&self) -> Vec<u8> {
         let large = self.format >= 22;

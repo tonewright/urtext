@@ -1,0 +1,174 @@
+// SPDX-FileCopyrightText: 2026 stringwright
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+mod shape;
+
+use std::fmt;
+
+use urtext_cursor::{Cursor, Refused};
+
+use crate::names::built_in;
+pub(crate) use shape::Shape;
+
+// The first format whose nodes end in a hash, of the type they refer to.
+const HASHED: u32 = 19;
+const NODE: usize = 24;
+const NODE_HASHED: usize = 32;
+const ARRAY: u8 = 1;
+const ALIGNED: u32 = 0x4000;
+const BUILT_IN: u32 = 1 << 31;
+// Longer than the name of any type or field. It bounds the search for a name's end.
+const LONGEST: usize = 4096;
+const NAME: Refused = Refused::Malformed("a name in a type tree");
+
+/// How the objects of one [`Kind`](crate::Kind) are stored: their fields in order, each with its name, its type and its
+/// own fields.
+pub struct Tree {
+    // In the order they are stored: each is followed by those in it.
+    nodes: Vec<Node>,
+    names: Box<str>,
+    // The nodes as they were stored, to tell whether another file holds the same tree.
+    held: Box<[u8]>,
+}
+
+pub(crate) struct Stored<'a> {
+    count: usize,
+    nodes: &'a [u8],
+    names: &'a [u8],
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Node {
+    // The name of its type.
+    of: Word,
+    // The name of the field it is.
+    name: Word,
+    pub(crate) shape: Shape,
+    // The node after the last one that lies in this one.
+    end: u32,
+    // Whether the value is followed by padding to a multiple of four bytes.
+    pub(crate) aligned: bool,
+    // The size of every value of this node without its padding, if they have one size and hold no padding.
+    pub(crate) size: Option<u32>,
+}
+
+#[derive(Clone, Copy, Debug)]
+enum Word {
+    BuiltIn(&'static str),
+    Own(u32, u32),
+}
+
+impl fmt::Debug for Tree {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Tree").field("class", &self.class()).field("nodes", &self.nodes.len()).finish_non_exhaustive()
+    }
+}
+
+impl Tree {
+    pub(crate) fn of(stored: &Stored) -> Result<Tree, Refused> {
+        let Stored { count, nodes, names } = *stored;
+        let names = std::str::from_utf8(names).map_err(|_| NAME)?;
+        let mut tree = Tree { nodes: Vec::with_capacity(count), names: names.into(), held: nodes.into() };
+        let (mut stated, mut open) = (Vec::with_capacity(count), Vec::<usize>::new());
+        let (mut c, width) = (Cursor::new(nodes), nodes.len() / count.max(1));
+        for n in 0..count {
+            c.seek(n * width + 2)?;
+            let (level, flags) = (usize::from(c.u8()?), c.u8()?);
+            if level > open.len() || level == 0 && n > 0 {
+                return Err(Refused::Malformed("the level of a type tree's node"));
+            }
+            for closed in open.drain(level..) {
+                tree.nodes[closed].end = n as u32;
+            }
+            open.push(n);
+            let (of, name) = (tree.word(c.u32()?)?, tree.word(c.u32()?)?);
+            stated.push((flags & ARRAY != 0, u32::try_from(c.i32()?).ok()));
+            c.skip(4)?;
+            tree.nodes.push(Node { of, name, shape: Shape::Unread, end: count as u32, aligned: c.u32()? & ALIGNED != 0, size: None });
+        }
+        if count == 0 {
+            return Err(Refused::Malformed("a type tree without a node"));
+        }
+        // A node's shape depends on those of the nodes in it, which follow it.
+        for (n, (array, size)) in stated.into_iter().enumerate().rev() {
+            (tree.nodes[n].shape, tree.nodes[n].size) = if array { (tree.array(n)?, None) } else { tree.shaped(n, size) };
+        }
+        Ok(tree)
+    }
+
+    pub(crate) fn is_stored(&self, stored: &Stored) -> bool {
+        *self.held == *stored.nodes && self.names.as_bytes() == stored.names
+    }
+
+    /// The name of the objects' class (`Texture2D`).
+    pub fn class(&self) -> &str {
+        self.type_of(0)
+    }
+
+    pub(crate) fn type_of(&self, node: usize) -> &str {
+        self.spelled(self.nodes[node].of)
+    }
+
+    pub(crate) fn name_of(&self, node: usize) -> &str {
+        self.spelled(self.nodes[node].name)
+    }
+
+    pub(crate) fn node(&self, node: usize) -> &Node {
+        &self.nodes[node]
+    }
+
+    pub(crate) fn len(&self) -> usize {
+        self.nodes.len()
+    }
+
+    // Returns the field of `node` that follows `last`, or its first.
+    pub(crate) fn next_field(&self, node: usize, last: Option<usize>) -> Option<usize> {
+        let next = last.map_or(node + 1, |last| self.nodes[last].end as usize);
+        Some(next).filter(|&next| next < self.nodes[node].end as usize)
+    }
+
+    pub(crate) fn fields(&self, node: usize) -> impl Iterator<Item = usize> + '_ {
+        std::iter::successors(self.next_field(node, None), move |&last| self.next_field(node, Some(last)))
+    }
+
+    // Returns the node of an array's elements, which follows that of its count.
+    pub(crate) fn element(&self, array: usize) -> usize {
+        array + 2
+    }
+
+    // Returns the array in a node of [`Shape::Around`].
+    pub(crate) fn inner(&self, around: usize) -> usize {
+        around + 1
+    }
+
+    // The distance from one value of `node` to the next, if it is always the same.
+    pub(crate) fn packed(&self, node: usize) -> Option<usize> {
+        let held = &self.nodes[node];
+        held.size.filter(|_| !held.aligned).map(|size| size as usize)
+    }
+
+    fn spelled(&self, word: Word) -> &str {
+        match word {
+            Word::BuiltIn(name) => name,
+            Word::Own(at, len) => &self.names[at as usize..][..len as usize],
+        }
+    }
+
+    fn word(&self, at: u32) -> Result<Word, Refused> {
+        if at & BUILT_IN != 0 {
+            let offset = at & !BUILT_IN;
+            return built_in(offset).map(Word::BuiltIn).ok_or_else(|| Refused::Unsupported(format!("a type tree with the built-in name at {offset}").into()));
+        }
+        let held = self.names.get(at as usize..).ok_or(NAME)?.as_bytes();
+        let name = Cursor::new(&held[..held.len().min(LONGEST)]).until_null().map_err(|_| NAME)?;
+        Ok(Word::Own(at, name.len() as u32))
+    }
+}
+
+impl<'a> Stored<'a> {
+    pub(crate) fn read(c: &mut Cursor<'a>, format: u32) -> Result<Stored<'a>, Refused> {
+        let (count, names) = (c.u32()? as usize, c.u32()? as usize);
+        let width = if format >= HASHED { NODE_HASHED } else { NODE };
+        Ok(Stored { count, nodes: c.take(count.checked_mul(width).ok_or(Refused::Short)?)?, names: c.take(names)? })
+    }
+}

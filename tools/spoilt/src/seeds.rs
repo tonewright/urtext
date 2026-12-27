@@ -3,7 +3,7 @@
 
 use urtext_unreal_fixtures::{bulk, container, data_table, five_mappings, five_texture, formatted, header_len, inline_maps, listing, morph_target, nameless, object, package, pak, pak_as, pak_deleting, scripts, shader, skeletal_mesh_listing, still_chunks, texture, Bulk, Bundle, Cooked, Engine, Export, File, Filed, FiveBuffers, FiveMesh, FiveCooked, FiveMorph, FiveMoved, FiveSkin, FixtureLod, FixtureSection, FrozenMap, Held, KEY, Layout, Master, Material, Packing, Shelved, Shelving, Shown, StillBuffers, StillMesh, Typed, Usmap, W};
 
-use urtext_unity_fixtures::{Kinds, Serialized, OBJECT};
+use urtext_unity_fixtures::Serialized;
 
 use kraken_fixtures::{arrays, coded, huffman, quantum, stream, Back, Distances, Leviathan, Lz, Mermaid, Run, Step, Written, KRAKEN};
 
@@ -25,15 +25,9 @@ pub fn seeds(reader: &str) -> Vec<Vec<u8>> {
         "mappings" => [None, Some(Packing::Oodle), Some(Packing::Zstd)].map(|packing| Usmap { packing, ..usmap() }.bytes()).to_vec(),
         "library" => libraries(),
         "shader" => vec![shaders()],
-        "serialized" => [17, 21, 22].map(hats).to_vec(),
+        "serialized" => [17, 21, 22].map(|format| Serialized::hats(format).bytes()).to_vec(),
         other => panic!("no reader is named {other}"),
     }
-}
-
-fn hats(format: u32) -> Vec<u8> {
-    let kind = |class| Kinds { class, hash: [class as u8; 16], nodes: OBJECT.to_vec() };
-    let objects = vec![(9, 1, urtext_unity_fixtures::object(b"Fedora")), (-4, 0, urtext_unity_fixtures::object(b"Cap"))];
-    Serialized { format, kinds: vec![kind(28), kind(114)], objects, externals: vec!["library/hats"], ..Serialized::default() }.bytes()
 }
 
 fn blocks() -> Vec<Vec<u8>> {

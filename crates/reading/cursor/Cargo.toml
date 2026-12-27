@@ -9,7 +9,7 @@ rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]
-# A source read as a file.
+# A source read by range.
 read-at.workspace = true
 
 [lints]

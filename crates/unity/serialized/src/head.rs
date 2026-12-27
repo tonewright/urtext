@@ -3,7 +3,7 @@
 
 use urtext_cursor::{Cursor, Ranges, Refused};
 
-/// The first format with 64-bit sizes.
+// The first format with 64-bit sizes.
 pub(crate) const LARGE: u32 = 22;
 const OLDEST: u32 = 17;
 const NEWEST: u32 = 22;
@@ -21,14 +21,13 @@ pub(crate) struct Head {
 }
 
 impl Head {
-    // The file's head is big-endian, whatever the rest is.
     pub(crate) fn read(source: &mut dyn Ranges) -> Result<Head, Refused> {
         let mut bytes = Vec::new();
         source.range(0, source.len().min(LARGE_HEAD as u64) as usize, &mut bytes)?;
         let mut c = Cursor::new(&bytes);
         let (mut metadata, mut len, format, mut data) = (c.be_u32()?, u64::from(c.be_u32()?), c.be_u32()?, u64::from(c.be_u32()?));
         if !(OLDEST..=NEWEST).contains(&format) {
-            // The file states no mark of its kind. Of another kind, a bundle for one, these numbers are not sizes.
+            // A serialized file has no mark. In a file of another kind, such as a bundle, these numbers are not sizes.
             let fits = u64::from(metadata) <= source.len() && len <= source.len();
             return Err(if fits && (1..=PLAUSIBLE).contains(&format) { Refused::Version(format) } else { Refused::Magic });
         }

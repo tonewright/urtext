@@ -11,5 +11,5 @@ mod serialized;
 mod tree;
 
 pub use object::{object, OBJECT};
-pub use serialized::{Kinds, Serialized};
+pub use serialized::{Serialized, Typed};
 pub use tree::{tree, Node};

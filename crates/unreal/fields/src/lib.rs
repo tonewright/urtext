@@ -64,7 +64,7 @@ pub trait Fields<'a> {
 
 impl<'a> Fields<'a> for Cursor<'a> {
     fn guid(&mut self) -> Result<Guid, Refused> {
-        Ok(Guid(self.take(16)?.try_into().expect("taken whole")))
+        self.array().map(Guid)
     }
 
     fn bool(&mut self) -> Result<bool, Refused> {

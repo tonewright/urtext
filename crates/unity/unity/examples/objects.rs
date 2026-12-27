@@ -10,19 +10,20 @@
 use std::error::Error;
 use std::path::Path;
 
-use urtext_unity::{Direct, OnDisk, Ranges, SerializedFile, Trees, Value};
+use urtext_unity::{OnDisk, Ranges, SerializedFile, Trees, Value};
 
 const SHOWN: usize = 8;
 
 fn main() -> Result<(), Box<dyn Error>> {
     let mut args = std::env::args().skip(1);
     let path = args.next().ok_or("name a serialized file")?;
-    let (mut source, trees) = (Direct(OnDisk::open(Path::new(&path))?), Trees::default());
+    let (disk, trees) = (OnDisk::open(Path::new(&path))?, Trees::default());
+    let mut source = &disk;
     let file = SerializedFile::read(&mut source, &trees)?;
     let Some(id) = args.next() else {
         println!("Unity {}, format {}, {} objects", file.engine(), file.format(), file.objects().len());
         for object in file.objects() {
-            let class = file.tree(object.kind, &trees).map_or_else(|why| why.to_string(), |tree| tree.kind().to_string());
+            let class = file.tree(object.kind, &trees).map_or_else(|why| why.to_string(), |tree| tree.class().to_string());
             println!("{:20} {:10} bytes  {class}", object.id, object.size);
         }
         return Ok(());
@@ -30,7 +31,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let object = file.find(id.parse()?).ok_or("the file has no object of this number")?;
     let (tree, mut bytes) = (file.tree(object.kind, &trees)?, Vec::new());
     source.range(object.at, object.size as usize, &mut bytes)?;
-    println!("{}", tree.kind());
+    println!("{}", tree.class());
     for (name, value) in tree.object(&bytes)?.fields() {
         show(name, value, 1);
     }
@@ -41,11 +42,11 @@ fn show(name: &str, value: Value, depth: usize) {
     print!("{:1$}{name}", "", depth * 2);
     match value {
         Value::Struct(held) => {
-            println!(": {}", held.kind());
+            println!(": {}", held.type_name());
             held.fields().for_each(|(name, value)| show(name, value, depth + 1));
         }
         Value::Array(held) => {
-            println!(": {} of {}", held.len(), held.kind());
+            println!(": {} of {}", held.len(), held.type_name());
             held.iter().take(SHOWN).for_each(|value| show("-", value, depth + 1));
         }
         Value::Bytes(held) => println!(": {} bytes", held.len()),

@@ -3,7 +3,7 @@
 
 use std::collections::HashMap;
 use std::fmt;
-use std::sync::{Arc, PoisonError, RwLock};
+use std::sync::{Arc, PoisonError, RwLock, RwLockReadGuard};
 
 use urtext_cursor::{Cursor, Refused};
 
@@ -59,9 +59,13 @@ impl fmt::Debug for Trees {
 }
 
 impl Trees {
+    fn held(&self) -> RwLockReadGuard<'_, HashMap<Kind, Arc<Tree>>> {
+        self.kept.read().unwrap_or_else(PoisonError::into_inner)
+    }
+
     /// Returns the tree of `kind`.
     pub fn get(&self, kind: &Kind) -> Option<Arc<Tree>> {
-        self.kept.read().unwrap_or_else(PoisonError::into_inner).get(kind).cloned()
+        self.held().get(kind).cloned()
     }
 
     /// Keeps a tree, unless one of its kind is kept already or the kind's hash is all zeros, as another file may write
@@ -73,7 +77,7 @@ impl Trees {
     }
 
     /// Reads the tree of `kind` that a serialized file of version `format` holds, or returns the one kept if it is the
-    /// same to the byte. It is not kept here, as the file may yet be refused.
+    /// same to the byte. The caller [keeps](Trees::keep) it once the rest of the file is accepted.
     #[doc(hidden)]
     pub fn read(&self, kind: &Kind, c: &mut Cursor, format: u32) -> Result<Arc<Tree>, Refused> {
         let stored = Stored::read(c, format)?;
@@ -85,7 +89,7 @@ impl Trees {
 
     /// The number of trees kept.
     pub fn len(&self) -> usize {
-        self.kept.read().unwrap_or_else(PoisonError::into_inner).len()
+        self.held().len()
     }
 
     /// Whether no tree is kept.

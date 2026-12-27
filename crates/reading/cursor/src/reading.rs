@@ -62,7 +62,8 @@ impl<'a> Cursor<'a> {
         self.take(n).map(|_| ())
     }
 
-    fn array<const N: usize>(&mut self) -> Result<[u8; N], Refused> {
+    /// Reads the next `N` bytes as an array.
+    pub fn array<const N: usize>(&mut self) -> Result<[u8; N], Refused> {
         Ok(self.take(N)?.try_into().expect("taken whole"))
     }
 

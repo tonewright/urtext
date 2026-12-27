@@ -5,7 +5,7 @@ use std::fmt;
 
 use urtext_cursor::Refused;
 
-use crate::{named, Page};
+use super::{named, Page};
 
 /// The assets of a whole game, in the order of its pages and then of its files.
 ///
@@ -50,26 +50,12 @@ pub struct Asset<'c> {
     pub replaced: bool,
 }
 
-/// Where a file of a [`Catalogue`] lies.
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Place<'c> {
-    /// In an archive.
-    Archived {
-        /// The number of the page.
-        page: usize,
-        /// The offset where the archive begins in the page's file.
-        at: u64,
-        /// The number of the file in the archive.
-        entry: usize,
-    },
-    /// The page's file itself.
-    Loose {
-        /// The number of the page.
-        page: usize,
-        /// The file's name.
-        name: &'c str,
-    },
+pub(crate) enum Place<'c> {
+    // The archive that begins at `at` in the page's file, and the number of the file in it.
+    Archived { page: usize, at: u64, entry: usize },
+    // The page's file itself.
+    Loose { page: usize, name: &'c str },
 }
 
 impl fmt::Debug for Catalogue {
@@ -79,8 +65,7 @@ impl fmt::Debug for Catalogue {
 }
 
 impl Catalogue {
-    /// Puts the pages of a game together. Later pages replace earlier ones.
-    pub fn new(pages: Vec<Page>) -> Result<Catalogue, Refused> {
+    pub(crate) fn new(pages: Vec<Page>) -> Result<Catalogue, Refused> {
         let (mut before, mut files, mut assets) = (vec![(0, 0)], 0u32, 0);
         for page in &pages {
             files = files.checked_add(page.files() as u32).ok_or(Refused::unsupported("a game of more than 4 billion files"))?;
@@ -130,27 +115,23 @@ impl Catalogue {
         self.pages.iter().zip(&self.before).flat_map(|(page, before)| page.unread().map(|file| self.id(before.0 + file)))
     }
 
-    /// Returns the files that may be the one that `path` names, the current one first. They are found by a hash of the name, so
-    /// the caller compares each file's name by [`same_file`](crate::same_file) once it is open.
-    #[doc(hidden)]
-    pub fn files_named(&self, path: &str) -> impl ExactSizeIterator<Item = FileId> + '_ {
+    // Returns the files that may be the one that `path` names, the current one first. They are found by a hash of the name, so
+    // the caller compares the name of each.
+    pub(crate) fn files_named(&self, path: &str) -> impl ExactSizeIterator<Item = FileId> + '_ {
         let hash = named::hash(path);
         let from = self.named.partition_point(|&file| self.hash(file) < hash);
         let count = self.named[from..].partition_point(|&file| self.hash(file) == hash);
         self.named[from..from + count].iter().rev().map(|&file| self.id(file))
     }
 
-    /// Returns the file numbered `entry` in the archive that holds `file`, if there is one.
-    #[doc(hidden)]
-    pub fn beside(&self, file: FileId, entry: usize) -> Option<FileId> {
+    // Returns the file numbered `entry` in the archive that holds `file`, if there is one.
+    pub(crate) fn beside(&self, file: FileId, entry: usize) -> Option<FileId> {
         let Ok(Place::Archived { page, at, entry: own }) = self.place(file) else { return None };
         let found = self.id((file.number as usize - own).checked_add(entry)?.try_into().ok()?);
         Some(found).filter(|&found| self.place(found) == Ok(Place::Archived { page, at, entry }))
     }
 
-    /// Returns where a file lies. Fails with [`Refused::Missing`] if `file` is another catalogue's.
-    #[doc(hidden)]
-    pub fn place(&self, file: FileId) -> Result<Place<'_>, Refused> {
+    pub(crate) fn place(&self, file: FileId) -> Result<Place<'_>, Refused> {
         if file.stamp != self.stamp || file.number as usize >= self.named.len() {
             return Err(Refused::Missing("the catalogue that lists this file".into()));
         }

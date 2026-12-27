@@ -6,7 +6,7 @@ use std::sync::Arc;
 use urtext_cursor::{sealed, unsealed, Cursor, Refused};
 
 use crate::tree::{Stored, Tree};
-use crate::{Hash128, Kind, Trees};
+use crate::{Kind, Trees};
 
 const MARK: &[u8; 4] = b"UrTT";
 const FORM: u32 = 1;
@@ -21,7 +21,7 @@ impl Trees {
         sealed(MARK, FORM, |body| {
             body.extend((all.len() as u32).to_le_bytes());
             for (kind, tree) in all {
-                kind.write(body);
+                body.extend(kind.to_bytes());
                 tree.stored().write(body);
             }
         })
@@ -31,30 +31,8 @@ impl Trees {
     pub fn saved(bytes: &[u8]) -> Result<Trees, Refused> {
         let (mut c, trees) = (Cursor::new(unsealed(MARK, FORM, bytes)?.0), Trees::default());
         for _ in 0..c.count()? {
-            trees.keep(Kind::read(&mut c)?, &Arc::new(Tree::of(&Stored::saved(&mut c)?)?));
+            trees.keep(Kind::from_bytes(&c.array()?), &Arc::new(Tree::of(&Stored::saved(&mut c)?)?));
         }
         if c.left() > 0 { Err(Refused::Malformed("the length of saved type trees")) } else { Ok(trees) }
-    }
-}
-
-impl Kind {
-    /// The number of bytes that [`Kind::write`] adds.
-    #[doc(hidden)]
-    pub const SIZE: usize = 4 + 1 + 16 + 16;
-
-    /// Adds the kind to what Urtext saves.
-    #[doc(hidden)]
-    pub fn write(&self, out: &mut Vec<u8>) {
-        out.extend(self.class.to_le_bytes());
-        out.push(self.script.is_some().into());
-        out.extend(self.script.unwrap_or_default().0);
-        out.extend(self.hash.0);
-    }
-
-    /// Reads what [`Kind::write`] added.
-    #[doc(hidden)]
-    pub fn read(c: &mut Cursor) -> Result<Kind, Refused> {
-        let (class, scripted, script, hash) = (c.i32()?, c.u8()? != 0, Hash128(c.array()?), Hash128(c.array()?));
-        Ok(Kind { script: Some(script).filter(|_| scripted), ..Kind::new(class, hash) })
     }
 }

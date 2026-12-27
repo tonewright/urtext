@@ -8,7 +8,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Instant;
 
 use given::number;
-use urtext_unity::{Game, Indexer, OnDisk, Page, ReadAt, Refused, ScrambleTables, Trees, Unpacker, Wanted};
+use urtext_unity::{Game, Indexer, OnDisk, Page, ReadAt, Refused, ScrambleTables, Trees, Wanted, Worker};
 
 use crate::{passed, told};
 
@@ -57,10 +57,10 @@ pub fn index(words: impl Iterator<Item = String>) -> Result<(), String> {
     }
     told("open the saved index, 1 thread", times, "from memory");
 
-    let (mut unpacker, mut times, catalogue) = (Unpacker::default(), Vec::new(), game.catalogue());
+    let (mut worker, mut times, catalogue) = (Worker::default(), Vec::new(), game.catalogue());
     for asset in (0..catalogue.len()).step_by(catalogue.len() / OPENED + 1).filter_map(|n| catalogue.asset(n)) {
         let from = Instant::now();
-        let opened = game.open(asset.file, &mut unpacker).map_err(|why| why.to_string())?;
+        let opened = game.open(asset.file, &mut worker).map_err(|why| why.to_string())?;
         times.push(passed(from));
         assert!(opened.file().find(asset.id).is_some());
     }
@@ -108,7 +108,7 @@ fn read(indexer: Indexer, files: &[(PathBuf, u64)], threads: usize) -> Result<(V
     (0..files.len()).for_each(|file| *kinds.entry(kind(&file)).or_insert(0) += 1);
     // A game with stripped files keeps the type trees in a few others.
     let mut order: Vec<usize> = (0..files.len()).collect();
-    order.sort_by_key(|file| kinds[&kind(file)]);
+    order.sort_by_cached_key(|file| kinds[&kind(file)]);
     let mut pages = pages(&indexer, files, &order, threads)?;
     let stale: Vec<usize> = pages.extract_if(.., |(_, page)| !indexer.is_current(page)).map(|(file, _)| file).collect();
     pages.extend(self::pages(&indexer, files, &stale, threads)?);
@@ -121,12 +121,12 @@ fn read(indexer: Indexer, files: &[(PathBuf, u64)], threads: usize) -> Result<(V
 fn pages(indexer: &Indexer, files: &[(PathBuf, u64)], order: &[usize], threads: usize) -> Result<Vec<(usize, Page)>, String> {
     let next = AtomicUsize::new(0);
     let work = || {
-        let (mut unpacker, mut pages) = (Unpacker::default(), Vec::new());
+        let (mut worker, mut pages) = (Worker::default(), Vec::new());
         while let Some(&file) = order.get(next.fetch_add(1, Ordering::Relaxed)) {
             let path = &files[file].0;
             let source = OnDisk::open(path).map_err(|why| format!("{}: {why}", path.display()))?;
             let name = path.file_name().unwrap_or_default().to_string_lossy();
-            match indexer.page(&name, &source, &mut unpacker) {
+            match indexer.page(&name, &source, &mut worker) {
                 Ok(page) if source.len() == files[file].1 => pages.push((file, page)),
                 Err(Refused::Magic) => {}
                 Ok(_) => return Err(format!("{}: it is being written", path.display())),

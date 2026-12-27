@@ -7,8 +7,8 @@ fn last(path: &str) -> &str {
     path.rsplit('/').next().unwrap_or(path)
 }
 
-/// Whether two paths name the same file, as the engine compares them.
-pub fn same_file(one: &str, other: &str) -> bool {
+// Whether two paths name the same file, as the engine compares them.
+pub(crate) fn same_file(one: &str, other: &str) -> bool {
     last(one).eq_ignore_ascii_case(last(other))
 }
 

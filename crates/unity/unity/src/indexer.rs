@@ -4,13 +4,11 @@
 use std::fmt;
 
 use read_at::ReadAt;
-use urtext_archive::Unpacker;
-use urtext_catalogue::{Catalogue, Page, Wanted};
 use urtext_cursor::Refused;
 use urtext_scrambled::ScrambleTables;
 use urtext_trees::Trees;
 
-use crate::Game;
+use crate::{Catalogue, Game, Page, Wanted, Worker};
 
 /// Reads a [`Page`] from each file of a game, and makes a [`Game`] of them. Threads can share it.
 pub struct Indexer {
@@ -36,7 +34,8 @@ impl Indexer {
         Indexer { tables: Some(tables), ..self }
     }
 
-    /// Sets the type trees known already: those [saved](Trees::saved) with the pages of an earlier index.
+    /// Sets the type trees known already: those [saved](Trees::saved) with the pages of an earlier index. If they are lost,
+    /// read every page again: a saved one does not hold the trees of its file.
     pub fn with_trees(self, trees: Trees) -> Indexer {
         Indexer { trees, ..self }
     }
@@ -47,8 +46,8 @@ impl Indexer {
     /// Fails with [`Refused::Magic`] for a file of another kind, with [`Refused::NoKey`] if the game scrambled its archives and
     /// this has not the tables it used, and if `source` itself fails. A file inside an archive that cannot be opened is
     /// [listed as unread](Catalogue::unread), and the others are read.
-    pub fn page(&self, name: &str, source: &dyn ReadAt, unpacker: &mut Unpacker) -> Result<Page, Refused> {
-        Page::read(name, source, &self.wanted, self.tables.as_ref(), &self.trees, unpacker)
+    pub fn page(&self, name: &str, source: &dyn ReadAt, worker: &mut Worker) -> Result<Page, Refused> {
+        Page::read(name, source, &self.wanted, self.tables.as_ref(), &self.trees, &mut worker.unpacker)
     }
 
     /// Whether reading a page's file again would give the same page, if the file did not change. Ask once every new file is
@@ -58,7 +57,8 @@ impl Indexer {
     }
 
     /// Returns the game that `files` make up, each with its page. A later file replaces an earlier one, so an update's come
-    /// last. Fails if a file is not of the size it had when its page was read.
+    /// last. Fails if a file is not of the size it had when its page was read. Pages that are not
+    /// [current](Indexer::is_current) are taken as they are.
     pub fn game<S: ReadAt>(self, files: Vec<(S, Page)>) -> Result<Game<S>, Refused> {
         if files.iter().any(|(source, page)| source.len() != page.source_len()) {
             return Err(Refused::Malformed("the size of a file since it was indexed"));

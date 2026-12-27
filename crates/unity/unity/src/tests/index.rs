@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use std::sync::atomic::{AtomicUsize, Ordering};
-
 use read_at::ReadAt;
 use urtext_archive::Unpacker;
 use urtext_cursor::{sealed, Refused};
@@ -10,8 +8,9 @@ use urtext_scrambled::ScrambleTables;
 use urtext_trees::Trees;
 use urtext_unity_fixtures::{scrambled, tables, Archive, Packing, Serialized};
 
-use crate::page::{FORM, MARK};
-use crate::{Asset, Catalogue, Page, Place, Wanted};
+use super::Counted;
+use crate::index::{Place, FORM, MARK};
+use crate::{Asset, Catalogue, Page, Wanted};
 
 const HATS: [i32; 2] = [28, 114];
 
@@ -155,16 +154,6 @@ fn a_later_file_replaces_those_of_its_name() {
 
 #[test]
 fn objects_that_alternate_between_two_blocks_do_not_decode_a_block_each() {
-    struct Counted<'a>(&'a [u8], AtomicUsize);
-    impl ReadAt for Counted<'_> {
-        fn read_at(&self, offset: u64, out: &mut [u8]) -> std::io::Result<()> {
-            self.1.fetch_add(1, Ordering::Relaxed);
-            self.0.read_at(offset, out)
-        }
-        fn len(&self) -> u64 {
-            self.0.len() as u64
-        }
-    }
     let read = |bundles: i64| {
         let mut file = Serialized::bundled(&[("assets/hat", 0, 9)]);
         let bundle = file.objects.pop().expect("the bundle").2;
@@ -176,9 +165,9 @@ fn objects_that_alternate_between_two_blocks_do_not_decode_a_block_each() {
         // The second block holds the odd half.
         let block = bytes.len() - bundles as usize / 2 * bundle.len().next_multiple_of(8);
         let packed = Archive { block, ..Archive::of(vec![("CAB-1", bytes)]) }.bytes();
-        let source = Counted(&packed, AtomicUsize::new(0));
+        let source = Counted::new(&packed);
         Page::read("a.bundle", &source, &Wanted::new([142]).with_paths(), None, &Trees::default(), &mut Unpacker::default()).expect("reads");
-        source.1.into_inner()
+        source.reads()
     };
     assert_eq!(read(80), read(8));
 }

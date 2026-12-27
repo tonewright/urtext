@@ -8,7 +8,7 @@ use std::sync::Arc;
 use urtext_cursor::{unsealed, Cursor, Refused};
 use urtext_trees::{Kind, Trees};
 
-use crate::Wanted;
+use super::Wanted;
 
 pub(crate) const MARK: &[u8; 4] = b"UrPg";
 // It also changes when a file reads that was refused before, as a saved page still lists the file as unread.
@@ -114,11 +114,9 @@ impl Page {
         self.source
     }
 
-    /// Whether the page lists what is `wanted`, and `trees` has none of the type trees that it lacked.
-    #[doc(hidden)]
-    pub fn is_current(&self, wanted: &Wanted, trees: &Trees) -> bool {
+    pub(crate) fn is_current(&self, wanted: &Wanted, trees: &Trees) -> bool {
         let classes = self.held(self.classes, 4).as_chunks().0.iter().map(|&class| i32::from_le_bytes(class));
-        let mut lacked = self.held(self.lacked, Kind::SIZE).chunks_exact(Kind::SIZE).filter_map(|kind| Kind::read(&mut Cursor::new(kind)).ok());
+        let mut lacked = self.held(self.lacked, Kind::SIZE).as_chunks().0.iter().map(Kind::from_bytes);
         self.paths == wanted.paths && classes.eq(wanted.classes.iter().copied()) && lacked.all(|kind| trees.get(&kind).is_none())
     }
 

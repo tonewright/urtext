@@ -4,20 +4,23 @@
 use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
 
-use read_at::ReadAt;
-use urtext_archive::{Contents, Unpacker};
+use read_at::{Ahead, ReadAt};
+use urtext_archive::{Archive, Contents, Unpacker};
 use urtext_cursor::{sealed, Ranges, Refused};
 use urtext_scrambled::ScrambleTables;
 use urtext_serialized::{Object, SerializedFile};
 use urtext_trees::{Kind, Reference, Tree, Trees, Value};
 
-use crate::page::{FORM, MARK};
-use crate::{archives, named, Page, Wanted};
+use super::page::{FORM, MARK};
+use super::{named, Page, Wanted};
+use crate::files::each_archive;
 
 const ASSET_BUNDLE: i32 = 142;
 // The first bytes of an object that are read for its name.
 const FIRST: usize = 256;
-const NAME: &str = "m_Name";
+// A game has archives by the hundred thousand, most of a few KB, and only the start of each is read. Smaller windows cost more
+// calls, and larger ones more bytes.
+const WINDOW: usize = 64 << 10;
 // The files of raw data that the engine keeps beside its serialized files.
 const RAW: [&str; 2] = [".resS", ".resource"];
 
@@ -33,31 +36,12 @@ pub(crate) struct Draft {
 }
 
 impl Page {
-    /// Reads what `source` holds, as `urtext-unity`'s `Indexer::page` describes.
-    #[doc(hidden)]
-    pub fn read(name: &str, source: &dyn ReadAt, wanted: &Wanted, tables: Option<&ScrambleTables>, trees: &Trees, unpacker: &mut Unpacker) -> Result<Page, Refused> {
-        let mut draft = Draft::default();
-        let loose = match archives(source, tables) {
-            Ok(archives) => {
-                for archive in &archives {
-                    let mut contents = Contents::new(archive, source, unpacker);
-                    for entry in archive.entries() {
-                        if entry.is_serialized() {
-                            let mut member = contents.member(entry);
-                            match SerializedFile::read(&mut member, trees) {
-                                Ok(file) => draft.assets(&file, &mut member, wanted, trees)?,
-                                // It may read the next time, and must not be saved as a file that does not.
-                                Err(Refused::Io(why)) => return Err(Refused::Io(why)),
-                                Err(_) => draft.unread.extend(draft.count().to_le_bytes()),
-                            }
-                        }
-                        draft.file(entry.path());
-                    }
-                    draft.archives.extend(archive.place().start.to_le_bytes());
-                    draft.archives.extend(draft.count().to_le_bytes());
-                }
-                ""
-            }
+    // `Indexer::page` says what it does.
+    pub(crate) fn read(name: &str, source: &dyn ReadAt, wanted: &Wanted, tables: Option<&ScrambleTables>, trees: &Trees, unpacker: &mut Unpacker) -> Result<Page, Refused> {
+        let (source, mut draft): (&dyn ReadAt, _) = (&Ahead::new(source, WINDOW), Draft::default());
+        let read = each_archive(source, tables, unpacker, &mut |archive, unpacker| draft.archive(&archive, source, wanted, trees, unpacker));
+        let loose = match read {
+            Ok(()) => "",
             Err(Refused::Magic) if name.is_empty() => return Err(Refused::Malformed("the name of a file")),
             Err(Refused::Magic) => {
                 if !RAW.iter().any(|end| name.ends_with(end)) {
@@ -78,6 +62,25 @@ impl Draft {
         (self.files.len() / Page::FILE) as u32
     }
 
+    fn archive(&mut self, archive: &Archive, source: &dyn ReadAt, wanted: &Wanted, trees: &Trees, unpacker: &mut Unpacker) -> Result<(), Refused> {
+        let mut contents = Contents::new(archive, source, unpacker);
+        for entry in archive.entries() {
+            if entry.is_serialized() {
+                let mut member = contents.member(entry);
+                match SerializedFile::read(&mut member, trees) {
+                    Ok(file) => self.assets(&file, &mut member, wanted, trees)?,
+                    // It may read the next time, and must not be saved as a file that does not.
+                    Err(Refused::Io(why)) => return Err(Refused::Io(why)),
+                    Err(_) => self.unread.extend(self.count().to_le_bytes()),
+                }
+            }
+            self.file(entry.path());
+        }
+        self.archives.extend(archive.place().start.to_le_bytes());
+        self.archives.extend(self.count().to_le_bytes());
+        Ok(())
+    }
+
     // The assets added since the last file are this one's.
     fn file(&mut self, name: &str) {
         self.files.extend(named::hash(name).to_le_bytes());
@@ -91,7 +94,8 @@ impl Draft {
         let paths = if wanted.paths { self.paths(file, source, trees)? } else { HashMap::new() };
         let (mut known, mut bytes) = (vec![None; kinds.len()], Vec::new());
         for held in stored(file, |held| kinds[held.kind as usize] || paths.contains_key(&held.id)) {
-            if let Some(tree) = known[held.kind as usize].get_or_insert_with(|| self.tree(file, held, trees)) {
+            let tree = known[held.kind as usize].get_or_insert_with(|| self.tree(file, held, trees).filter(|tree| tree.is_named()));
+            if let Some(tree) = tree {
                 self.name(tree, held, source, &mut bytes)?;
             }
             let name = self.text.len();
@@ -106,7 +110,7 @@ impl Draft {
     fn name(&mut self, tree: &Tree, held: &Object, source: &mut dyn Ranges, bytes: &mut Vec<u8>) -> Result<(), Refused> {
         let (size, mut first) = (held.size as usize, FIRST);
         while undamaged(source.range(held.at, first.min(size), bytes))? {
-            match tree.text_in(bytes, NAME) {
+            match tree.name_in(bytes) {
                 Err(Refused::Short) if first < size => first = first.saturating_mul(16),
                 read => {
                     self.text.push_str(read.ok().flatten().unwrap_or_default());
@@ -152,7 +156,7 @@ impl Draft {
         }
         let (mut classes, mut lacked) = (Vec::new(), Vec::new());
         wanted.classes.iter().for_each(|class| classes.extend(class.to_le_bytes()));
-        self.lacked.iter().for_each(|kind| kind.write(&mut lacked));
+        self.lacked.iter().for_each(|kind| lacked.extend(kind.to_bytes()));
         let tables = [
             (&classes[..], 4),
             (&lacked, Kind::SIZE),

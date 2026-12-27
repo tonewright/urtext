@@ -5,11 +5,15 @@
 
 #![warn(missing_debug_implementations)]
 
+mod ahead;
+
 use std::fmt;
 use std::fs::File;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+
+pub use ahead::Ahead;
 
 /// A source of bytes that several threads can read at any offset at once.
 pub trait ReadAt: Send + Sync {

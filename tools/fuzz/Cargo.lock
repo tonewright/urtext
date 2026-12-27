@@ -263,19 +263,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "urtext-catalogue"
-version = "0.1.0"
-dependencies = [
- "cityhasher",
- "read-at",
- "urtext-archive",
- "urtext-cursor",
- "urtext-scrambled",
- "urtext-serialized",
- "urtext-trees",
-]
-
-[[package]]
 name = "urtext-cursor"
 version = "0.1.0"
 dependencies = [
@@ -417,9 +404,9 @@ dependencies = [
 name = "urtext-unity"
 version = "0.1.0"
 dependencies = [
+ "cityhasher",
  "read-at",
  "urtext-archive",
- "urtext-catalogue",
  "urtext-cursor",
  "urtext-scrambled",
  "urtext-serialized",

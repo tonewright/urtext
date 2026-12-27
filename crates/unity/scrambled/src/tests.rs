@@ -1,15 +1,25 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+use read_at::ReadAt;
 use urtext_archive::{Contents, Unpacker};
 use urtext_blocks::Codec;
 use urtext_cursor::{Ranges, Refused};
 use urtext_unity_fixtures::{patterned, scrambled, tables, Archive, Packing};
 
-use crate::{archives, list, NotTables, ScrambleTables};
+use crate::{list, NotTables, ScrambleTables};
 
 fn held() -> ScrambleTables {
     ScrambleTables::new(&tables()).expect("are tables")
+}
+
+fn archives(source: &dyn ReadAt, tables: Option<&ScrambleTables>) -> Result<Vec<urtext_archive::Archive>, Refused> {
+    let mut all = Vec::new();
+    list::archives(source, tables, &mut Unpacker::default(), &mut |archive, _| {
+        all.push(archive);
+        Ok(())
+    })?;
+    Ok(all)
 }
 
 fn made(packing: Packing) -> Archive {
@@ -27,9 +37,9 @@ fn every_file_of_the_archives_in_a_file_reads_back() {
     assert_eq!(archives.len(), 3);
     let places: Vec<_> = archives.iter().map(|archive| archive.place()).collect();
     assert_eq!((places[0].start, places[1].start - places[0].end, places[2].start - places[1].end, places[2].end), (0, 5000, 0, bytes.len() as u64 - 3));
-    let again = list::archive(&source, places[1].start, Some(&held())).expect("reads");
+    let again = list::archive(&source, places[1].start, Some(&held()), &mut Unpacker::default()).expect("reads");
     assert_eq!((again.place(), again.entries().len()), (places[1].clone(), all[1].files.len()));
-    assert_eq!(list::archive(&source, u64::MAX, Some(&held())).err(), Some(Refused::Short));
+    assert_eq!(list::archive(&source, u64::MAX, Some(&held()), &mut Unpacker::default()).err(), Some(Refused::Short));
     let mut unpacker = Unpacker::default();
     for (archive, made) in archives.iter().zip(&all) {
         assert_eq!(archive.entries().map(|entry| (entry.path(), entry.is_serialized())).collect::<Vec<_>>(), made.files.iter().map(|file| (file.0, !file.0.contains('.'))).collect::<Vec<_>>());

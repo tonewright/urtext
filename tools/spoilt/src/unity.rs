@@ -4,8 +4,8 @@
 use std::sync::LazyLock;
 
 use urtext_cursor::sealed;
-use urtext_unity::files::{archives, Archive, Contents, Ranges, SerializedFile};
-use urtext_unity::{Indexer, Page, ReadAt, Refused, ScrambleTables, Struct, Trees, Unpacker, Value, Wanted};
+use urtext_unity::files::{archives, Archive, Contents, Ranges, SerializedFile, Unpacker};
+use urtext_unity::{Indexer, Page, ReadAt, Refused, ScrambleTables, Struct, Trees, Value, Wanted, Worker};
 use urtext_unity_fixtures::tables;
 
 const MOST: u64 = 1 << 20;
@@ -29,14 +29,14 @@ pub(crate) fn indexer() -> Indexer {
 
 // Indexes the file, whose page must be one that can be saved, and opens every asset in it.
 fn indexed(name: &str, input: &[u8], indexer: &Indexer) {
-    let mut unpacker = Unpacker::default();
-    let page = match indexer.page(name, &input, &mut unpacker) {
+    let mut worker = Worker::default();
+    let page = match indexer.page(name, &input, &mut worker) {
         Err(why) => return assert_ne!(why, Refused::Malformed("a saved page")),
         Ok(page) => page,
     };
     let game = self::indexer().game(vec![(input, page)]).expect("is of its size");
     for asset in game.catalogue().assets().take(8) {
-        _ = game.open(asset.file, &mut unpacker).and_then(|file| game.load(&file, asset.id, &mut unpacker));
+        _ = game.open(asset.file, &mut worker).and_then(|file| game.load(&file, asset.id, &mut worker));
     }
 }
 
@@ -44,14 +44,14 @@ fn indexed(name: &str, input: &[u8], indexer: &Indexer) {
 pub fn page(input: &[u8]) -> bool {
     let Some(input) = resealed(input) else { return false };
     let Ok(page) = Page::saved(input) else { return false };
-    let mut unpacker = Unpacker::default();
+    let mut worker = Worker::default();
     let len = page.source_len();
     let game = indexer().game(vec![(Empty(len), page)]).expect("is of its size");
     for (n, asset) in game.catalogue().assets().enumerate() {
         assert_eq!(game.catalogue().asset(n), Some(asset));
-        assert!(game.open(asset.file, &mut unpacker).is_err());
+        assert!(game.open(asset.file, &mut worker).is_err());
     }
-    game.catalogue().unread().for_each(|file| assert!(game.open(file, &mut unpacker).is_err()));
+    game.catalogue().unread().for_each(|file| assert!(game.open(file, &mut worker).is_err()));
     true
 }
 
@@ -87,7 +87,7 @@ fn resealed(input: &[u8]) -> Option<Vec<u8>> {
 
 fn read(input: &[u8], tables: Option<&ScrambleTables>) -> bool {
     let mut unpacker = Unpacker::default();
-    archives(&input, tables).is_ok_and(|archives| archives.iter().all(|archive| files(archive, input, &mut unpacker)))
+    archives(&input, tables, &mut unpacker).is_ok_and(|archives| archives.iter().all(|archive| files(archive, input, &mut unpacker)))
 }
 
 fn files(archive: &Archive, input: &[u8], unpacker: &mut Unpacker) -> bool {

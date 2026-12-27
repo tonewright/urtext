@@ -23,7 +23,7 @@ pub struct SerializedFile {
     own: Vec<Option<Arc<Tree>>>,
     // In order of their numbers.
     objects: Vec<Object>,
-    externals: Vec<String>,
+    externals: Names,
 }
 
 /// An object of a serialized file.
@@ -70,12 +70,12 @@ impl SerializedFile {
             c.align(4)?;
             c.skip(8)?;
         }
-        let mut externals = Vec::new();
+        let mut externals = Names::default();
         for _ in 0..c.count()? {
             // An empty name, then the GUID and the type of an asset, which the path makes needless.
             c.until_null()?;
             c.skip(16 + 4)?;
-            externals.push(text(&mut c)?.to_string());
+            externals.push(text(&mut c)?);
         }
         // The rest is not read: the types of managed references, and a line of the author's.
         for (kind, tree) in kinds.iter().zip(&own) {
@@ -119,14 +119,33 @@ impl SerializedFile {
 
     /// The files that this file's objects refer to, as it names them (`archive:/CAB-…/CAB-…`, `library/unity default
     /// resources`).
-    pub fn externals(&self) -> &[String] {
-        &self.externals
+    pub fn externals(&self) -> impl ExactSizeIterator<Item = &str> {
+        (0..self.externals.ends.len()).map(|n| self.externals.get(n))
     }
 
     /// Returns the name of the file that a [reference](urtext_trees::Reference::file) numbers `file`, or `None` for 0,
     /// which is this file, and for a number that this file does not list.
     pub fn external(&self, file: i32) -> Option<&str> {
-        self.externals.get(usize::try_from(file).ok()?.checked_sub(1)?).map(String::as_str)
+        let n = usize::try_from(file).ok()?.checked_sub(1)?;
+        (n < self.externals.ends.len()).then(|| self.externals.get(n))
+    }
+}
+
+// Names in one string, as a file can refer to thousands of others and few are ever asked for.
+#[derive(Default)]
+struct Names {
+    text: String,
+    ends: Vec<usize>,
+}
+
+impl Names {
+    fn push(&mut self, name: &str) {
+        self.text.push_str(name);
+        self.ends.push(self.text.len());
+    }
+
+    fn get(&self, n: usize) -> &str {
+        &self.text[n.checked_sub(1).map_or(0, |before| self.ends[before])..self.ends[n]]
     }
 }
 
@@ -141,16 +160,17 @@ impl Object {
 
 // Returns the objects in order of their numbers, if each has a kind and bytes in `data` of its own.
 fn placed(mut objects: Vec<Object>, kinds: usize, data: Range<u64>) -> Result<Vec<Object>, Refused> {
-    let mut room = data.end - data.start;
+    // Objects that overlap could cost their size many times over to read.
+    objects.sort_unstable_by_key(|object| (object.at, object.size));
+    let mut last = data.start;
     for object in &objects {
-        if object.at.checked_add(object.size.into()).is_none_or(|end| end > data.end) {
-            return Err(Refused::Short);
-        }
+        let end = object.at.checked_add(object.size.into()).filter(|&end| end <= data.end).ok_or(Refused::Short)?;
         if object.kind as usize >= kinds {
             return Err(Refused::Malformed("the type of an object"));
         }
-        // Objects that overlap could cost their size many times over to read.
-        room = room.checked_sub(object.size.into()).ok_or(Refused::Malformed("the size of the objects"))?;
+        if object.size > 0 && std::mem::replace(&mut last, end) > object.at {
+            return Err(Refused::Malformed("the place of an object that overlaps another"));
+        }
     }
     objects.sort_unstable_by_key(|object| object.id);
     if objects.windows(2).any(|two| two[0].id == two[1].id) {

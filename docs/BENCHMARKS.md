@@ -76,11 +76,11 @@ index lists every texture, mesh, material, text, animation, sound, controller an
 
 | Work | Time | Most memory |
 | :--- | ---: | ---: |
-| Read the index from the game's files | 10.9 to 14.5 s | 130 MB |
-| Open it again from its saved form, one thread | 72 to 100 ms | |
-| Open the file that an asset lies in, one thread | 0.2 ms, the median | |
+| Read the index from the game's files | 7.2 to 10.1 s | 122 MB |
+| Open it again from its saved form, one thread | 0.1 to 0.15 s | |
+| Open the file that an asset lies in, one thread | 0.3 to 0.6 ms | |
 
-The times are the medians of two rounds of three passes; other programs were busy during the slower one.
+The times are the medians of three rounds of three passes, with other programs in use.
 
 ```sh
 cargo run --release -p bench -- index --tables tables.txt --threads 16 <the game's data folder>

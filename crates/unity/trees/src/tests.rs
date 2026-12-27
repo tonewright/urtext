@@ -103,6 +103,9 @@ fn empty_values_cannot_take_longer_to_pass_than_the_object_and_its_tree_are_long
     let (hat, object) = (read(&with_a_byte).expect("reads"), |count: u32| [&count.to_le_bytes()[..], &vec![0; 4 * count as usize]].concat());
     assert!(hat.object(&object(5)).is_ok());
     assert_eq!(hat.object(&object(5_000)).err(), many);
+    // A struct of one size is passed over at once only if none of its fields is empty.
+    with_a_byte.iter_mut().skip(5).for_each(|node| node.aligned = false);
+    assert_eq!(read(&with_a_byte).expect("reads").object(&object(5_000)).err(), many);
 }
 
 #[test]
@@ -155,13 +158,13 @@ fn files_that_hold_the_same_tree_share_one() {
 #[test]
 fn a_string_is_read_from_the_first_bytes_of_an_object() {
     let (hat, bytes) = (read(&OBJECT).expect("reads"), object(b"Fedora"));
-    assert_eq!(hat.text_in(&bytes[..10], "m_Name"), Ok(Some("Fedora")));
-    assert_eq!(hat.text_in(&bytes[..9], "m_Name"), Err(Refused::Short));
-    assert_eq!((hat.text_in(&bytes, "last"), hat.text_in(&bytes, "lost")), (Ok(None), Ok(None)));
-    assert_eq!(hat.text_in(&object(&[0xff]), "m_Name"), Ok(None));
-    assert_eq!(hat.text_in(&[], "lost"), Ok(None), "nothing is read to find that there is no such field");
+    assert_eq!(hat.name_in(&bytes[..10]), Ok(Some("Fedora")));
+    assert_eq!(hat.name_in(&bytes[..9]), Err(Refused::Short));
+    assert_eq!(hat.name_in(&object(&[0xff])), Ok(None));
+    let nameless = read(&[Node::new(0, "Hat", "Base", -1), Node::new(1, "int", "m_Name", 4)]).expect("reads");
+    assert_eq!((hat.is_named(), nameless.is_named(), nameless.name_in(&[])), (true, false, Ok(None)));
     let late = read(&[Node::new(0, "Hat", "Base", -1), Node::new(1, "int", "size", 4), Node::new(1, "string", "m_Name", -1), OBJECT[2], OBJECT[3], OBJECT[4]]).expect("reads");
-    assert_eq!(late.text_in(&[&[9, 0, 0, 0, 3, 0, 0, 0][..], b"Cap"].concat(), "m_Name"), Ok(Some("Cap")));
+    assert_eq!(late.name_in(&[&[9, 0, 0, 0, 3, 0, 0, 0][..], b"Cap"].concat()), Ok(Some("Cap")));
 }
 
 #[test]

@@ -5,7 +5,7 @@ use std::io;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use read_at::ReadAt;
-use urtext_blocks::{Blocks, Codec};
+use urtext_blocks::Codec;
 use urtext_cursor::{Ranges, Refused};
 use urtext_unity_fixtures::{patterned, Archive as Made, Packing};
 
@@ -29,7 +29,7 @@ impl ReadAt for Counted<'_> {
 }
 
 fn refused(bytes: &[u8]) -> Refused {
-    Archive::read(&bytes).expect_err("is refused")
+    Archive::read(&bytes, &mut Unpacker::default()).expect_err("is refused")
 }
 
 // Changes the one place in `bytes` that holds `from`.
@@ -50,7 +50,7 @@ fn every_file_of_an_archive_reads_back_however_it_is_laid_out() {
         let what = format!("version {version}, {packing:?}, list last {list_last}, padded {padded}");
         let bytes = [made.bytes(), vec![7; 40]].concat();
         let (source, mut out) = (&bytes[..], Vec::new());
-        let archive = Archive::read(&source).unwrap_or_else(|why| panic!("{what}: {why}"));
+        let archive = Archive::read(&source, &mut Unpacker::default()).unwrap_or_else(|why| panic!("{what}: {why}"));
         assert_eq!(archive.engine(), "2019.4.41f1");
         assert_eq!(archive.entries().map(|entry| (entry.path(), entry.is_serialized())).collect::<Vec<_>>(), [("CAB-1", true), ("CAB-1.resS", false)]);
         let mut unpacker = Unpacker::default();
@@ -69,7 +69,7 @@ fn any_part_of_a_file_reads_as_that_part() {
     for (packing, raw) in PACKINGS.map(|packing| (packing, Vec::new())).into_iter().chain([vec![4], vec![4, 5], vec![3, 6]].map(|raw| (Some(Packing::Lz4), raw))) {
         let bytes = Made { raw, ..Made::hats(packing, &data) }.bytes();
         let source = &bytes[..];
-        let archive = Archive::read(&source).expect("reads");
+        let archive = Archive::read(&source, &mut Unpacker::default()).expect("reads");
         let (mut unpacker, mut out) = (Unpacker::default(), Vec::new());
         let mut contents = Contents::new(&archive, &source, &mut unpacker);
         let mut member = contents.member(archive.find("CAB-1.resS").expect("holds it"));
@@ -90,7 +90,7 @@ fn a_file_is_read_from_the_source_at_once_and_the_block_of_its_last_part_no_more
     for packing in PACKINGS {
         let bytes = Made::hats(packing, &patterned(LEN, 3)).bytes();
         let source = Counted(&bytes, AtomicUsize::new(0));
-        let archive = Archive::read(&source).expect("reads");
+        let archive = Archive::read(&source, &mut Unpacker::default()).expect("reads");
         let (mut unpacker, mut out, opened) = (Unpacker::default(), Vec::new(), source.1.load(Ordering::Relaxed));
         let mut contents = Contents::new(&archive, &source, &mut unpacker);
         let mut member = contents.member(archive.find("CAB-1.resS").expect("holds it"));
@@ -107,7 +107,7 @@ fn a_file_is_read_from_the_source_at_once_and_the_block_of_its_last_part_no_more
 fn an_entry_of_another_archive_is_refused() {
     let bytes = Made::hats(None, &patterned(LEN, 3)).bytes();
     let source = &bytes[..];
-    let [archive, other] = [(); 2].map(|()| Archive::read(&source).expect("reads"));
+    let [archive, other] = [(); 2].map(|()| Archive::read(&source, &mut Unpacker::default()).expect("reads"));
     let (mut unpacker, entry) = (Unpacker::default(), other.find("CAB-1.resS").expect("holds it"));
     let read = Contents::new(&archive, &source, &mut unpacker).member(entry).range(0, LEN, &mut Vec::new());
     assert_eq!(read, Err(Refused::Missing("the archive that holds CAB-1.resS".into())));
@@ -120,7 +120,7 @@ fn a_damaged_block_is_refused_and_the_others_still_read() {
     let len = bytes.len();
     bytes[len - 150..].fill(0xff);
     let source = &bytes[..];
-    let archive = Archive::read(&source).expect("reads");
+    let archive = Archive::read(&source, &mut Unpacker::default()).expect("reads");
     let (mut unpacker, mut out) = (Unpacker::default(), Vec::new());
     let mut contents = Contents::new(&archive, &source, &mut unpacker);
     let mut member = contents.member(archive.find("CAB-1.resS").expect("holds it"));
@@ -165,7 +165,7 @@ fn an_archive_whose_parts_do_not_add_up_is_refused() {
     let placed = |at: u64, size: u64| with(&good, &place, &[at.to_be_bytes(), size.to_be_bytes()].concat());
     assert_eq!(refused(&placed(11, 30)), Refused::Malformed("the place of a file"));
     assert_eq!(refused(&placed(u64::MAX, 30)), Refused::Malformed("the place of a file"));
-    assert_eq!(refused(&placed(9, 31)), Refused::Malformed("the size of the files"));
+    assert_eq!(refused(&placed(9, 1)), Refused::Malformed("the place of a file"), "it overlaps another");
     let block = [40u32.to_be_bytes(), 40u32.to_be_bytes()].concat();
     assert_eq!(refused(&with(&good, &block, &41u32.to_be_bytes())), Refused::Malformed("a block's size"));
     assert_eq!(refused(&with(&good, &block, &[39u32.to_be_bytes(), 39u32.to_be_bytes()].concat())), Refused::Malformed("an archive's length"));
@@ -175,6 +175,6 @@ fn an_archive_whose_parts_do_not_add_up_is_refused() {
 #[test]
 fn a_list_that_takes_far_more_than_it_was_packed_into_is_refused() {
     let packed = Packing::Lzma.pack(&[0; 1 << 20]);
-    let unpacked = |size| Listing::unpack(&mut Blocks::default(), Some(Codec::Lzma), &packed, size).map(|list| list.len());
+    let unpacked = |size| Listing::unpack(&mut Unpacker::default(), Some(Codec::Lzma), &packed, size).map(|list| list.len());
     assert_eq!(unpacked(1 << 20), Err(Refused::Malformed("the size of an archive's list")));
 }

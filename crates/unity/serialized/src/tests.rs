@@ -25,7 +25,7 @@ fn a_file_of_each_format_gives_its_objects_their_types_and_the_files_it_refers_t
         let (bytes, file) = (hats.bytes(), read(&hats, &trees).unwrap_or_else(|why| panic!("{format}: {why}")));
         assert_eq!((file.format(), file.engine()), (format, "2019.4.41f1"));
         assert_eq!(file.objects().iter().map(|held| held.id).collect::<Vec<_>>(), [-4, 9]);
-        assert_eq!(file.externals(), ["library/hats", "archive:/CAB-1/CAB-1"]);
+        assert_eq!(file.externals().collect::<Vec<_>>(), ["library/hats", "archive:/CAB-1/CAB-1"]);
         assert_eq!([-1, 0, 1, 2, 3].map(|n| file.external(n)), [None, None, Some("library/hats"), Some("archive:/CAB-1/CAB-1"), None]);
         assert!(file.find(5).is_none());
         assert_eq!(file.kinds(), [Kind::new(28, Hash128([1; 16])), Kind::new(114, Hash128([2; 16])).of_script(Hash128([0x5c; 16]))]);
@@ -89,8 +89,8 @@ fn objects_that_share_a_number_or_bytes_or_have_no_type_are_refused() {
     let mut bytes = file.bytes();
     let entry = [&2i64.to_le_bytes()[..], &8u32.to_le_bytes(), &8u32.to_le_bytes()].concat();
     let at = bytes.windows(entry.len()).position(|held| held == entry).expect("the second object");
-    bytes[at + 8..at + 16].copy_from_slice(&[0, 0, 0, 0, 9, 0, 0, 0]);
-    assert_eq!(SerializedFile::read(&mut &bytes[..], &Trees::default()).err(), Some(Refused::Malformed("the size of the objects")));
+    bytes[at + 8..at + 16].copy_from_slice(&[7, 0, 0, 0, 1, 0, 0, 0]);
+    assert_eq!(SerializedFile::read(&mut &bytes[..], &Trees::default()).err(), Some(Refused::Malformed("the place of an object that overlaps another")));
     bytes[at + 8] = 200;
     assert_eq!(SerializedFile::read(&mut &bytes[..], &Trees::default()).err(), Some(Refused::Short));
 }

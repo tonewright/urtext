@@ -89,7 +89,7 @@ impl Archive {
         self.at..self.blocks[self.blocks.len() - 1].stored
     }
 
-    /// The files, in the order the archive lists them.
+    /// The files, in the order they are stored.
     pub fn entries(&self) -> impl ExactSizeIterator<Item = Entry<'_>> {
         self.files.iter().map(|file| Entry { archive: self, file })
     }

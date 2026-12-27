@@ -8,7 +8,7 @@ use urtext_unity_fixtures::{scrambled, Archive, Serialized};
 use kraken_fixtures::{arrays, coded, huffman, quantum, stream, Back, Distances, Leviathan, Lz, Mermaid, Run, Step, Written, KRAKEN};
 
 use urtext_unity::files::SerializedFile;
-use urtext_unity::{Trees, Unpacker};
+use urtext_unity::{Trees, Worker};
 
 use crate::joined;
 use crate::unity::indexer;
@@ -35,7 +35,7 @@ pub fn seeds(reader: &str) -> Vec<Vec<u8>> {
         "scrambled" => [Packing::Lz4, Packing::Oodle].map(|packing| [scrambled(&Archive::hats(Some(packing), &[5; 700])), vec![0; 9], scrambled(&Archive { block: 9, files: vec![("a.bin", vec![1; 30])], ..Archive::hats(Some(packing), &[]) })].concat()).to_vec(),
         "serialized" => [17, 21, 22].map(|format| Serialized::hats(format).bytes()).into_iter().chain([hats()]).collect(),
         "page" => [("a.bundle", Archive::of(vec![("CAB-1", hats()), ("CAB-2", Serialized::hats(22).bytes())]).bytes()), ("level0", Serialized { trees: false, ..Serialized::hats(21) }.bytes())].map(|(name, bytes)| {
-            indexer().page(name, &bytes, &mut Unpacker::default()).expect("reads").bytes().to_vec()
+            indexer().page(name, &bytes, &mut Worker::default()).expect("reads").bytes().to_vec()
         }).to_vec(),
         "trees" => {
             let trees = Trees::default();

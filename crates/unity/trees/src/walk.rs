@@ -6,22 +6,18 @@ use urtext_cursor::{Cursor, Refused};
 use crate::tree::{Shape, Tree};
 
 // The empty values that an object of any size may hold.
-const EMPTY: usize = 1024;
+pub(crate) const EMPTY: usize = 1024;
 
 impl Tree {
     // Checks an object from its first byte to its last.
     pub(crate) fn check(&self, bytes: &[u8]) -> Result<(), Refused> {
         let mut c = Cursor::new(bytes);
-        self.pass(0, &mut c, &mut self.most_empty(bytes))?;
+        self.pass(0, &mut c, &mut (bytes.len() + self.len() + EMPTY))?;
         if c.left() > 0 { Err(Refused::Malformed("an object's length")) } else { Ok(()) }
     }
 
-    // The number of values without a byte that an object may hold. Its bytes bound the others.
-    pub(crate) fn most_empty(&self, bytes: &[u8]) -> usize {
-        bytes.len() + self.len() + EMPTY
-    }
-
-    // Passes over the value of `node`. `empty` is the number of values without a byte that may still be passed.
+    // Passes over the value of `node`. `empty` is the number of values without a byte that may still be passed: the bytes
+    // of an object bound the others.
     pub(crate) fn pass(&self, node: usize, c: &mut Cursor, empty: &mut usize) -> Result<(), Refused> {
         let held = self.node(node);
         if let Some(size @ 1..) = held.size {

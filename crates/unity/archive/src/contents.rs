@@ -19,7 +19,7 @@ const MOST_READ: u64 = 4 << 20;
 /// block.
 #[derive(Default)]
 pub struct Unpacker {
-    blocks: Blocks,
+    pub(crate) blocks: Blocks,
     stored: Vec<u8>,
     decoded: Vec<u8>,
     // Which block is in `decoded`: the token of its archive, and its index there.

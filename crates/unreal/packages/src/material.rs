@@ -13,7 +13,7 @@ use urtext_names::{enumerated, folded, one_name};
 const MASTER: &str = "Material";
 // The first mode, which a package leaves out where it is the default.
 const OPAQUE: &str = "BLEND_Opaque";
-// The most parents that are followed. A damaged file can name itself as its parent.
+// The most parents that are followed.
 const PARENTS: usize = 64;
 const CACHED: &str = "MaterialCachedExpressionData";
 
@@ -117,15 +117,23 @@ impl Material {
     /// Parameters are told apart by name alone, so one set for a single layer of a material stands for those of the others.
     pub fn inherit(&mut self, mut read: impl FnMut(&Reference<'static>) -> Option<Material>) {
         let (mut textures, mut switches) = (HashMap::new(), HashSet::new());
-        let (mut next, mut own) = (self.parent.clone(), true);
-        for _ in 0..PARENTS {
-            for (at, held) in self.textures.iter().enumerate() {
+        // How many of each are looked up already.
+        let mut known = (0, 0);
+        let (mut next, mut own, mut followed) = (self.parent.clone(), true, Vec::new());
+        while let Some(reference) = next {
+            // A damaged file can be its own parent, or that of one before it.
+            if followed.len() == PARENTS || followed.contains(&reference) {
+                return;
+            }
+            for (at, held) in self.textures.iter().enumerate().skip(known.0) {
                 textures.entry(folded(&held.name).into_owned()).or_insert(at);
             }
-            switches.extend(self.switches.iter().map(|held| folded(&held.name).into_owned()));
-            let Some(parent) = next.as_ref().and_then(&mut read) else { return };
+            switches.extend(self.switches[known.1..].iter().map(|held| folded(&held.name).into_owned()));
+            known = (self.textures.len(), self.switches.len());
+            let Some(parent) = read(&reference) else { return };
             // An export is numbered in its own package.
-            own = own && matches!(next, Some(Reference::Exported(_)));
+            own = own && matches!(reference, Reference::Exported(_));
+            followed.push(reference);
             let told = |held: Reference<'static>| if own || !matches!(held, Reference::Exported(_)) { held } else { Reference::Unlinked };
             for texture in parent.textures {
                 let texture = TextureParameter { texture: texture.texture.map(told), ..texture };

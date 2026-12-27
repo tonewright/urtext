@@ -73,7 +73,7 @@ fn a_blend_mode_that_does_not_read_costs_the_material_nothing_else() {
 fn an_instance_takes_from_its_parents_what_it_does_not_set_itself() {
     let (hair, other) = (imported("Texture2D", "/Game/Body/T_Hair_D", "T_Hair_D"), imported("Texture2D", "/Game/Body/T_Hair_N_1", "T_Hair_N_1"));
     let mut material = read(Material { parent: -2, textures: vec![("BaseColor", -4), ("NormalMap", 0)], switches: vec![("BaseColor", false, true)], ..instance() }).expect("an instance");
-    let parent = read(Material { parent: -2, textures: vec![("basecolor", -6), ("Roughness", -4), ("Roughness", -6)], switches: vec![("basecolor", true, true), ("NormalMap", true, true)], blend: Some("BLEND_Masked"), ..instance() });
+    let parent = read(Material { parent: -6, textures: vec![("basecolor", -6), ("Roughness", -4), ("Roughness", -6)], switches: vec![("basecolor", true, true), ("NormalMap", true, true)], blend: Some("BLEND_Masked"), ..instance() });
     let master = read(Material { class: "Material", blend: Some("BLEND_Translucent"), cached: Some((Vec::new(), vec![("Roughness", -6), ("NormalMap", -6)])), ..Material::default() });
     let mut parents = [parent, master].into_iter();
     material.inherit(|_| parents.next().flatten());
@@ -86,13 +86,13 @@ fn an_instance_takes_from_its_parents_what_it_does_not_set_itself() {
 fn a_parent_is_followed_out_of_the_package_and_never_in_a_circle() {
     let held = |parent| Read { parent, textures: vec![set("BaseColor", Some(Reference::Exported(3)))], ..Read::default() };
     let abroad = Reference::Imported { class: None, package: "/Game/Body/MI_Hair".into(), name: "MI_Hair".into() };
-    for (first, bound) in [(Reference::Exported(1), Reference::Exported(3)), (abroad.clone(), Reference::Unlinked)] {
+    for (first, bound, wanted) in [(Reference::Exported(1), Reference::Exported(3), 1), (abroad, Reference::Unlinked, 2)] {
         let (mut material, mut asked) = (Read { parent: Some(first), ..Read::default() }, 0);
         material.inherit(|_| {
             asked += 1;
             Some(held(Some(Reference::Exported(1))))
         });
-        assert_eq!((material.textures, asked), (vec![set("BaseColor", Some(bound))], 64));
+        assert_eq!((material.textures, asked), (vec![set("BaseColor", Some(bound))], wanted));
     }
 }
 

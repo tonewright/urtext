@@ -7,11 +7,14 @@ use crate::value::Walk;
 use crate::{Export, Header, Object, Property, Reference, Value};
 use urtext_cursor::{Cursor, Refused};
 use urtext_fields::Fields;
-use urtext_names::{enumerated, one_name};
+use std::collections::{HashMap, HashSet};
+use urtext_names::{enumerated, folded, one_name};
 
 const MASTER: &str = "Material";
 // The first mode, which a package leaves out where it is the default.
 const OPAQUE: &str = "BLEND_Opaque";
+// The most parents that are followed. A damaged file can name itself as its parent.
+const PARENTS: usize = 64;
 const CACHED: &str = "MaterialCachedExpressionData";
 
 // The index of the textures among a material's parameters, which it lists by type: scalars and vectors come first and,
@@ -32,7 +35,8 @@ pub struct Material {
     pub textures: Vec<TextureParameter>,
     /// The static switches that the instance overrides, which select the shaders compiled for it. Empty for a material.
     pub switches: Vec<Switch>,
-    /// How it is blended with what is behind it (`BLEND_Masked`), if it states that. A material that does not is opaque.
+    /// How it is blended with what is behind it (`BLEND_Masked`, or a number if the mode has no name), if it states that. A
+    /// material that does not is opaque.
     pub blend: Option<String>,
     /// Whether this is a material rather than an instance.
     pub master: bool,
@@ -80,9 +84,9 @@ impl Material {
             if tag.is(package, "Parent") {
                 instance.parent = referred(package, tag.object()?);
             } else if tag.is(package, "BlendMode") {
-                blend = blended(&tag, package)?;
+                blend = blended(&tag, package);
             } else if tag.is(package, "BasePropertyOverrides") {
-                instance.blend = overridden(&tag, package)?;
+                instance.blend = overridden(&tag, package);
             } else if ["StaticParameters", "StaticParametersRuntime"].iter().any(|name| tag.is(package, name)) {
                 tag.fields(package, |set| {
                     if set.is(package, "StaticSwitchParameters") {
@@ -106,44 +110,61 @@ impl Material {
         Ok(Some(instance))
     }
 
-    /// Takes what this instance leaves alone from `parent`, the material or instance it names: each texture and switch it
-    /// does not set, how it is blended, and `parent`'s own parent, to be taken from next.
-    pub fn inherit(&mut self, parent: Material) {
-        for texture in parent.textures {
-            if !self.textures.iter().any(|own| one_name(&own.name, &texture.name)) {
-                self.textures.push(texture);
+    /// Takes from the parents of this instance what it leaves alone: each texture and switch it does not set, and how it is
+    /// blended. The nearest parent goes first. `read` opens the material that a reference names, or returns `None` to end
+    /// there. A texture that a parent holds in its own package becomes [`Reference::Unlinked`].
+    ///
+    /// Parameters are told apart by name alone, so one set for a single layer of a material stands for those of the others.
+    pub fn inherit(&mut self, mut read: impl FnMut(&Reference<'static>) -> Option<Material>) {
+        let (mut textures, mut switches) = (HashMap::new(), HashSet::new());
+        let (mut next, mut own) = (self.parent.clone(), true);
+        for _ in 0..PARENTS {
+            for (at, held) in self.textures.iter().enumerate() {
+                textures.entry(folded(&held.name).into_owned()).or_insert(at);
             }
-        }
-        for switch in parent.switches {
-            if !self.switches.iter().any(|own| one_name(&own.name, &switch.name)) {
-                self.switches.push(switch);
+            switches.extend(self.switches.iter().map(|held| folded(&held.name).into_owned()));
+            let Some(parent) = next.as_ref().and_then(&mut read) else { return };
+            // An export is numbered in its own package.
+            own = own && matches!(next, Some(Reference::Exported(_)));
+            let told = |held: Reference<'static>| if own || !matches!(held, Reference::Exported(_)) { held } else { Reference::Unlinked };
+            for texture in parent.textures {
+                let texture = TextureParameter { texture: texture.texture.map(told), ..texture };
+                match textures.get(&*folded(&texture.name)) {
+                    None => self.textures.push(texture),
+                    // One that is set to no texture shows its parent's.
+                    Some(&at) if self.textures[at].texture.is_none() => self.textures[at] = texture,
+                    Some(_) => {}
+                }
             }
+            self.switches.extend(parent.switches.into_iter().filter(|switch| !switches.contains(&*folded(&switch.name))));
+            self.blend = self.blend.take().or(parent.blend);
+            next = parent.parent.map(told);
         }
-        self.blend = self.blend.take().or(parent.blend);
-        self.parent = parent.parent;
     }
 }
 
-fn blended(tag: &Tag, package: &Header) -> Result<Option<String>, Refused> {
-    Ok(match tag.value(package)? {
-        Some(Value::Name(mode)) => Some(enumerated(&mode).to_string()),
-        Some(_) => None,
-        None => Some(OPAQUE.to_string()),
-    })
+fn blended(tag: &Tag, package: &Header) -> Option<String> {
+    match tag.value(package) {
+        Ok(None) => Some(OPAQUE.to_string()),
+        Ok(Some(Value::Name(mode))) => Some(enumerated(&mode).to_string()),
+        Ok(Some(Value::Int(mode))) => Some(mode.to_string()),
+        _ => None,
+    }
 }
 
-fn overridden(overrides: &Tag, package: &Header) -> Result<Option<String>, Refused> {
+fn overridden(overrides: &Tag, package: &Header) -> Option<String> {
     let (mut set, mut blend) = (false, Some(OPAQUE.to_string()));
-    overrides.fields(package, |field| {
+    let read = overrides.fields(package, |field| {
         if field.is(package, "bOverride_BlendMode") {
             set = field.boolean()?;
         } else if field.is(package, "BlendMode") {
-            blend = blended(&field, package)?;
+            blend = blended(&field, package);
         }
         Ok(())
-    })?;
-    Ok(blend.filter(|_| set))
+    });
+    blend.filter(|_| set && read.is_ok())
 }
+
 
 fn referred(package: &Header, index: i32) -> Option<Reference<'static>> {
     package.reference(index).map(Reference::into_owned)
@@ -183,7 +204,7 @@ fn cached<'p>(c: &mut Cursor, package: &'p Header, export: &Export) -> Result<(V
         if tag.is(package, "CachedExpressionData") {
             held = Some(tag.value(package)?.unwrap_or(Value::Struct(Vec::new())));
         } else if tag.is(package, "BlendMode") {
-            blend = blended(&tag, package)?;
+            blend = blended(&tag, package);
         }
         Ok(())
     })?;

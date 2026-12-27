@@ -84,7 +84,8 @@ pub enum Reference<'p> {
     Exported(usize),
     /// An import of a container's package, stated only as a hash that nothing resolves. It lies in a package that
     /// [`Header::unlinked`] lists, or that was linked but does not export it. Or it is one of the engine's own objects,
-    /// and no [`Scripts`](crate::Scripts) that hold it were given.
+    /// and no [`Scripts`](crate::Scripts) that hold it were given. Or [`Material::inherit`](crate::Material::inherit)
+    /// took it from another package.
     Unlinked,
 }
 

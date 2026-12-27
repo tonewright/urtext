@@ -12,8 +12,8 @@ that has a type tree.
 What several hosts had each written for themselves is in `urtext-unreal`:
 
 - `is_archive` says which files to open, and `Archive::patch` orders the archives of several folders.
-- `Keys::in_text` reads the keys in a list, or in the JSON that other tools keep them in.
-- `Material::inherit` takes from a parent what an instance leaves alone. A material also states its `blend`, and a
+- `Keys::in_text` reads the keys in a list, or in the JSON that other tools keep them in, and refuses a mistyped one.
+- `Material::inherit` takes from an instance's parents what it leaves alone. A material also states its `blend`, and a
   `TextureParameter` whether it is a `default`.
 - `names::package_stem` and `names::part_stem` tell which files make up a package.
 - `files::safe_path` gives the place to write a file of an archive to, unless it would leave the folder.

@@ -67,10 +67,13 @@ impl fmt::Debug for Key {
 pub struct Keys(Vec<Key>);
 
 impl Keys {
-    /// Returns every key that `text` spells: each run of exactly 64 hexadecimal digits, whatever is between them. This
-    /// reads a list of keys, and the JSON that other tools keep them in. A run that is no key opens nothing.
-    pub fn in_text(text: &str) -> Keys {
-        text.split(|c: char| !c.is_ascii_hexdigit()).filter_map(|run| run.parse::<Key>().ok()).collect()
+    /// Returns every key that `text` spells, whatever is between them: a list of keys, or the JSON that other tools keep
+    /// them in. A word is passed over, unless it is so long that it must be a mistyped key.
+    pub fn in_text(text: &str) -> Result<Keys, NotAKey> {
+        // The longest word that belongs beside a key is a hash of 40 digits.
+        let mistyped = |word: &str| word.len() >= 48;
+        let words = text.split(|c: char| !c.is_alphanumeric());
+        words.map(|word| (word, word.parse::<Key>())).filter(|(word, key)| key.is_ok() || mistyped(word)).map(|(_, key)| key).collect()
     }
 
     /// Adds `key` after those already held.
@@ -133,11 +136,14 @@ mod tests {
     }
 
     #[test]
-    fn a_text_holds_a_key_for_each_run_of_64_hex_digits() {
+    fn a_text_gives_each_key_it_spells_and_is_refused_for_a_mistyped_one() {
         let (key, other) = ("0aF".repeat(22), "1".repeat(64));
-        let count = |text: String| Keys::in_text(&text).len();
-        assert_eq!(count(format!("main=0x{},{}\n{other}; short 12ab {other}0", &key[..64], &key[..63])), 2);
-        assert_eq!(count(format!(r#"{{"mainKey":"0x{other}","dynamicKeys":[{{"guid":"{}","key":"{}"}}]}}"#, &key[..32], &key[..64])), 2);
+        let count = |text: String| Keys::in_text(&text).map(|keys| keys.len());
+        assert_eq!(count(format!("main=0x{},{other}; short 12ab {}", &key[..64], &key[..40])), Ok(2));
+        assert_eq!(count(format!(r#"{{"mainKey":"0x{other}","dynamicKeys":[{{"guid":"{}","key":"{}"}}]}}"#, &key[..32], &key[..64])), Ok(2));
+        for wrong in [&key[..63], &key[..65], &other.replacen('1', "l", 1)] {
+            assert_eq!(count(format!("{other}\n{wrong}")), Err(NotAKey));
+        }
     }
 
     #[test]

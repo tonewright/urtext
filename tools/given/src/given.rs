@@ -68,7 +68,8 @@ impl Given {
         match word {
             "--keys" => {
                 let file = folder.join(value()?);
-                self.keys = Some(Keys::in_text(&text(&file)?)).filter(|keys| !keys.is_empty()).ok_or_else(|| format!("{}: no key found; a key is 64 hex digits", file.display()))?;
+                let keys = Keys::in_text(&text(&file)?).ok().filter(|keys| !keys.is_empty());
+                self.keys = keys.ok_or_else(|| format!("{}: no key, or a mistyped one; a key is 64 hex digits", file.display()))?;
             }
             "--mappings" => self.mappings = Some(folder.join(value()?)),
             "--under" => self.under = value()?,

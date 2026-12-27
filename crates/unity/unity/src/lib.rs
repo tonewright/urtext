@@ -19,7 +19,7 @@
 
 pub use read_at::{OnDisk, ReadAt};
 pub use urtext_archive::{Archive, Contents, Entry, Member, Unpacker};
-pub use urtext_cursor::{Ranges, Refused};
+pub use urtext_cursor::{safe_path, Ranges, Refused};
 pub use urtext_scrambled::{NotTables, ScrambleTables};
 pub use urtext_serialized::{Object, SerializedFile};
 pub use urtext_trees::{Array, Fields, Hash128, Items, Kind, Reference, Struct, Tree, Trees, Value};

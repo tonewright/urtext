@@ -72,7 +72,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             files.push((name, OnDisk::open(&file.path())?));
         }
     }
-    let keys = Keys::in_text("your game's keys, each 64 hexadecimal digits");
+    let keys = Keys::in_text("your game's keys, each 64 hexadecimal digits")?;
 
     // Mount them in the engine's order, so that a patch replaces what it patches.
     let mut mounted = Mounted::default();
@@ -130,7 +130,7 @@ cargo doc --locked -p urtext-unreal --no-deps --open # the API reference
 | 2D textures, every mip | 4.20 to 4.27 | 5.0 to 5.8 | 4.26, 5.4 to 5.6, 5.8 |
 | Skeletal meshes, skeletons, morph targets | 4.26, 4.27 | 5.0 to 5.8 | 4.26, 5.8 |
 | Static meshes | 4.26, 4.27 | 5.0 to 5.8 | 4.26, 5.5, 5.6, 5.8 |
-| Materials and instances: parents, textures, switches | 4.26, 4.27 | 5.0 to 5.8 | 4.26, 5.6, 5.8 |
+| Materials and instances: parents, textures, switches, blend modes | 4.26, 4.27 | 5.0 to 5.8 | 4.26, 5.6, 5.8 |
 | Shader libraries, with the code of each shader | 4.26, 4.27 | 5.0 to 5.8 | 4.26; of 5.4, the list of shaders without their code |
 
 Other versions are tested only on files the tests make. [CHECKED](docs/CHECKED.md) says what each reader was compared

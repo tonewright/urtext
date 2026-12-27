@@ -240,7 +240,7 @@ fn a_material_and_a_table_of_a_package_without_names_read_as_one_with_them() {
     let read = read.expect("reads").expect("one");
     assert_eq!(read.textures, [TextureParameter { name: "BaseColor".into(), texture: Some(felt), default: false }]);
     assert_eq!(read.switches, [crate::Switch { name: "Felt".into(), on: true }]);
-    for (mode, stated, wanted) in [(vec![1, 1], false, "Masked"), (vec![1], true, "BLEND_Opaque")] {
+    for (mode, stated, wanted) in [(vec![1, 1], false, "Masked"), (vec![1, 9], false, "9"), (vec![1], true, "BLEND_Opaque")] {
         let overrides = [nameless(&[(3, false)]), nameless(&[(0, false), (1, stated)]), mode].concat();
         let read = in_package(Engine::Five4, "/Script/Engine/MaterialInstanceConstant", Some(&usmap(vec![])), &overrides, |package| package.find(Material::read));
         assert_eq!(read.expect("reads").expect("one").blend.as_deref(), Some(wanted));

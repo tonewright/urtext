@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use crate::{archives, All, ChunkId, PakDepartures, Keys, ChunkKind, Mounted, PackageId, Reader, Refused};
+use crate::{archives, is_archive, All, ChunkId, PakDepartures, Keys, ChunkKind, Mounted, PackageId, Reader, Refused};
 use urtext_cursor::Ranges;
 use urtext_unreal_fixtures::{container, listing, pak, pak_deleting, Cooked, File, Shelving};
 
@@ -31,6 +31,8 @@ fn holding(path: &'static str, byte: u8) -> File {
 fn a_patch_mounts_over_every_other_container_and_a_higher_one_over_a_lower_whatever_the_case() {
     let names = ["pak10_P.pak", "pakchunk0_10_P.pak", "Pakchunk1.pak", "pakchunk0_2_p.PAK", "pakchunk0.utoc", "pakchunk0.ucas", "pakchunk0.sig", "pak", "pakchunk0.pak"];
     let ranked = archives(names.map(|name| (name.to_string(), ())));
+    assert_eq!(ranked.iter().map(|archive| archive.patch()).collect::<Vec<_>>(), [None, None, None, Some(0), Some(2), Some(10)]);
+    assert_eq!(names.map(is_archive), [true, true, true, true, true, true, false, false, true]);
     assert_eq!(ranked.iter().map(|archive| archive.name()).collect::<Vec<_>>(), ["pakchunk0.pak", "pakchunk0.utoc", "Pakchunk1.pak", "pak10_P.pak", "pakchunk0_2_p.PAK", "pakchunk0_10_P.pak"]);
 }
 

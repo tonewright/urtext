@@ -16,6 +16,8 @@ pub(crate) struct Tag<'t, 'p> {
     flag: bool,
     // `None` if the value is all zeros, and no bytes are written for it.
     value: Option<&'t [u8]>,
+    // Whether the value has no tag of its own, so that an enumeration is a number.
+    bare: bool,
 }
 
 pub(crate) fn of<'p>(package: &'p Header, export: &Export) -> Of<'p> {
@@ -39,17 +41,17 @@ pub(crate) fn tagged<'p>(c: &mut Cursor, package: &'p Header, export: &Export, s
 pub(crate) fn stated<'p>(c: &mut Cursor, package: &'p Header, of: Of<'p>, mut seen: impl FnMut(Tag<'_, 'p>) -> Result<(), Refused>) -> Result<(), Refused> {
     let mut walk = Walk::passing(package);
     each(c, package, of, &mut |c, stated| {
-        let (value, flag) = match stated.held {
-            Held::Zero => (None, false),
-            Held::Whole(bytes, marks) => (Some(bytes), marks.truth),
+        let (value, flag, bare) = match stated.held {
+            Held::Zero => (None, false, true),
+            Held::Whole(bytes, marks) => (Some(bytes), marks.truth, false),
             Held::Next => {
                 let from = c.at();
                 walk.next(c, stated.kind, 0)?;
                 let bytes = c.since(from);
-                (Some(bytes), bytes.first().is_some_and(|&byte| byte != 0))
+                (Some(bytes), bytes.first().is_some_and(|&byte| byte != 0), true)
             }
         };
-        seen(Tag { name: stated.name, kind: stated.kind, flag, value })
+        seen(Tag { name: stated.name, kind: stated.kind, flag, value, bare })
     })
 }
 
@@ -79,7 +81,8 @@ impl<'p> Tag<'_, 'p> {
 
     pub(crate) fn value(&self, package: &'p Header) -> Result<Option<Value<'p>>, Refused> {
         let Some(value) = self.value else { return Ok(None) };
-        Walk::new(package, value.len()).read(&mut Cursor::new(value), self.kind, 0).map(Some)
+        let (mut walk, mut c) = (Walk::new(package, value.len()), Cursor::new(value));
+        if self.bare { walk.next(&mut c, self.kind, 0) } else { walk.read(&mut c, self.kind, 0) }.map(Some)
     }
 
     pub(crate) fn boolean(&self) -> Result<bool, Refused> {
@@ -126,7 +129,7 @@ impl<'p> Tag<'_, 'p> {
         for _ in 0..count {
             let from = c.at();
             walk.read(&mut c, kind, 0)?;
-            seen(Tag { name: self.name, kind, flag: false, value: Some(c.since(from)) })?;
+            seen(Tag { name: self.name, kind, flag: false, value: Some(c.since(from)), bare: false })?;
         }
         if c.left() == 0 { Ok(()) } else { Err(Refused::Malformed("an array's elements")) }
     }

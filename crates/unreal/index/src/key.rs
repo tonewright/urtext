@@ -67,6 +67,12 @@ impl fmt::Debug for Key {
 pub struct Keys(Vec<Key>);
 
 impl Keys {
+    /// Returns every key that `text` spells: each run of exactly 64 hexadecimal digits, whatever is between them. This
+    /// reads a list of keys, and the JSON that other tools keep them in. A run that is no key opens nothing.
+    pub fn in_text(text: &str) -> Keys {
+        text.split(|c: char| !c.is_ascii_hexdigit()).filter_map(|run| run.parse::<Key>().ok()).collect()
+    }
+
     /// Adds `key` after those already held.
     pub fn add(&mut self, key: Key) {
         self.0.push(key);
@@ -124,6 +130,14 @@ mod tests {
         for text in ["", &spelled[1..], &spelled[2..], &format!("{spelled}00"), &format!("{}g", &spelled[1..])] {
             assert_eq!(text.parse::<Key>().err(), Some(NotAKey), "{text}");
         }
+    }
+
+    #[test]
+    fn a_text_holds_a_key_for_each_run_of_64_hex_digits() {
+        let (key, other) = ("0aF".repeat(22), "1".repeat(64));
+        let count = |text: String| Keys::in_text(&text).len();
+        assert_eq!(count(format!("main=0x{},{}\n{other}; short 12ab {other}0", &key[..64], &key[..63])), 2);
+        assert_eq!(count(format!(r#"{{"mainKey":"0x{other}","dynamicKeys":[{{"guid":"{}","key":"{}"}}]}}"#, &key[..32], &key[..64])), 2);
     }
 
     #[test]

@@ -86,6 +86,9 @@ fn asset(json: &mut Json, object: Object) -> bool {
                 });
             }
         });
+        if let Some(blend) = &material.blend {
+            json.name("blend").text(blend);
+        }
         json.name("switches").object(|json| material.switches.iter().for_each(|switch| json.name(&switch.name).plain(switch.on)));
     });
     refused |= seen(json, "skeletal mesh", SkeletalMesh::read(object), |json, mesh| {

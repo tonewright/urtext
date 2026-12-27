@@ -9,6 +9,17 @@ that has a type tree.
 
 `Codec::Lzma` is new, and links the crate `lzma-rust2`.
 
+What several hosts had each written for themselves is in `urtext-unreal`:
+
+- `is_archive` says which files to open, and `Archive::patch` orders the archives of several folders.
+- `Keys::in_text` reads the keys in a list, or in the JSON that other tools keep them in.
+- `Material::inherit` takes from a parent what an instance leaves alone. A material also states its `blend`, and a
+  `TextureParameter` whether it is a `default`.
+- `names::package_stem` and `names::part_stem` tell which files make up a package.
+- `files::safe_path` gives the place to write a file of an archive to, unless it would leave the folder.
+
+The tool `urtext` mounts the patches of every folder after all other archives, as the engine does.
+
 `Refused` is worded for any engine:
 
 | In 0.1.0 | Now |

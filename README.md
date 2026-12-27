@@ -60,19 +60,19 @@ This reads one texture:
 
 ```rust,no_run
 use std::path::Path;
-use urtext_unreal::{archives, All, Departures, Game, Key, Keys, Mounted, OnDisk, PakDepartures, Texture, Worker};
+use urtext_unreal::{archives, is_archive, All, Departures, Game, Keys, Mounted, OnDisk, PakDepartures, Texture, Worker};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Open the game's archives. If the game does not encrypt them, use `Keys::default()`.
     let mut files = Vec::new();
     for file in Path::new("Game/Content/Paks").read_dir()? {
-        let path = file?.path();
-        if path.is_dir() {
-            continue;
+        let file = file?;
+        let name = file.file_name().to_string_lossy().into_owned();
+        if is_archive(&name) {
+            files.push((name, OnDisk::open(&file.path())?));
         }
-        files.push((path.file_name().unwrap_or_default().to_string_lossy().into_owned(), OnDisk::open(&path)?));
     }
-    let keys: Keys = ["your game's key, 64 hexadecimal digits".parse::<Key>()?].into_iter().collect();
+    let keys = Keys::in_text("your game's keys, each 64 hexadecimal digits");
 
     // Mount them in the engine's order, so that a patch replaces what it patches.
     let mut mounted = Mounted::default();

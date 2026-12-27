@@ -1,9 +1,33 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! How Unreal names packages, compares names and spells enumeration values. This crate reads no file.
+//! How Unreal names packages and their files, compares names and spells enumeration values. This crate reads no file.
 
 #![warn(missing_debug_implementations)]
+
+/// The extensions of a package's own file: a package, and a level.
+pub const PACKAGES: [&str; 2] = [".uasset", ".umap"];
+
+/// The extensions of the files that hold the rest of a package: its objects, then its bulk data, which may be optional or
+/// mapped into memory.
+pub const PARTS: [&str; 4] = [".uexp", ".ubulk", ".uptnl", ".m.ubulk"];
+
+/// Returns the path of a package's own file without its extension, or `None` for any other file.
+pub fn package_stem(path: &str) -> Option<&str> {
+    PACKAGES.iter().find_map(|end| without(path, end))
+}
+
+/// Returns the path of a file that holds a [part](PARTS) of a package without its extension, or `None` for any other
+/// file.
+pub fn part_stem(path: &str) -> Option<&str> {
+    // The last ends like another.
+    PARTS.iter().rev().find_map(|end| without(path, end))
+}
+
+fn without<'p>(path: &'p str, end: &str) -> Option<&'p str> {
+    let (stem, held) = path.split_at_checked(path.len().checked_sub(end.len())?)?;
+    one_name(held, end).then_some(stem)
+}
 
 /// Returns the name the game gives a package (`/Game/…/T_Hair_D`) from the path of its file without the extension
 /// (`Client/Content/…/T_Hair_D`). Returns `None` outside the `Content` folder of the project, the engine or a plugin.
@@ -58,7 +82,23 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_package_and_its_parts_share_a_stem_whatever_the_case() {
+        for (path, package, part) in [
+            ("a/T_1.uasset", Some("a/T_1"), None),
+            ("a/L.UMAP", Some("a/L"), None),
+            ("a/T_1.uexp", None, Some("a/T_1")),
+            ("a/T_1.m.ubulk", None, Some("a/T_1")),
+            ("a/T.b.UBULK", None, Some("a/T.b")),
+            ("a/Élan.ini", None, None),
+            ("é", None, None),
+        ] {
+            assert_eq!((package_stem(path), part_stem(path)), (package, part), "{path}");
+        }
+    }
+
+    #[test]
     fn a_files_path_in_a_pak_is_named_as_the_game_names_its_package() {
         let named = ["Client/Content/Body/T_Hair_D", "Engine/Content/T_Grey", "Client/Plugins/Studio/Fx/Content/T_Fx", "Client/Config/A", "Client/Saved/Content/A", "engine/content/T", "client/plugins/Fx/content/T"].map(game_path);
         assert_eq!(named, [Some("/Game/Body/T_Hair_D".into()), Some("/Engine/T_Grey".into()), Some("/Fx/T_Fx".into()), None, None, Some("/Engine/T".into()), Some("/Fx/T".into())]);
-    }}
+    }
+}

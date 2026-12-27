@@ -8,7 +8,7 @@ use std::hash::{BuildHasher, Hasher};
 use std::sync::OnceLock;
 use urtext_cursor::Refused;
 use urtext_iostore::{ChunkId, ChunkKind, PackageId};
-use urtext_names::{game_parts, one_name};
+use urtext_names::{game_parts, one_name, package_stem};
 
 use crate::archive::{Archive, Layer, Shelf};
 use crate::reader::{Member, Ranged, Reader};
@@ -115,7 +115,7 @@ impl<S: ReadAt> Mounted<S> {
         for (layer, file) in held {
             let held = &self.layers[layer as usize];
             let path = held.path(file as usize);
-            if let Some(stem) = stem(path) {
+            if let Some(stem) = package_stem(path) {
                 packages.push((self.objects(held, layer, file as usize, stem), path));
             }
         }
@@ -268,11 +268,7 @@ fn hash_of(hasher: &DefaultHashBuilder, texts: &[&str]) -> u32 {
 }
 
 fn named_in(path: &str) -> Option<(&str, &str)> {
-    game_parts(stem(path)?)
-}
-
-fn stem(path: &str) -> Option<&str> {
-    path.strip_suffix(".uasset").or_else(|| path.strip_suffix(".umap"))
+    game_parts(package_stem(path)?)
 }
 
 fn same(a: (&str, &str), b: (&str, &str)) -> bool {

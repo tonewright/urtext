@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 use given::each;
-use urtext_unreal::files::{Ranges, Reader};
+use urtext_unreal::files::{safe_path, Ranges, Reader};
 use urtext_unreal::{Game, ReadAt};
 
 use crate::Done;
@@ -19,7 +19,7 @@ pub fn files<S: ReadAt>(game: &Game<S>, threads: usize, to: &Path) -> std::io::R
     let paths = game.files().in_disk_order();
     let made = Mutex::new(HashSet::new());
     let refused = each(&paths, threads, |(reader, held): &mut (Reader, Vec<u8>), path| {
-        let written = safe(path).ok_or_else(|| "unsafe path, not written".to_string()).and_then(|inner| write(game, path, &to.join(inner), &made, reader, held));
+        let written = safe_path(path).ok_or_else(|| "unsafe path, not written".to_string()).and_then(|inner| write(game, path, &to.join(inner), &made, reader, held));
         written.map_err(|why| eprintln!("{path}: {why}")).is_err()
     });
     Ok(Done { found: paths.len(), refused: refused.into_iter().filter(|refused| *refused).count() })
@@ -55,29 +55,4 @@ fn write<S: ReadAt>(game: &Game<S>, path: &str, at: &Path, made: &Mutex<HashSet<
         _ = std::fs::remove_file(at);
     }
     written
-}
-
-// A pak states its paths itself, so one may try to leave the folder. `None` unless it stays inside on every system.
-fn safe(path: &str) -> Option<PathBuf> {
-    // Windows drops a dot or a space at the end of a name, and opens a device for these names, whatever extension
-    // follows.
-    let device = |part: &str| {
-        let name = part.split('.').next().unwrap_or(part).trim_end().to_ascii_lowercase();
-        let numbered = |kind: &str| name.strip_prefix(kind).is_some_and(|n| n.chars().count() == 1 && n.contains(|n: char| n.is_ascii_digit() || "¹²³".contains(n)));
-        ["con", "prn", "aux", "nul", "conin$", "conout$"].contains(&&name[..]) || numbered("com") || numbered("lpt")
-    };
-    let plain = |part: &str| !part.is_empty() && !part.ends_with(['.', ' ']) && !part.contains(|c: char| c < ' ' || "\\:*?\"<>|".contains(c)) && !device(part);
-    path.split('/').all(plain).then(|| path.split('/').collect())
-}
-
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn a_path_that_would_leave_the_folder_it_is_written_in_is_no_path() {
-        assert_eq!(super::safe("Game/Content/a.uasset"), Some(["Game", "Content", "a.uasset"].iter().collect()));
-        assert!(["Game/.a", "com/console", "a/null.b", "a/com10"].iter().all(|path| super::safe(path).is_some()));
-        for path in ["../a", "Game/../../a", "/etc/a", "C:/a", "Game/a:b", "Game\\..\\a", "Game//a", "./a", "", "a/NUL", "aux/a", "a/Com1.uasset", "a/con .txt", "a/b.", "a/b ", "a/b\n", "a/b?"] {
-            assert_eq!(super::safe(path), None, "{path}");
-        }
-    }
 }

@@ -7,9 +7,14 @@ use crate::value::Walk;
 use crate::{Export, Header, Object, Property, Reference, Value};
 use urtext_cursor::{Cursor, Refused};
 use urtext_fields::Fields;
-use urtext_names::one_name;
+use std::collections::{HashMap, HashSet};
+use urtext_names::{enumerated, folded, one_name};
 
 const MASTER: &str = "Material";
+// The first mode, which a package leaves out where it is the default.
+const OPAQUE: &str = "BLEND_Opaque";
+// The most parents that are followed.
+const PARENTS: usize = 64;
 const CACHED: &str = "MaterialCachedExpressionData";
 
 // The index of the textures among a material's parameters, which it lists by type: scalars and vectors come first and,
@@ -19,8 +24,8 @@ const FIVES_TEXTURES: u32 = 3;
 const DEFAULTS: Refused = Refused::Malformed("a material's texture defaults");
 
 /// A cooked material (`UMaterial`) or material instance (`UMaterialInstanceConstant`), and its textures by parameter.
-/// An instance lists only the parameters it sets, in the order it states them, and takes the others from its parent. A
-/// material has no parent, and lists the default of each texture parameter.
+/// An instance lists only the parameters it sets, in the order it states them, and [takes](Material::inherit) the others
+/// from its parent. A material has no parent, and lists the default of each texture parameter.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Material {
@@ -30,6 +35,9 @@ pub struct Material {
     pub textures: Vec<TextureParameter>,
     /// The static switches that the instance overrides, which select the shaders compiled for it. Empty for a material.
     pub switches: Vec<Switch>,
+    /// How it is blended with what is behind it (`BLEND_Masked`, or a number if the mode has no name), if it states that. A
+    /// material that does not is opaque.
+    pub blend: Option<String>,
     /// Whether this is a material rather than an instance.
     pub master: bool,
 }
@@ -52,6 +60,8 @@ pub struct TextureParameter {
     pub name: String,
     /// The texture bound to it, or `None` if it binds none. The class of a default in Unreal 5 is not known.
     pub texture: Option<Reference<'static>>,
+    /// Whether this is the default of a material, which is often a stand-in, and not set by an instance.
+    pub default: bool,
 }
 
 impl Material {
@@ -69,10 +79,14 @@ impl Material {
         if object.is_a(&[MASTER]) {
             return master(object.data()?, package, export).map(Some);
         }
-        let mut instance = Material::default();
+        let (mut instance, mut blend) = (Material::default(), None);
         property::stated(&mut Cursor::new(object.data()?), package, property::of(package, export), |tag| {
             if tag.is(package, "Parent") {
                 instance.parent = referred(package, tag.object()?);
+            } else if tag.is(package, "BlendMode") {
+                blend = blended(&tag, package);
+            } else if tag.is(package, "BasePropertyOverrides") {
+                instance.blend = overridden(&tag, package);
             } else if ["StaticParameters", "StaticParametersRuntime"].iter().any(|name| tag.is(package, name)) {
                 tag.fields(package, |set| {
                     if set.is(package, "StaticSwitchParameters") {
@@ -91,16 +105,81 @@ impl Material {
             }
             Ok(())
         })?;
+        // An instance can also keep the mode that it was cooked with.
+        instance.blend = instance.blend.or(blend);
         Ok(Some(instance))
     }
+
+    /// Takes from the parents of this instance what it leaves alone: each texture and switch it does not set, and how it is
+    /// blended. The nearest parent goes first. `read` opens the material that a reference names, or returns `None` to end
+    /// there. A texture that a parent holds in its own package becomes [`Reference::Unlinked`].
+    ///
+    /// Parameters are told apart by name alone, so one set for a single layer of a material stands for those of the others.
+    pub fn inherit(&mut self, mut read: impl FnMut(&Reference<'static>) -> Option<Material>) {
+        let (mut textures, mut switches) = (HashMap::new(), HashSet::new());
+        // How many of each are looked up already.
+        let mut known = (0, 0);
+        let (mut next, mut own, mut followed) = (self.parent.clone(), true, Vec::new());
+        while let Some(reference) = next {
+            // A damaged file can be its own parent, or that of one before it.
+            if followed.len() == PARENTS || followed.contains(&reference) {
+                return;
+            }
+            for (at, held) in self.textures.iter().enumerate().skip(known.0) {
+                textures.entry(folded(&held.name).into_owned()).or_insert(at);
+            }
+            switches.extend(self.switches[known.1..].iter().map(|held| folded(&held.name).into_owned()));
+            known = (self.textures.len(), self.switches.len());
+            let Some(parent) = read(&reference) else { return };
+            // An export is numbered in its own package.
+            own = own && matches!(reference, Reference::Exported(_));
+            followed.push(reference);
+            let told = |held: Reference<'static>| if own || !matches!(held, Reference::Exported(_)) { held } else { Reference::Unlinked };
+            for texture in parent.textures {
+                let texture = TextureParameter { texture: texture.texture.map(told), ..texture };
+                match textures.get(&*folded(&texture.name)) {
+                    None => self.textures.push(texture),
+                    // One that is set to no texture shows its parent's.
+                    Some(&at) if self.textures[at].texture.is_none() => self.textures[at] = texture,
+                    Some(_) => {}
+                }
+            }
+            self.switches.extend(parent.switches.into_iter().filter(|switch| !switches.contains(&*folded(&switch.name))));
+            self.blend = self.blend.take().or(parent.blend);
+            next = parent.parent.map(told);
+        }
+    }
 }
+
+fn blended(tag: &Tag, package: &Header) -> Option<String> {
+    match tag.value(package) {
+        Ok(None) => Some(OPAQUE.to_string()),
+        Ok(Some(Value::Name(mode))) => Some(enumerated(&mode).to_string()),
+        Ok(Some(Value::Int(mode))) => Some(mode.to_string()),
+        _ => None,
+    }
+}
+
+fn overridden(overrides: &Tag, package: &Header) -> Option<String> {
+    let (mut set, mut blend) = (false, Some(OPAQUE.to_string()));
+    let read = overrides.fields(package, |field| {
+        if field.is(package, "bOverride_BlendMode") {
+            set = field.boolean()?;
+        } else if field.is(package, "BlendMode") {
+            blend = blended(&field, package);
+        }
+        Ok(())
+    });
+    blend.filter(|_| set && read.is_ok())
+}
+
 
 fn referred(package: &Header, index: i32) -> Option<Reference<'static>> {
     package.reference(index).map(Reference::into_owned)
 }
 
 fn master(data: &[u8], package: &Header, export: &Export) -> Result<Material, Refused> {
-    let (cached, runtime) = (cached(&mut Cursor::new(data), package, export)?, if package.versions.five() { FIVES_TEXTURES } else { FOURS_TEXTURES });
+    let ((cached, blend), runtime) = (cached(&mut Cursor::new(data), package, export)?, if package.versions.five() { FIVES_TEXTURES } else { FOURS_TEXTURES });
     // Unreal 4 nests the cached parameters in a struct of their own.
     let cached = match value(&cached, "Parameters", 0) {
         Some(_) => structure(package, &cached, "Parameters", 0)?.unwrap_or_default(),
@@ -121,27 +200,31 @@ fn master(data: &[u8], package: &Header, export: &Export) -> Result<Material, Re
         },
         _ => Err(DEFAULTS),
     };
-    let textures = infos.iter().zip(defaults).map(|(info, default)| Ok(TextureParameter { name: named(info)?, texture: bound(default)? }));
-    Ok(Material { parent: None, textures: textures.collect::<Result<_, Refused>>()?, switches: Vec::new(), master: true })
+    let textures = infos.iter().zip(defaults).map(|(info, default)| Ok(TextureParameter { name: named(info)?, texture: bound(default)?, default: true }));
+    Ok(Material { parent: None, textures: textures.collect::<Result<_, Refused>>()?, switches: Vec::new(), blend, master: true })
 }
 
-// The cached data of a material's expressions: a property in Unreal 4, and after the properties in Unreal 5.
-fn cached<'p>(c: &mut Cursor, package: &'p Header, export: &Export) -> Result<Vec<Property<'p>>, Refused> {
-    let mut held = None;
+// The cached data of a material's expressions, a property in Unreal 4 and after the properties in Unreal 5, and how the
+// material is blended.
+fn cached<'p>(c: &mut Cursor, package: &'p Header, export: &Export) -> Result<(Vec<Property<'p>>, Option<String>), Refused> {
+    let (mut held, mut blend) = (None, None);
     property::tagged(c, package, export, |tag| {
         if tag.is(package, "CachedExpressionData") {
             held = Some(tag.value(package)?.unwrap_or(Value::Struct(Vec::new())));
+        } else if tag.is(package, "BlendMode") {
+            blend = blended(&tag, package);
         }
         Ok(())
     })?;
-    match held {
-        Some(Value::Struct(held)) => Ok(held),
-        Some(_) => Err(DEFAULTS),
+    let held = match held {
+        Some(Value::Struct(held)) => held,
+        Some(_) => return Err(DEFAULTS),
         None if package.versions.five() && c.bool()? => {
-            Walk::new(package, c.left()).fields(c, Of::structure(package.mappings.and_then(|mappings| mappings.schema(CACHED)), CACHED), 0)
+            Walk::new(package, c.left()).fields(c, Of::structure(package.mappings.and_then(|mappings| mappings.schema(CACHED)), CACHED), 0)?
         }
-        None => Ok(Vec::new()),
-    }
+        None => Vec::new(),
+    };
+    Ok((held, blend))
 }
 
 fn value<'v, 'p>(held: &'v [Property<'p>], name: &str, index: u32) -> Option<&'v Value<'p>> {
@@ -217,5 +300,5 @@ fn parameter(element: &Tag, package: &Header) -> Result<Option<TextureParameter>
         }
         Ok(())
     })?;
-    Ok(name.map(|name| TextureParameter { name, texture }))
+    Ok(name.map(|name| TextureParameter { name, texture, default: false }))
 }

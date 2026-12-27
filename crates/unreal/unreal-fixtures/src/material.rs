@@ -4,7 +4,7 @@
 use crate::package::{parted, package_of, Export, Import};
 use crate::{Tagged, W};
 
-const NAMES: [&str; 54] = [
+const NAMES: [&str; 62] = [
     "None", "MaterialInstanceConstant", "Package", "Texture2D", "Material", "/Game/Body/MI_Base", "MI_Base", "/Game/Body/T_Hair_D", "T_Hair_D",
     "/Game/Body/T_Hair_N", "T_Hair_N", "MI_Hair", "Parent", "ObjectProperty", "TextureParameterValues", "ArrayProperty", "StructProperty",
     "TextureParameterValue", "ParameterInfo", "MaterialParameterInfo", "Name", "NameProperty", "Association", "ByteProperty",
@@ -12,7 +12,8 @@ const NAMES: [&str; 54] = [
     "StaticParameters", "StaticParameterSet", "StaticSwitchParameters", "StaticSwitchParameter", "Value", "BoolProperty", "bOverride",
     "MapProperty", "IntProperty", "Unread", "CachedExpressionData", "MaterialCachedExpressionData", "Parameters",
     "MaterialCachedParameters", "RuntimeEntries", "MaterialCachedParameterEntry", "ParameterInfos", "ScalarValues", "FloatProperty",
-    "TextureValues", "Roughness", "LandscapeMaterialInstanceConstant",
+    "TextureValues", "Roughness", "LandscapeMaterialInstanceConstant", "BlendMode", "EBlendMode", "EBlendMode::BLEND_Masked", "BLEND_Masked",
+    "bOverride_BlendMode", "BLEND_Translucent", "BasePropertyOverrides", "MaterialInstanceBasePropertyOverrides",
 ];
 
 const TAGS: Tagged = Tagged(&NAMES);
@@ -41,6 +42,10 @@ pub struct Material {
     pub named: Named,
     /// The static switches: the name, the value, and whether it overrides the parent's.
     pub switches: Vec<(&'static str, bool, bool)>,
+    /// How it is blended (`BLEND_Masked`), if it states that itself.
+    pub blend: Option<&'static str>,
+    /// How it is blended by its overrides, if they state it, and whether they are in force.
+    pub overrides: Option<(Option<&'static str>, bool)>,
     /// Whether the texture parameters, or a master's texture defaults, are written with a wrong element type,
     /// `IntProperty`.
     pub misstated: bool,
@@ -78,6 +83,18 @@ impl Material {
         if self.parent != 0 {
             TAGS.head(&mut w, "Parent", "ObjectProperty", 4, None);
             w.i32(self.parent);
+        }
+        if let Some(mode) = self.blend {
+            blend(&mut w, mode);
+        }
+        if let Some((mode, set)) = self.overrides {
+            let mut overrides = W::default();
+            TAGS.boolean(&mut overrides, "bOverride_BlendMode", set);
+            if let Some(mode) = mode {
+                blend(&mut overrides, mode);
+            }
+            n(&mut overrides, "None");
+            TAGS.structure_with_guid(&mut w, "BasePropertyOverrides", "MaterialInstanceBasePropertyOverrides", &overrides.0);
         }
         if !self.switches.is_empty() {
             let mut elements = W::default();
@@ -170,6 +187,11 @@ pub fn inline_maps(maps: &[FrozenMap<'_>]) -> Vec<u8> {
     w.zeros(8);
     resources.iter().for_each(|resource| w.0.extend(resource));
     w.0
+}
+
+fn blend(w: &mut W, mode: &str) {
+    TAGS.head(w, "BlendMode", "ByteProperty", 8, Some("EBlendMode"));
+    n(w, mode);
 }
 
 fn n(w: &mut W, name: &str) {

@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use crate::rank::rank;
+use crate::rank::{patch, rank};
 use crate::reader::Reader;
 use read_at::ReadAt;
 use std::collections::{HashMap, HashSet};
@@ -43,11 +43,18 @@ pub(crate) struct Shelf<S> {
     header: OnceLock<Result<Option<Header>, Refused>>,
 }
 
+/// Whether the file named `name` is a pak or a part of an IoStore container, which [`archives`] takes. A folder may hold
+/// others, which need not be opened.
+pub fn is_archive(name: &str) -> bool {
+    name.rsplit_once('.').is_some_and(|(_, end)| ["pak", "utoc", "ucas"].iter().any(|kind| end.eq_ignore_ascii_case(kind)))
+}
+
 /// Sorts one folder's files, given by name, into paks and IoStore containers. A container is a `.utoc` file with the
 /// `.ucas` files named after it. Files of any other kind are left out.
 ///
 /// The archives are in the order the engine mounts them, later over earlier: patches (`…_P.pak`) after all others, and
-/// a patch of a higher number (`…_2_P.pak`) after a lower one. The rest is ordered by name, ignoring case.
+/// a patch of a higher number (`…_2_P.pak`) after a lower one. The rest is ordered by name, ignoring case. To mount
+/// several folders as the engine does, sort all their archives by [`Archive::patch`], those of a later folder last.
 pub fn archives<S>(files: impl IntoIterator<Item = (String, S)>) -> Vec<Archive<S>> {
     let (mut heads, mut parts, mut containers) = (Vec::new(), HashMap::new(), HashSet::new());
     for (name, source) in files {
@@ -78,6 +85,12 @@ impl<S> Archive<S> {
     /// The name of the archive's file.
     pub fn name(&self) -> &str {
         &self.name
+    }
+
+    /// The number of a patch, 0 if its name states none, or `None` for an archive that is no patch. An archive mounts over
+    /// those of a lower number in every folder, and a patch over those that are none.
+    pub fn patch(&self) -> Option<u32> {
+        patch(&self.name.to_ascii_lowercase())
     }
 
     pub(crate) fn layer(self) -> Option<Layer<S>> {

@@ -5,10 +5,10 @@ use std::path::{Path, PathBuf};
 
 use crate::each;
 use urtext_unreal::assets::Frozen;
-use urtext_unreal::{archives, Departures, Game, Key, Keys, Mappings, Mounted, OnDisk, PakDepartures, Refused};
+use urtext_unreal::{archives, is_archive, Departures, Game, Keys, Mappings, Mounted, OnDisk, PakDepartures, Refused};
 
 /// The help text of the options that [`Given::take`] reads.
-pub const OPTIONS: &str = "  <folder>                 a folder of paks or containers; files in later folders replace those in earlier ones
+pub const OPTIONS: &str = "  <folder>                 a folder of paks or containers; a later one replaces an earlier one's files, and a patch any
   @<file>                  a file with one of these options a line; its paths are relative to that file
   --keys <file>            a text file with the game's AES keys, each 64 hex digits
   --mappings <file>        the game's .usmap, needed if its packages store no property names
@@ -68,7 +68,8 @@ impl Given {
         match word {
             "--keys" => {
                 let file = folder.join(value()?);
-                self.keys = Some(keys(&text(&file)?)).filter(|keys| !keys.is_empty()).ok_or_else(|| format!("{}: no key found; a key is 64 hex digits", file.display()))?;
+                let keys = Keys::in_text(&text(&file)?).ok().filter(|keys| !keys.is_empty());
+                self.keys = keys.ok_or_else(|| format!("{}: no key, or a mistyped one; a key is 64 hex digits", file.display()))?;
             }
             "--mappings" => self.mappings = Some(folder.join(value()?)),
             "--under" => self.under = value()?,
@@ -139,6 +140,7 @@ impl Given {
             }
             held.extend(there);
         }
+        held.sort_by_key(|archive| archive.patch());
         let opened = each(&held, self.threads, |_: &mut (), archive| archive.open(&self.keys, self.paks, &|path: &str| self.asks(path)));
         let (mut files, mut refused) = (Mounted::default(), Vec::new());
         for (archive, opened) in held.into_iter().zip(opened) {
@@ -158,9 +160,10 @@ impl Given {
 fn listed(folder: &Path) -> std::io::Result<Vec<(String, OnDisk)>> {
     let mut files = Vec::new();
     for entry in std::fs::read_dir(folder)? {
-        let at = entry?.path();
-        if at.extension().is_some_and(|end| ["pak", "utoc", "ucas"].iter().any(|kind| end.eq_ignore_ascii_case(kind))) {
-            files.push((at.file_name().unwrap_or_default().to_string_lossy().into_owned(), OnDisk::open(&at)?));
+        let entry = entry?;
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if is_archive(&name) {
+            files.push((name, OnDisk::open(&entry.path())?));
         }
     }
     Ok(files)
@@ -173,10 +176,6 @@ fn text(file: &Path) -> Result<String, String> {
 /// Parses a number of 1 or more. Fails if `text` is anything else.
 pub fn number<N: std::str::FromStr + PartialOrd + From<u8>>(text: &str) -> Result<N, String> {
     text.trim().parse().ok().filter(|n| *n > N::from(0)).ok_or_else(|| format!("{text} is not a number of 1 or more"))
-}
-
-fn keys(text: &str) -> Keys {
-    text.split(|c: char| !c.is_ascii_hexdigit()).filter_map(|run| run.parse::<Key>().ok()).collect()
 }
 
 /// Returns `path` up to its last `.`, or all of it if it has none.
@@ -206,11 +205,5 @@ mod tests {
         let given = Given { under: "Hair/T_".into(), ..Given::default() };
         assert_eq!(["Game/hair/t_Red.uexp", "Game/Hair.t_", "Hair/T.T_a", "T_"].map(|path| given.asks(path)), [true, false, false, false]);
         assert!(Given::default().asks("any"));
-    }
-
-    #[test]
-    fn keys_are_every_run_of_64_hex_digits_a_text_holds() {
-        let (key, other) = ("0aF".repeat(22), "1".repeat(64));
-        assert_eq!(keys(&format!("main=0x{},{}\n{other}; short 12ab {other}0", &key[..64], &key[..63])).len(), 2);
     }
 }

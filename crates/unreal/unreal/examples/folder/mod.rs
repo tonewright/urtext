@@ -4,17 +4,18 @@
 use std::error::Error;
 use std::path::Path;
 
-use urtext_unreal::{archives, All, Departures, Game, Key, Keys, Mappings, Mounted, OnDisk, PakDepartures, Refused};
+use urtext_unreal::{archives, is_archive, All, Departures, Game, Keys, Mappings, Mounted, OnDisk, PakDepartures, Refused};
 
 /// Opens the game whose paks and IoStore containers are in `folder`. The environment variable `URTEXT_KEYS` may hold
 /// its keys, separated by spaces, and `URTEXT_USMAP` the path of its mappings.
 pub fn open(folder: &str) -> Result<Game<OnDisk>, Box<dyn Error>> {
-    let keys: Keys = std::env::var("URTEXT_KEYS").unwrap_or_default().split_whitespace().map(str::parse::<Key>).collect::<Result<_, _>>()?;
+    let keys = Keys::in_text(&std::env::var("URTEXT_KEYS").unwrap_or_default())?;
     let mut files = Vec::new();
     for entry in Path::new(folder).read_dir()? {
-        let path = entry?.path();
-        if path.is_file() {
-            files.push((path.file_name().unwrap_or_default().to_string_lossy().into_owned(), OnDisk::open(&path)?));
+        let entry = entry?;
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if is_archive(&name) {
+            files.push((name, OnDisk::open(&entry.path())?));
         }
     }
     let mut mounted = Mounted::default();

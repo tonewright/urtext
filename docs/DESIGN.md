@@ -11,12 +11,12 @@ Urtext knows how the engine stores a thing. The program that uses it, the *host*
 | Urtext | The host |
 | :--- | :--- |
 | lists, decrypts and decompresses archives, and mounts several over each other | finds the installed game and its folders |
-| sorts a folder's files into archives, and puts them in the engine's order | opens the files, through [`ReadAt`](../crates/base/read-at), and decides when they may be read |
+| tells archives from other files, and puts them in the engine's order | finds and opens the files, through [`ReadAt`](../crates/base/read-at), and decides when they may be read |
 | tries each key it is given, and restores what a game scrambled by the tables it is given | finds, asks for, stores and hides keys and tables |
 | reads a format that a game changed, when a field of `PakDepartures` or `Departures` says so | knows which game made that change |
 | reads what an object states: a mesh's sections, a material's textures | knows what a texture or a part is for |
 | can be read from many threads | starts the threads |
-| | writes PNG, glTF or paks |
+| says where a file of an archive may safely be written | writes the file, or a PNG, glTF or pak |
 
 - **No list of games.** It would need a release for every new game, and could not read a game Urtext has never heard of.
 - **Readers take bytes, not paths.** A host may have to keep files closed while a game runs, or read from memory in a

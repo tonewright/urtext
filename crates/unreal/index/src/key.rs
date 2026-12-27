@@ -67,6 +67,15 @@ impl fmt::Debug for Key {
 pub struct Keys(Vec<Key>);
 
 impl Keys {
+    /// Returns every key that `text` spells, whatever is between them: a list of keys, or the JSON that other tools keep
+    /// them in. A word is passed over, unless it is so long that it must be a mistyped key.
+    pub fn in_text(text: &str) -> Result<Keys, NotAKey> {
+        // The longest word that belongs beside a key is a hash of 40 digits.
+        let mistyped = |word: &str| word.len() >= 48;
+        let words = text.split(|c: char| !c.is_alphanumeric());
+        words.map(|word| (word, word.parse::<Key>())).filter(|(word, key)| key.is_ok() || mistyped(word)).map(|(_, key)| key).collect()
+    }
+
     /// Adds `key` after those already held.
     pub fn add(&mut self, key: Key) {
         self.0.push(key);
@@ -123,6 +132,17 @@ mod tests {
         }
         for text in ["", &spelled[1..], &spelled[2..], &format!("{spelled}00"), &format!("{}g", &spelled[1..])] {
             assert_eq!(text.parse::<Key>().err(), Some(NotAKey), "{text}");
+        }
+    }
+
+    #[test]
+    fn a_text_gives_each_key_it_spells_and_is_refused_for_a_mistyped_one() {
+        let (key, other) = ("0aF".repeat(22), "1".repeat(64));
+        let count = |text: String| Keys::in_text(&text).map(|keys| keys.len());
+        assert_eq!(count(format!("main=0x{},{other}; short 12ab {}", &key[..64], &key[..40])), Ok(2));
+        assert_eq!(count(format!(r#"{{"mainKey":"0x{other}","dynamicKeys":[{{"guid":"{}","key":"{}"}}]}}"#, &key[..32], &key[..64])), Ok(2));
+        for wrong in [&key[..63], &key[..65], &other.replacen('1', "l", 1)] {
+            assert_eq!(count(format!("{other}\n{wrong}")), Err(NotAKey));
         }
     }
 

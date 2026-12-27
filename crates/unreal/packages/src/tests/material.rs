@@ -19,15 +19,23 @@ fn imported<'a>(class: &'a str, package: &'a str, name: &'a str) -> Option<Refer
     Some(Reference::Imported { class: Some(class.into()), package: package.into(), name: name.into() })
 }
 
+fn set(name: &str, texture: Option<Reference<'static>>) -> TextureParameter {
+    TextureParameter { name: name.into(), texture, default: false }
+}
+
+fn default(name: &str, texture: Option<Reference<'static>>) -> TextureParameter {
+    TextureParameter { default: true, ..set(name, texture) }
+}
+
 #[test]
 fn an_instance_names_its_parent_and_each_texture_by_its_parameter_through_the_packages_they_lie_in_numbers_kept() {
     for (class, named) in [("MaterialInstanceConstant", Named::Info), ("MaterialInstanceConstant", Named::Bare), ("LandscapeMaterialInstanceConstant", Named::Info)] {
         let read = read(Material { class, parent: -2, textures: vec![("BaseColor", -4), ("NormalMap", -6), ("BaseColor", 0)], named, ..Material::default() }).expect("an instance");
         assert_eq!((read.parent, read.master), (imported("MaterialInstanceConstant", "/Game/Body/MI_Base", "MI_Base"), false));
         assert_eq!(read.textures, [
-            TextureParameter { name: "BaseColor".into(), texture: imported("Texture2D", "/Game/Body/T_Hair_D", "T_Hair_D") },
-            TextureParameter { name: "NormalMap".into(), texture: imported("Texture2D", "/Game/Body/T_Hair_N_1", "T_Hair_N_1") },
-            TextureParameter { name: "BaseColor".into(), texture: None },
+            set("BaseColor", imported("Texture2D", "/Game/Body/T_Hair_D", "T_Hair_D")),
+            set("NormalMap", imported("Texture2D", "/Game/Body/T_Hair_N_1", "T_Hair_N_1")),
+            set("BaseColor", None),
         ]);
     }
 }
@@ -37,6 +45,55 @@ fn an_instance_keeps_each_static_switch_it_overrides_and_passes_over_one_it_does
     let read = read(Material { switches: vec![("BaseColor", true, true), ("NormalMap", false, true), ("basecolor", true, false)], ..instance() }).expect("an instance");
     assert_eq!(read.switches, [Switch { name: "BaseColor".into(), on: true }, Switch { name: "NormalMap".into(), on: false }]);
     assert_eq!(read.parent, None);
+}
+
+#[test]
+fn how_a_material_is_blended_is_its_overrides_word_where_they_are_in_force_and_else_its_own() {
+    let blend = |class, blend, overrides| read(Material { class, blend, overrides, ..Material::default() }).expect("a material").blend;
+    let instance = "MaterialInstanceConstant";
+    assert_eq!(blend("Material", Some("EBlendMode::BLEND_Masked"), None).as_deref(), Some("BLEND_Masked"));
+    assert_eq!(blend(instance, Some("BLEND_Masked"), Some((Some("BLEND_Translucent"), true))).as_deref(), Some("BLEND_Translucent"));
+    assert_eq!(blend(instance, Some("BLEND_Masked"), Some((Some("BLEND_Translucent"), false))).as_deref(), Some("BLEND_Masked"));
+    assert_eq!(blend(instance, Some("BLEND_Masked"), Some((None, true))).as_deref(), Some("BLEND_Opaque"), "the default, left out");
+    assert_eq!([blend(instance, None, Some((Some("BLEND_Masked"), false))), blend("Material", None, None)], [None, None]);
+}
+
+#[test]
+fn a_blend_mode_that_does_not_read_costs_the_material_nothing_else() {
+    let made = |mode| Material { textures: vec![("BaseColor", -4)], blend: Some(mode), ..instance() }.package();
+    let ((uasset, mut uexp), (_, other)) = (made("BLEND_Masked"), made("BLEND_Translucent"));
+    let at = uexp.iter().zip(&other).position(|(a, b)| a != b).expect("the mode");
+    uexp[at] = 0xff;
+    let package = Package::new(Header::read(&uasset, &DEPARTING).expect("reads"), &uexp);
+    let read = package.find(Read::read).expect("reads").expect("an instance");
+    assert_eq!((read.textures.len(), read.blend), (1, None));
+}
+
+#[test]
+fn an_instance_takes_from_its_parents_what_it_does_not_set_itself() {
+    let (hair, other) = (imported("Texture2D", "/Game/Body/T_Hair_D", "T_Hair_D"), imported("Texture2D", "/Game/Body/T_Hair_N_1", "T_Hair_N_1"));
+    let mut material = read(Material { parent: -2, textures: vec![("BaseColor", -4), ("NormalMap", 0)], switches: vec![("BaseColor", false, true)], ..instance() }).expect("an instance");
+    let parent = read(Material { parent: -6, textures: vec![("basecolor", -6), ("Roughness", -4), ("Roughness", -6)], switches: vec![("basecolor", true, true), ("NormalMap", true, true)], blend: Some("BLEND_Masked"), ..instance() });
+    let master = read(Material { class: "Material", blend: Some("BLEND_Translucent"), cached: Some((Vec::new(), vec![("Roughness", -6), ("NormalMap", -6)])), ..Material::default() });
+    let mut parents = [parent, master].into_iter();
+    material.inherit(|_| parents.next().flatten());
+    assert_eq!(material.textures, [set("BaseColor", hair.clone()), default("NormalMap", other.clone()), set("Roughness", hair), set("Roughness", other)]);
+    assert_eq!(material.switches, [Switch { name: "BaseColor".into(), on: false }, Switch { name: "NormalMap".into(), on: true }]);
+    assert_eq!((material.blend.as_deref(), material.parent.is_some(), material.master), (Some("BLEND_Masked"), true, false));
+}
+
+#[test]
+fn a_parent_is_followed_out_of_the_package_and_never_in_a_circle() {
+    let held = |parent| Read { parent, textures: vec![set("BaseColor", Some(Reference::Exported(3)))], ..Read::default() };
+    let abroad = Reference::Imported { class: None, package: "/Game/Body/MI_Hair".into(), name: "MI_Hair".into() };
+    for (first, bound, wanted) in [(Reference::Exported(1), Reference::Exported(3), 1), (abroad, Reference::Unlinked, 2)] {
+        let (mut material, mut asked) = (Read { parent: Some(first), ..Read::default() }, 0);
+        material.inherit(|_| {
+            asked += 1;
+            Some(held(Some(Reference::Exported(1))))
+        });
+        assert_eq!((material.textures, asked), (vec![set("BaseColor", Some(bound))], wanted));
+    }
 }
 
 #[test]
@@ -68,8 +125,8 @@ fn a_material_overrides_nothing_binds_each_texture_parameters_default_by_its_thi
     let master = |cached| read(Material { class: "Material", parent: -2, textures: vec![("BaseColor", -4)], cached, ..Material::default() }).expect("a material");
     let read = master(Some((vec!["Roughness"], vec![("BaseColor", -4), ("NormalMap", 0)])));
     assert_eq!((read.parent, read.master), (None, true));
-    assert_eq!(read.textures, [TextureParameter { name: "BaseColor".into(), texture: imported("Texture2D", "/Game/Body/T_Hair_D", "T_Hair_D") }, TextureParameter { name: "NormalMap".into(), texture: None }]);
-    assert_eq!(master(Some((vec!["Roughness"], vec![("NormalMap", -6)]))).textures, [TextureParameter { name: "NormalMap".into(), texture: imported("Texture2D", "/Game/Body/T_Hair_N_1", "T_Hair_N_1") }]);
+    assert_eq!(read.textures, [default("BaseColor", imported("Texture2D", "/Game/Body/T_Hair_D", "T_Hair_D")), default("NormalMap", None)]);
+    assert_eq!(master(Some((vec!["Roughness"], vec![("NormalMap", -6)]))).textures, [default("NormalMap", imported("Texture2D", "/Game/Body/T_Hair_N_1", "T_Hair_N_1"))]);
     assert_eq!(master(None), Read { master: true, ..Read::default() });
     let unnamed = Material { class: "Material", cached: Some((vec!["Roughness"], vec![("NormalMap", -6)])), unnamed: 1, ..Material::default() };
     let (uasset, uexp) = unnamed.package();
@@ -88,11 +145,10 @@ fn a_material_of_unreal_5_binds_each_texture_parameters_default_by_the_path_it_l
         Package::new(Header::in_container(&bytes, shared, &Departures::STOCK).expect("reads").with_mappings(&mappings), &bytes).find(Read::read)
     };
     let felt = Reference::Imported { class: None, package: "/Game/Hats/T_Felt".into(), name: "T_Felt".into() };
-    let parameter = |name: &str, texture| TextureParameter { name: name.into(), texture };
     let kinds = [(Engine::Five0, true, 1004), (Engine::Five0, false, 1004), (Engine::Five3, true, 1009), (Engine::Five4, false, 1012), (Engine::Five6, false, 1018)];
     for (engine, named, version) in kinds {
         let master = |textures, unnamed| Master { engine, named, scalars: vec!["Roughness"], textures, unnamed };
-        let bound = Read { parent: None, textures: vec![parameter("BaseColor", Some(felt.clone())), parameter("NormalMap", None)], switches: vec![], master: true };
+        let bound = Read { textures: vec![default("BaseColor", Some(felt.clone())), default("NormalMap", None)], master: true, ..Read::default() };
         let whole = master(vec![("BaseColor", true), ("NormalMap", false)], 0);
         assert_eq!(read(&whole), Ok(Some(bound.clone())), "{engine:?} {named}");
         let (uasset, uexp) = whole.bundle().filed(&Filed::of(version));

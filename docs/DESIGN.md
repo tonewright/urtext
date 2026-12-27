@@ -117,6 +117,13 @@ their own files say how. Many files lack their trees, so `Trees` keeps those of 
 tree of the same class and hash, and is refused if there is none. For an object of a script the script must be the same
 too, as the engine does not make that hash from the tree alone.
 
+**A layout that no file holds comes from the caller**, as text, and counts for one class and hash only. An update that
+changes the class changes the hash, so its objects are then refused and not misread. The engine makes the hash from the
+names, types, sizes and order of the fields, so Urtext computes it and says whether the two agree. The hash does not
+cover which field lies in which. A layout that does not agree is still used, as the caller may know the types and not
+each name. A page of the index notes the layouts it was read by, and is read again when others are supplied. None is
+shipped: a layout that a game changed belongs to that game.
+
 **A Unity object is checked whole, then read as it is asked for.** `Tree::object` passes over every byte once, so a
 wrong tree or a damaged object is refused there, and no value read later can fail. Building every value first took
 several times as long, and most programs want a few fields and the bytes of one long array.

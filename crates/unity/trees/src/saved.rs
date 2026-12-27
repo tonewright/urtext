@@ -12,11 +12,11 @@ const MARK: &[u8; 4] = b"UrTT";
 const FORM: u32 = 1;
 
 impl Trees {
-    /// Returns every tree in a form for the host to save, so that a game can be read again without the files that hold its
-    /// trees. The same trees give the same bytes.
+    /// Returns every tree kept from a file in a form for the host to save, so that a game can be read again without the files
+    /// that hold its trees. The same trees give the same bytes.
     pub fn bytes(&self) -> Vec<u8> {
-        let kept = self.held();
-        let mut all: Vec<_> = kept.iter().collect();
+        let held = self.held();
+        let mut all: Vec<_> = held.kept.iter().collect();
         all.sort_unstable_by_key(|(kind, _)| **kind);
         sealed(MARK, FORM, |body| {
             body.extend((all.len() as u32).to_le_bytes());

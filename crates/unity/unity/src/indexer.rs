@@ -35,7 +35,8 @@ impl Indexer {
     }
 
     /// Sets the type trees known already: those [saved](Trees::saved) with the pages of an earlier index. If they are lost,
-    /// read every page again: a saved one does not hold the trees of its file.
+    /// read every page again: a saved one does not hold the trees of its file. Layouts that were [supplied](Trees::supply)
+    /// are not saved, so supply them again.
     pub fn with_trees(self, trees: Trees) -> Indexer {
         Indexer { trees, ..self }
     }

@@ -110,11 +110,16 @@ impl SerializedFile {
     }
 
     /// Returns the type tree of the kind at `index` in [`SerializedFile::kinds`]: the file's own, or the one in `trees` of
-    /// that kind. Fails with [`Refused::NoLayoutOf`] if neither has it.
+    /// that kind, which may be one [supplied](Trees::supply). Fails with [`Refused::NoLayoutOf`] if neither has it.
     pub fn tree(&self, index: u32, trees: &Trees) -> Result<Arc<Tree>, Refused> {
         let index = index as usize;
         let own = self.own.get(index).ok_or(Refused::Malformed("the kind of an object"))?;
-        own.clone().or_else(|| trees.get(&self.kinds[index])).ok_or_else(|| Refused::NoLayoutOf(format!("class {}", self.kinds[index].class)))
+        own.clone().or_else(|| trees.get(&self.kinds[index])).ok_or_else(|| Refused::NoLayoutOf(format!("class {}", self.kinds[index])))
+    }
+
+    /// Whether the file holds the type tree of the kind at `index` itself.
+    pub fn is_own(&self, index: u32) -> bool {
+        self.own.get(index as usize).is_some_and(Option::is_some)
     }
 
     /// The files that this file's objects refer to, as it names them (`archive:/CAB-…/CAB-…`, `library/unity default

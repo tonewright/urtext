@@ -24,7 +24,8 @@
 //! 4. [`Ranges::range`](files::Ranges::range) reads an object's bytes from the file, at [`Object::at`](files::Object::at). [`Tree::object`] checks them, and each
 //!    [`Value`] in it is read when it is asked for.
 //!
-//! Whatever cannot be read fails with [`Refused`], which says why. Nothing is guessed.
+//! Whatever cannot be read fails with [`Refused`], which says why. Nothing is guessed. If no file of a game says how
+//! objects of a class are stored, they fail with [`Refused::NoLayoutOf`], and you can [supply](Trees::supply) the layout.
 
 #![warn(missing_debug_implementations)]
 
@@ -42,7 +43,7 @@ pub use opened::Opened;
 pub use read_at::{OnDisk, ReadAt};
 pub use urtext_cursor::Refused;
 pub use urtext_scrambled::{NotTables, ScrambleTables};
-pub use urtext_trees::{Array, Fields, Hash128, Items, Kind, Reference, Struct, Tree, Trees, Value};
+pub use urtext_trees::{Array, Fields, Hash128, Items, Kind, NotLayouts, Reference, Struct, Supplied, Tree, Trees, Value};
 pub use worker::Worker;
 
 #[cfg(test)]

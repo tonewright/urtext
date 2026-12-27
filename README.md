@@ -164,7 +164,7 @@ or containers, use [repak](https://github.com/trumank/repak) or [retoc](https://
 
 **Unity** has begun on `main`, and is in no release yet. [`urtext-unity`](crates/unity/unity) opens the archives of Unity
 5.3 to 6.6, indexes the assets of a whole game, and reads any object of 5.5 to 6.4 by its type tree, but no textures or
-meshes. For an archive that a game scrambled (`mhy1`), you supply the tables.
+meshes. You supply the tables of an archive that a game scrambled (`mhy1`), and the layout of a class without a type tree.
 
 ## Performance
 

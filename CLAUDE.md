@@ -35,8 +35,8 @@ which run every reader on damaged files; and `checks`.
 - **Never guess.** An unknown version, codec or layout gives an error that names it.
 - **Name no game** or studio in code, tests or comments. A change a game made to a format is a field named for what
   differs. Records of measurements may name a game.
-- **Keys come from the caller**, and so do the tables that a game scrambles its files by. They are never shipped,
-  written down, printed, logged or guessed. No crate reads another process.
+- **Keys come from the caller**, and so do the tables that a game scrambles its files by, and the layouts that its files
+  lack. They are never shipped, and a key or a table is never written down, printed, logged or guessed. No crate reads another process.
 - **A library has no side effects.** It opens no network connection, writes nothing, logs nothing, and reads no setting
   or environment variable. It reads through the source its caller gives.
 - **Measure speed.** A change to what is read or how fast is measured before and after, the digests first

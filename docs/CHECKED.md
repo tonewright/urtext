@@ -29,6 +29,8 @@ programs are not in the repository.
 | Scrambled archives, packed in Oodle | [AnimeStudio](https://github.com/Escartem/AnimeStudio) | one file in sixty of the Unity game, and one in ten of its patch | the same |
 | Names in the index, read from an object's first bytes | the same objects, read whole | one asset in twenty of the Unity game | the same |
 | Objects whose files lack their type trees | the length each object should have | the same files, by the trees of those five | every one of a class that a tree was at hand for fits it |
+| The hash of a type tree | the hash that the file states | every tree of that game without a script | the same |
+| Supplied layouts of mesh filters, mesh renderers and skinned renderers | the length of each object, and what its references lead to | all of that game's; references, one object in forty | every object fits, and each reference that was found leads to an object of its class. Only that of mesh filters has the hash that the file states |
 
 The game's morph targets, materials and shader libraries were read, but not compared with another tool.
 

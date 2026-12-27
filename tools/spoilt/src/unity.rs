@@ -5,7 +5,7 @@ use std::sync::LazyLock;
 
 use urtext_cursor::sealed;
 use urtext_unity::files::{archives, Archive, Contents, Ranges, SerializedFile, Unpacker};
-use urtext_unity::{Indexer, Page, ReadAt, Refused, ScrambleTables, Struct, Trees, Value, Wanted, Worker};
+use urtext_unity::{Indexer, Kind, Page, ReadAt, Refused, ScrambleTables, Struct, Trees, Value, Wanted, Worker};
 use urtext_unity_fixtures::tables;
 
 const MOST: u64 = 1 << 20;
@@ -64,6 +64,24 @@ pub fn trees(input: &[u8]) -> bool {
     true
 }
 
+// The tree of `kind`, if a text can state it, must be the same when it is written and read again.
+fn restated(trees: &Trees, kind: &Kind) -> bool {
+    let (Some(tree), Some(written)) = (trees.get(kind), trees.layout(kind)) else { return false };
+    let again = Trees::default();
+    again.supply(&written).expect("reads what it wrote");
+    assert!(again.get(kind).is_some_and(|again| again.hash() == tree.hash()));
+    assert_eq!(again.layout(kind), Some(written));
+    true
+}
+
+/// Runs the reader of supplied layouts over a text. Each must be the same when it is written and read again.
+pub fn layouts(input: &[u8]) -> bool {
+    let (Ok(text), trees) = (std::str::from_utf8(input), Trees::default()) else { return false };
+    let Ok(supplied) = trees.supply(text) else { return false };
+    supplied.iter().for_each(|layout| assert!(restated(&trees, &layout.kind)));
+    true
+}
+
 // A source that fails wherever it is read.
 struct Empty(u64);
 
@@ -115,6 +133,7 @@ pub fn serialized(input: &[u8]) -> bool {
     indexed("level0", input, &indexer());
     let trees = Trees::default();
     let Ok(file) = SerializedFile::read(&mut &*input, &trees) else { return false };
+    file.kinds().iter().for_each(|kind| _ = restated(&trees, kind));
     let mut bytes = Vec::new();
     for object in file.objects() {
         let Ok(tree) = file.tree(object.kind, &trees) else { continue };

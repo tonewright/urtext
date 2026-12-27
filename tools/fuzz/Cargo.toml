@@ -129,3 +129,10 @@ path = "targets/trees.rs"
 test = false
 doc = false
 bench = false
+
+[[bin]]
+name = "layouts"
+path = "targets/layouts.rs"
+test = false
+doc = false
+bench = false

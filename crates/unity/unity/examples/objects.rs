@@ -7,7 +7,8 @@
 //! cargo run --release -p urtext-unity --example objects -- <file> [<object's number>]
 //! ```
 //!
-//! If the game scrambled its archives, `URTEXT_TABLES` names the text file that holds the tables, in hexadecimal digits.
+//! If the game scrambled its archives, `URTEXT_TABLES` names the text file that holds the tables, in hexadecimal digits. If its
+//! files lack type trees, `URTEXT_LAYOUTS` names one that holds them, in the form of `Trees::supply`.
 
 use std::error::Error;
 use std::path::Path;
@@ -24,6 +25,11 @@ fn main() -> Result<(), Box<dyn Error>> {
     let (disk, trees) = (OnDisk::open(Path::new(&path))?, Trees::default());
     let tables = std::env::var_os("URTEXT_TABLES").map(std::fs::read_to_string).transpose()?;
     let tables = tables.map(|text| text.parse::<ScrambleTables>()).transpose()?;
+    if let Some(layouts) = std::env::var_os("URTEXT_LAYOUTS") {
+        for layout in trees.supply(&std::fs::read_to_string(layouts)?)? {
+            println!("class {}: {}", layout.kind.class, if layout.proved { "has the engine's hash" } else { "has not the engine's hash" });
+        }
+    }
     let mut unpacker = Unpacker::default();
     let archives = match archives(&disk, tables.as_ref(), &mut unpacker) {
         Err(Refused::Magic) => return objects(&mut &disk, &trees, id),

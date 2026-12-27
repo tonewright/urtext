@@ -39,7 +39,7 @@ fn an_object_without_a_tree_is_read_by_that_of_another_file() {
     let (whole, trees) = (Serialized::hats(21), Trees::default());
     let stripped = Serialized { trees: false, ..Serialized::hats(21) };
     let (bytes, file) = (stripped.bytes(), read(&stripped, &trees).expect("reads"));
-    assert_eq!(name(&file, &bytes, -4, &trees), Err(Refused::NoLayoutOf("class 28".into())));
+    assert_eq!(name(&file, &bytes, -4, &trees), Err(Refused::NoLayoutOf(format!("class 28 {}", "01".repeat(16)))));
     read(&whole, &trees).expect("reads");
     assert_eq!(name(&file, &bytes, -4, &trees), Ok("Cap".into()));
 }

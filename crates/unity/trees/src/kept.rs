@@ -3,21 +3,14 @@
 
 use std::collections::HashMap;
 use std::fmt;
-use std::sync::{Arc, PoisonError, RwLock, RwLockReadGuard};
+use std::sync::{Arc, PoisonError, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
 use urtext_cursor::{Cursor, Refused};
 
+use crate::hash::Hash128;
 use crate::tree::{Stored, Tree};
 
-/// Sixteen bytes by which the engine tells type trees, or scripts, apart.
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
-pub struct Hash128(pub [u8; 16]);
-
-impl fmt::Debug for Hash128 {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        self.0.iter().try_for_each(|byte| write!(f, "{byte:02x}"))
-    }
-}
+pub(crate) const SCRIPT: &str = "script";
 
 /// What an object is and how it was written. Objects of one kind are stored by the same tree.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -29,6 +22,14 @@ pub struct Kind {
     pub script: Option<Hash128>,
     /// The hash of the type tree. All zeros if the file states none.
     pub hash: Hash128,
+}
+
+/// Writes the kind as a layout of it [begins](Trees::supply): `33 9d1630b1d7e3bc24abe46e5860a2a179`.
+impl fmt::Display for Kind {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{} {:?}", self.class, self.hash)?;
+        self.script.map_or(Ok(()), |script| write!(f, " {SCRIPT} {script:?}"))
+    }
 }
 
 impl Kind {
@@ -72,7 +73,14 @@ impl Kind {
 /// that another file of the game holds.
 #[derive(Default)]
 pub struct Trees {
-    kept: RwLock<HashMap<Kind, Arc<Tree>>>,
+    held: RwLock<Held>,
+}
+
+#[derive(Default)]
+pub(crate) struct Held {
+    pub(crate) kept: HashMap<Kind, Arc<Tree>>,
+    // Those from no file of the game, which its files' own replace, each with its digest.
+    supplied: HashMap<Kind, (Hash128, Arc<Tree>)>,
 }
 
 impl fmt::Debug for Trees {
@@ -82,21 +90,38 @@ impl fmt::Debug for Trees {
 }
 
 impl Trees {
-    pub(crate) fn held(&self) -> RwLockReadGuard<'_, HashMap<Kind, Arc<Tree>>> {
-        self.kept.read().unwrap_or_else(PoisonError::into_inner)
+    pub(crate) fn held(&self) -> RwLockReadGuard<'_, Held> {
+        self.held.read().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// Returns the tree of `kind`.
+    /// Returns the tree of `kind`: that of a file, or else the one [supplied](Trees::supply).
     pub fn get(&self, kind: &Kind) -> Option<Arc<Tree>> {
-        self.held().get(kind).cloned()
+        let held = self.held();
+        held.kept.get(kind).or_else(|| held.supplied.get(kind).map(|(_, tree)| tree)).cloned()
+    }
+
+    /// Tells what [`Trees::get`] returns for a kind of which no file's tree is kept: the digest of the one supplied, or zeros
+    /// if there is none. `None` if a file's is kept.
+    #[doc(hidden)]
+    pub fn instead(&self, kind: &Kind) -> Option<Hash128> {
+        let held = self.held();
+        if held.kept.contains_key(kind) { None } else { Some(held.supplied.get(kind).map_or(Hash128::default(), |(digest, _)| *digest)) }
     }
 
     /// Keeps a tree, unless one of its kind is kept already or the kind's hash is all zeros, as another file may write
     /// objects of that kind by another tree.
     pub fn keep(&self, kind: Kind, tree: &Arc<Tree>) {
-        if kind.hash != Hash128::default() && self.get(&kind).is_none() {
-            self.kept.write().unwrap_or_else(PoisonError::into_inner).entry(kind).or_insert_with(|| tree.clone());
+        if kind.hash != Hash128::default() && !self.held().kept.contains_key(&kind) {
+            self.write().kept.entry(kind).or_insert_with(|| tree.clone());
         }
+    }
+
+    pub(crate) fn add(&self, trees: impl IntoIterator<Item = (Kind, Arc<Tree>)>) {
+        self.write().supplied.extend(trees.into_iter().map(|(kind, tree)| (kind, (tree.digest(), tree))));
+    }
+
+    fn write(&self) -> RwLockWriteGuard<'_, Held> {
+        self.held.write().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// Reads the tree of `kind` that a serialized file of version `format` holds, or returns the one kept if it is the
@@ -110,9 +135,9 @@ impl Trees {
         }
     }
 
-    /// The number of trees kept.
+    /// The number of trees kept, without those supplied.
     pub fn len(&self) -> usize {
-        self.held().len()
+        self.held().kept.len()
     }
 
     /// Whether no tree is kept.

@@ -13,7 +13,7 @@ use super::Wanted;
 pub(crate) const MARK: &[u8; 4] = b"UrPg";
 // It also changes when a file is refused or read that was not before, or when an archive gives its files in another order, as
 // a saved page numbers them by it.
-pub(crate) const FORM: u32 = 2;
+pub(crate) const FORM: u32 = 3;
 
 /// What one file of a game holds, as an index lists it. It is one run of bytes, which are also what a host saves, so that it
 /// reads the file again only if the file changed. A copy shares the bytes.
@@ -55,6 +55,8 @@ impl fmt::Debug for Page {
 }
 
 impl Page {
+    // A kind of which no file held a tree, and the digest of the one supplied, or zeros.
+    pub(crate) const LACKED: usize = Kind::SIZE + 16;
     // An archive: the offset where it begins, and the number of the page's files up to its last.
     pub(crate) const ARCHIVE: usize = 8 + 4;
     // A file: the hash of its name, and the number of the page's assets up to its last.
@@ -81,7 +83,7 @@ impl Page {
             source,
             paths,
             classes: table(4)?,
-            lacked: table(Kind::SIZE)?,
+            lacked: table(Page::LACKED)?,
             loose: table(1)?,
             unread: table(4)?,
             archives: table(Page::ARCHIVE)?,
@@ -117,8 +119,11 @@ impl Page {
 
     pub(crate) fn is_current(&self, wanted: &Wanted, trees: &Trees) -> bool {
         let classes = self.held(self.classes, 4).as_chunks().0.iter().map(|&class| i32::from_le_bytes(class));
-        let mut lacked = self.held(self.lacked, Kind::SIZE).as_chunks().0.iter().map(Kind::from_bytes);
-        self.paths == wanted.paths && classes.eq(wanted.classes.iter().copied()) && lacked.all(|kind| trees.get(&kind).is_none())
+        let same = |row: &[u8; Page::LACKED]| {
+            let (kind, instead) = row.split_first_chunk().expect("holds a kind");
+            trees.instead(&Kind::from_bytes(kind)).is_some_and(|now| now.0 == *instead)
+        };
+        self.paths == wanted.paths && classes.eq(wanted.classes.iter().copied()) && self.held(self.lacked, Page::LACKED).as_chunks().0.iter().all(same)
     }
 
     pub(crate) fn sum(&self) -> u32 {

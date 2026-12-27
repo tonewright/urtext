@@ -149,7 +149,7 @@ fn an_object_whose_type_tree_no_file_holds_is_refused() {
     let (game, mut worker) = (game(&vec![("level0", bytes)]), Worker::default());
     let asset = game.catalogue().asset(0).expect("is listed");
     let opened = game.open(asset.file, &mut worker).expect("opens");
-    assert_eq!((asset.name, game.load(&opened, asset.id, &mut worker).err()), ("", Some(Refused::NoLayoutOf("class 28".into()))));
+    assert_eq!((asset.name, game.load(&opened, asset.id, &mut worker).err()), ("", Some(Refused::NoLayoutOf(format!("class 28 {}", "01".repeat(16))))));
 }
 
 fn counted(files: &Files) -> Vec<Counted> {

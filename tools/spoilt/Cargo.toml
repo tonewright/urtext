@@ -2,7 +2,7 @@
 name = "spoilt"
 version.workspace = true
 edition.workspace = true
-description = "Runs every reader of Urtext over arbitrary bytes, for tests with spoilt files and for the fuzzer"
+description = "Runs every reader of Urtext over arbitrary bytes, for the fuzzer"
 license.workspace = true
 repository.workspace = true
 rust-version.workspace = true
@@ -27,9 +27,6 @@ urtext-unity.workspace = true
 urtext-unity-fixtures.workspace = true
 # Makes the files that are spoilt, and holds their key.
 urtext-unreal-fixtures.workspace = true
-
-[dev-dependencies]
-spoiling.workspace = true
 
 [lints]
 workspace = true

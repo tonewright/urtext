@@ -1,5 +1,6 @@
 # Builds, and what a person keeps here unshared
 /target/
+/tools/checks/target/
 /tools/fuzz/target/
 /tools/fuzz/corpus/
 /tools/fuzz/artifacts/

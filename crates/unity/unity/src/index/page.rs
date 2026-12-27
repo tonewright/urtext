@@ -11,8 +11,9 @@ use urtext_trees::{Kind, Trees};
 use super::Wanted;
 
 pub(crate) const MARK: &[u8; 4] = b"UrPg";
-// It also changes when a file reads that was refused before, as a saved page still lists the file as unread.
-pub(crate) const FORM: u32 = 1;
+// It also changes when a file is refused or read that was not before, or when an archive gives its files in another order, as
+// a saved page numbers them by it.
+pub(crate) const FORM: u32 = 2;
 
 /// What one file of a game holds, as an index lists it. It is one run of bytes, which are also what a host saves, so that it
 /// reads the file again only if the file changed. A copy shares the bytes.
@@ -154,6 +155,18 @@ impl Page {
         (long(row, 0), word(row, 8))
     }
 
+    // Returns the number of the archive that holds `file`, and the files in it.
+    pub(crate) fn holding(&self, file: usize) -> (usize, Range<usize>) {
+        let end = |archive| self.archive(archive).1 as usize;
+        let archive = partition(self.archives(), |archive| end(archive) <= file);
+        (archive, archive.checked_sub(1).map_or(0, end)..end(archive))
+    }
+
+    // Returns the file that holds `asset`.
+    pub(crate) fn file_of(&self, asset: usize) -> usize {
+        partition(self.files(), |file| self.file(file).1 as usize <= asset)
+    }
+
     pub(crate) fn assets_of(&self, file: usize) -> Range<usize> {
         file.checked_sub(1).map_or(0, |before| self.file(before).1 as usize)..self.file(file).1 as usize
     }
@@ -187,6 +200,15 @@ impl Table {
     fn rows(self) -> usize {
         self.rows as usize
     }
+}
+
+fn partition(len: usize, before: impl Fn(usize) -> bool) -> usize {
+    let (mut from, mut to) = (0, len);
+    while from < to {
+        let middle = from + (to - from) / 2;
+        if before(middle) { from = middle + 1 } else { to = middle }
+    }
+    from
 }
 
 fn rise(mut ends: impl Iterator<Item = u32>, to: usize) -> bool {

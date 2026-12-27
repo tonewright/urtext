@@ -90,7 +90,7 @@ fn an_object_that_is_not_as_long_as_its_tree_says_is_refused() {
 }
 
 #[test]
-fn empty_values_cannot_take_longer_to_pass_than_the_object_and_its_tree_are_long() {
+fn empty_values_cannot_take_longer_to_pass_than_the_object_is_long() {
     let of_nothing = [Node::new(0, "Hat", "Base", -1), Node::new(1, "vector", "lids", -1), Node::new(2, "Array", "Array", -1).array(), Node::new(3, "int", "size", 4), Node::new(3, "Empty", "data", 0)];
     let hat = read(&of_nothing).expect("reads");
     let many = Some(Refused::Malformed("the number of empty values"));
@@ -106,6 +106,9 @@ fn empty_values_cannot_take_longer_to_pass_than_the_object_and_its_tree_are_long
     // A struct of one size is passed over at once only if none of its fields is empty.
     with_a_byte.iter_mut().skip(5).for_each(|node| node.aligned = false);
     assert_eq!(read(&with_a_byte).expect("reads").object(&object(5_000)).err(), many);
+    // A file can hold many objects of a few bytes, each stored by one long tree.
+    let long: Vec<_> = [of_nothing[0]].into_iter().chain((0..2_000).map(|_| Node::new(1, "Empty", "none", 0))).collect();
+    assert_eq!(read(&long).expect("reads").object(&[]).err(), many);
 }
 
 #[test]

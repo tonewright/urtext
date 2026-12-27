@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+use std::sync::Mutex;
+
 use read_at::ReadAt;
 use urtext_archive::{Contents, Unpacker};
 use urtext_blocks::Codec;
@@ -110,4 +112,26 @@ fn a_damaged_block_is_refused() {
     let archives = archives(&source, Some(&held())).expect("reads");
     let entry = archives[0].find("CAB-1.resS").expect("holds it");
     assert_eq!(Contents::new(&archives[0], &source, &mut Unpacker::default()).member(entry).range(890, 10, &mut Vec::new()), Err(Refused::Corrupt));
+}
+
+#[test]
+fn a_source_is_read_forward() {
+    struct Placed(Vec<u8>, Mutex<Vec<u64>>);
+    impl ReadAt for Placed {
+        fn read_at(&self, offset: u64, out: &mut [u8]) -> std::io::Result<()> {
+            self.1.lock().expect("is whole").push(offset);
+            self.0.read_at(offset, out)
+        }
+
+        fn len(&self) -> u64 {
+            self.0.len() as u64
+        }
+    }
+    let source = Placed(scrambled(&made(Packing::Lz4)).repeat(3), Mutex::default());
+    list::archives(&source, Some(&held()), &mut Unpacker::default(), &mut |archive, unpacker| {
+        let entry = archive.entries().next().expect("holds one");
+        Contents::new(&archive, &source, unpacker).member(entry).range(0, 1, &mut Vec::new())
+    }).expect("reads");
+    let places = source.1.into_inner().expect("is whole");
+    assert!(places.len() > 6 && places.is_sorted(), "{places:?}");
 }

@@ -166,6 +166,7 @@ fn an_archive_whose_parts_do_not_add_up_is_refused() {
     assert_eq!(refused(&placed(11, 30)), Refused::Malformed("the place of a file"));
     assert_eq!(refused(&placed(u64::MAX, 30)), Refused::Malformed("the place of a file"));
     assert_eq!(refused(&placed(9, 1)), Refused::Malformed("the place of a file"), "it overlaps another");
+    assert!(Archive::read(&&placed(9, 0)[..], &mut Unpacker::default()).is_ok(), "one without bytes overlaps none");
     let block = [40u32.to_be_bytes(), 40u32.to_be_bytes()].concat();
     assert_eq!(refused(&with(&good, &block, &41u32.to_be_bytes())), Refused::Malformed("a block's size"));
     assert_eq!(refused(&with(&good, &block, &[39u32.to_be_bytes(), 39u32.to_be_bytes()].concat())), Refused::Malformed("an archive's length"));
@@ -177,4 +178,10 @@ fn a_list_that_takes_far_more_than_it_was_packed_into_is_refused() {
     let packed = Packing::Lzma.pack(&[0; 1 << 20]);
     let unpacked = |size| Listing::unpack(&mut Unpacker::default(), Some(Codec::Lzma), &packed, size).map(|list| list.len());
     assert_eq!(unpacked(1 << 20), Err(Refused::Malformed("the size of an archive's list")));
+}
+
+#[test]
+fn files_are_given_in_the_order_they_are_stored() {
+    let made = Archive::read(&&Made { backwards: true, ..Made::hats(None, &[1; 9]) }.bytes()[..], &mut Unpacker::default()).expect("reads");
+    assert_eq!(made.entries().map(|entry| entry.path()).collect::<Vec<_>>(), ["CAB-1", "CAB-1.resS"]);
 }

@@ -13,14 +13,11 @@ use urtext_trees::{Kind, Reference, Tree, Trees, Value};
 
 use super::page::{FORM, MARK};
 use super::{named, Page, Wanted};
-use crate::files::each_archive;
+use crate::files::{each_archive, WINDOW};
 
 const ASSET_BUNDLE: i32 = 142;
 // The first bytes of an object that are read for its name.
 const FIRST: usize = 256;
-// A game has archives by the hundred thousand, most of a few KB, and only the start of each is read. Smaller windows cost more
-// calls, and larger ones more bytes.
-const WINDOW: usize = 64 << 10;
 // The files of raw data that the engine keeps beside its serialized files.
 const RAW: [&str; 2] = [".resS", ".resource"];
 

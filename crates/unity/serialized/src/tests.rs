@@ -91,6 +91,9 @@ fn objects_that_share_a_number_or_bytes_or_have_no_type_are_refused() {
     let at = bytes.windows(entry.len()).position(|held| held == entry).expect("the second object");
     bytes[at + 8..at + 16].copy_from_slice(&[7, 0, 0, 0, 1, 0, 0, 0]);
     assert_eq!(SerializedFile::read(&mut &bytes[..], &Trees::default()).err(), Some(Refused::Malformed("the place of an object that overlaps another")));
+    bytes[at + 12] = 0;
+    assert!(SerializedFile::read(&mut &bytes[..], &Trees::default()).is_ok(), "one without bytes overlaps none");
+    bytes[at + 12] = 1;
     bytes[at + 8] = 200;
     assert_eq!(SerializedFile::read(&mut &bytes[..], &Trees::default()).err(), Some(Refused::Short));
 }

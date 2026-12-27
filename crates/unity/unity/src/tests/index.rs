@@ -6,9 +6,10 @@ use urtext_archive::Unpacker;
 use urtext_cursor::{sealed, Refused};
 use urtext_scrambled::ScrambleTables;
 use urtext_trees::Trees;
-use urtext_unity_fixtures::{scrambled, tables, Archive, Packing, Serialized};
+use urtext_unity_fixtures::{scrambled, tables, Archive, Node, Packing, Serialized, Typed};
 
 use super::Counted;
+use crate::files::WINDOW;
 use crate::index::{Place, FORM, MARK};
 use crate::{Asset, Catalogue, Page, Wanted};
 
@@ -136,6 +137,14 @@ fn a_saved_page_comes_back_and_one_that_does_not_add_up_is_refused() {
 }
 
 #[test]
+fn a_page_that_changes_has_a_new_form() {
+    let mut damaged = Serialized::hats(21).bytes();
+    damaged[8..12].copy_from_slice(&99u32.to_be_bytes());
+    let made = Archive { backwards: true, ..Archive::of(vec![("CAB-1", damaged), ("CAB-2", Serialized::hats(21).bytes())]) };
+    assert_eq!((FORM, cityhasher::hash::<u64>(page("a.bundle", &made.bytes()).bytes())), (2, 5_296_391_971_532_903_202));
+}
+
+#[test]
 fn a_later_file_replaces_those_of_its_name() {
     let one = |id, name: &str| Serialized::hats(21).of_one(id, name).bytes();
     let base = page("a.bundle", &Archive::of(vec![("CAB-1", one(1, "Cap")), ("CAB-2", one(2, "Top"))]).bytes());
@@ -157,17 +166,47 @@ fn objects_that_alternate_between_two_blocks_do_not_decode_a_block_each() {
     let read = |bundles: i64| {
         let mut file = Serialized::bundled(&[("assets/hat", 0, 9)]);
         let bundle = file.objects.pop().expect("the bundle").2;
-        // In the order they are stored, the numbers are 0, 2, 4 and on, and then 1, 3, 5 and on.
-        for id in (0..bundles).step_by(2).chain((1..bundles).step_by(2)) {
-            file.objects.push((100 + id, 2, bundle.clone()));
+        // In the order they are stored, the numbers are 0, 2, 4 and on, and then 1, 3, 5 and on. Each half has a block, too
+        // long to be read ahead whole.
+        for half in 0..2 {
+            file.objects.push((90 + half, 0, noise(WINDOW * 2)));
+            file.objects.extend((half..bundles).step_by(2).map(|id| (100 + id, 2, bundle.clone())));
         }
         let bytes = file.bytes();
-        // The second block holds the odd half.
-        let block = bytes.len() - bundles as usize / 2 * bundle.len().next_multiple_of(8);
+        let block = bytes.len() - WINDOW * 2 - bundles as usize / 2 * bundle.len().next_multiple_of(8);
         let packed = Archive { block, ..Archive::of(vec![("CAB-1", bytes)]) }.bytes();
         let source = Counted::new(&packed);
         Page::read("a.bundle", &source, &Wanted::new([142]).with_paths(), None, &Trees::default(), &mut Unpacker::default()).expect("reads");
         source.reads()
     };
     assert_eq!(read(80), read(8));
+}
+
+#[test]
+fn small_archives_and_objects_without_a_name_cost_no_read_each() {
+    let reads = |bytes: &[u8]| {
+        let (source, tables) = (Counted::new(bytes), ScrambleTables::new(&tables()).expect("are tables"));
+        let page = Page::read("level0", &source, &Wanted::new(HATS), Some(&tables), &Trees::default(), &mut Unpacker::default()).expect("reads");
+        (page.assets(), source.reads())
+    };
+    let small = scrambled(&Archive::hats(Some(Packing::Lz4), &[7; 90])).repeat(10);
+    assert!(small.len() < WINDOW);
+    assert_eq!(reads(&small), (20, 1));
+    // An archive that begins at the end of a window is not read again for its start.
+    let many = small.repeat(20);
+    let (assets, windows) = reads(&many);
+    assert!(assets == 400 && windows <= many.len().div_ceil(WINDOW) * 3 / 2, "{windows}");
+    let nodes = vec![Node::new(0, "Shader", "Base", -1), Node::new(1, "int", "m_Hat", 4)];
+    let kinds = vec![Typed { class: 28, hash: [1; 16], nodes }];
+    let nameless = Serialized { kinds, objects: (0..30).map(|id| (id, 0, vec![0; WINDOW])).collect(), ..Serialized::default() };
+    assert_eq!(reads(&nameless.bytes()), (30, 1));
+}
+
+// Bytes that do not pack.
+fn noise(len: usize) -> Vec<u8> {
+    let mut state = 1u64;
+    (0..len).map(|_| {
+        state = state.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
+        (state >> 56) as u8
+    }).collect()
 }

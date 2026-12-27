@@ -12,7 +12,7 @@ impl Tree {
     // Checks an object from its first byte to its last.
     pub(crate) fn check(&self, bytes: &[u8]) -> Result<(), Refused> {
         let mut c = Cursor::new(bytes);
-        self.pass(0, &mut c, &mut (bytes.len() + self.len() + EMPTY))?;
+        self.pass(0, &mut c, &mut (bytes.len() + EMPTY))?;
         if c.left() > 0 { Err(Refused::Malformed("an object's length")) } else { Ok(()) }
     }
 

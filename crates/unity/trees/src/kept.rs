@@ -33,6 +33,7 @@ pub struct Kind {
 
 impl Kind {
     /// The number of bytes of a kind that is saved.
+    #[doc(hidden)]
     pub const SIZE: usize = 4 + 1 + 16 + 16;
 
     /// Creates the kind of an object that has no script.
@@ -41,6 +42,7 @@ impl Kind {
     }
 
     /// Returns the kind as bytes to save.
+    #[doc(hidden)]
     pub fn to_bytes(&self) -> [u8; Kind::SIZE] {
         let mut bytes = [0; Kind::SIZE];
         bytes[..4].copy_from_slice(&self.class.to_le_bytes());
@@ -51,6 +53,7 @@ impl Kind {
     }
 
     /// Returns the kind that [`Kind::to_bytes`] gave.
+    #[doc(hidden)]
     pub fn from_bytes(bytes: &[u8; Kind::SIZE]) -> Kind {
         let (class, rest) = bytes.split_first_chunk().expect("holds 37 bytes");
         let hash = |at: usize| Hash128(*rest[at..].first_chunk().expect("holds 33 bytes more"));
@@ -98,6 +101,7 @@ impl Trees {
 
     /// Reads the tree of `kind` that a serialized file of version `format` holds, or returns the one kept if it is the
     /// same to the byte. The caller [keeps](Trees::keep) it once the rest of the file is accepted.
+    #[doc(hidden)]
     pub fn read(&self, kind: &Kind, c: &mut Cursor, format: u32) -> Result<Arc<Tree>, Refused> {
         let stored = Stored::read(c, format)?;
         match self.get(kind).filter(|kept| kept.is_stored(&stored)) {

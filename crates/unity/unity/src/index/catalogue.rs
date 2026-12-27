@@ -101,7 +101,7 @@ impl Catalogue {
     pub fn asset(&self, index: usize) -> Option<Asset<'_>> {
         let page = self.before.partition_point(|&(_, assets)| assets <= index).checked_sub(1)?;
         let (held, n) = (self.pages.get(page)?, index - self.before[page].1);
-        Some(self.listed(page, partition(held.files(), |file| held.file(file).1 as usize <= n), n))
+        Some(self.listed(page, held.file_of(n), n))
     }
 
     /// Returns every asset, in order.
@@ -118,17 +118,22 @@ impl Catalogue {
     // Returns the files that may be the one that `path` names, the current one first. They are found by a hash of the name, so
     // the caller compares the name of each.
     pub(crate) fn files_named(&self, path: &str) -> impl ExactSizeIterator<Item = FileId> + '_ {
-        let hash = named::hash(path);
-        let from = self.named.partition_point(|&file| self.hash(file) < hash);
-        let count = self.named[from..].partition_point(|&file| self.hash(file) == hash);
-        self.named[from..from + count].iter().rev().map(|&file| self.id(file))
+        self.of_name(path).iter().rev().map(|&file| self.id(file))
     }
 
-    // Returns the file numbered `entry` in the archive that holds `file`, if there is one.
-    pub(crate) fn beside(&self, file: FileId, entry: usize) -> Option<FileId> {
-        let Ok(Place::Archived { page, at, entry: own }) = self.place(file) else { return None };
-        let found = self.id((file.number as usize - own).checked_add(entry)?.try_into().ok()?);
-        Some(found).filter(|&found| self.place(found) == Ok(Place::Archived { page, at, entry }))
+    // Returns those of them that lie in the archive of `file`, with the number of each in it.
+    pub(crate) fn beside(&self, file: FileId, path: &str) -> impl Iterator<Item = (FileId, usize)> + '_ {
+        let (page, n) = self.within(file.number);
+        let (_, held) = self.pages[page].holding(n);
+        let first = self.before[page].0 + held.start as u32;
+        let named = self.of_name(path);
+        let named = &named[named.partition_point(|&other| other < first)..];
+        named.iter().map(move |&other| (self.id(other), (other - first) as usize)).take_while(move |&(_, entry)| entry < held.len())
+    }
+
+    // Whether `path` can name `file`, by the hash of its name.
+    pub(crate) fn is_named(&self, file: FileId, path: &str) -> bool {
+        self.hash(file.number) == named::hash(path)
     }
 
     pub(crate) fn place(&self, file: FileId) -> Result<Place<'_>, Refused> {
@@ -140,9 +145,15 @@ impl Catalogue {
         if let Some(name) = held.loose() {
             return Ok(Place::Loose { page, name });
         }
-        let archive = partition(held.archives(), |archive| held.archive(archive).1 as usize <= n);
-        let first = archive.checked_sub(1).map_or(0, |before| held.archive(before).1 as usize);
-        Ok(Place::Archived { page, at: held.archive(archive).0, entry: n - first })
+        let (archive, files) = held.holding(n);
+        Ok(Place::Archived { page, at: held.archive(archive).0, entry: n - files.start })
+    }
+
+    fn of_name(&self, path: &str) -> &[u32] {
+        let hash = named::hash(path);
+        let from = self.named.partition_point(|&file| self.hash(file) < hash);
+        let count = self.named[from..].partition_point(|&file| self.hash(file) == hash);
+        &self.named[from..from + count]
     }
 
     fn listed(&self, page: usize, file: usize, asset: usize) -> Asset<'_> {
@@ -164,13 +175,4 @@ impl Catalogue {
         let page = self.before.partition_point(|&(files, _)| files <= file) - 1;
         (page, (file - self.before[page].0) as usize)
     }
-}
-
-fn partition(len: usize, before: impl Fn(usize) -> bool) -> usize {
-    let (mut from, mut to) = (0, len);
-    while from < to {
-        let middle = from + (to - from) / 2;
-        if before(middle) { from = middle + 1 } else { to = middle }
-    }
-    from
 }

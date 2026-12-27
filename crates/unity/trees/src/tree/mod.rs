@@ -134,10 +134,6 @@ impl Tree {
         &self.nodes[node]
     }
 
-    pub(crate) fn len(&self) -> usize {
-        self.nodes.len()
-    }
-
     // Returns the field of `node` that follows `last`, or its first.
     pub(crate) fn next_field(&self, node: usize, last: Option<usize>) -> Option<usize> {
         let next = last.map_or(node + 1, |last| self.nodes[last].end as usize);

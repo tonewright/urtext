@@ -8,7 +8,8 @@ use std::sync::{Mutex, PoisonError};
 use crate::ReadAt;
 
 /// Reads a source in windows of one size, for a reader that goes forward in small steps. A step inside the last window is
-/// copied from it, so that many small steps cost one call of the system.
+/// copied from it, so that many small steps cost one call of the system. Give each thread its own, as threads that share one
+/// wait for each other.
 pub struct Ahead<'s> {
     source: &'s dyn ReadAt,
     window: usize,
@@ -37,7 +38,7 @@ impl<'s> Ahead<'s> {
 impl ReadAt for Ahead<'_> {
     fn read_at(&self, offset: u64, out: &mut [u8]) -> io::Result<()> {
         let mut held = self.held.lock().unwrap_or_else(PoisonError::into_inner);
-        let from = usize::try_from(offset.wrapping_sub(held.at)).unwrap_or(usize::MAX);
+        let from = offset.checked_sub(held.at).and_then(|from| usize::try_from(from).ok()).unwrap_or(usize::MAX);
         let found = held.bytes.get(from..).unwrap_or_default();
         let (known, rest) = out.split_at_mut(found.len().min(out.len()));
         known.copy_from_slice(&found[..known.len()]);
@@ -49,13 +50,12 @@ impl ReadAt for Ahead<'_> {
         if rest.len() >= window {
             return self.source.read_at(at, rest);
         }
-        let Held { at: held_at, bytes } = &mut *held;
-        // What is held is wrong until all of the window is read.
-        *held_at = u64::MAX;
+        // Nothing is held if the read fails, as it may have written a part of the window.
+        let mut bytes = std::mem::take(&mut held.bytes);
         bytes.resize(window, 0);
-        self.source.read_at(at, bytes)?;
-        *held_at = at;
+        self.source.read_at(at, &mut bytes)?;
         rest.copy_from_slice(&bytes[..rest.len()]);
+        *held = Held { at, bytes };
         Ok(())
     }
 
@@ -100,5 +100,25 @@ mod tests {
         assert_eq!(steps.map(|(at, len)| read(at, len)), [1, 0, 1, 0, 1, 0, 1, 1, 1, 0].map(|calls| (true, calls)));
         assert_eq!([(198, 3), (u64::MAX, 2)].map(|(at, len)| read(at, len).0), [false; 2]);
         assert!(read(0, 200).0);
+    }
+
+    #[test]
+    fn nothing_is_held_after_a_window_that_failed() {
+        struct Failing(Vec<u8>);
+        impl ReadAt for Failing {
+            fn read_at(&self, offset: u64, out: &mut [u8]) -> io::Result<()> {
+                if offset + out.len() as u64 > 100 { Err(io::ErrorKind::TimedOut.into()) } else { self.0.read_at(offset, out) }
+            }
+
+            fn len(&self) -> u64 {
+                self.0.len() as u64
+            }
+        }
+        let source = Failing((0..200).collect());
+        let (ahead, mut out) = (Ahead::new(&source, 32), [0; 4]);
+        for (at, reads) in [(40, true), (90, false), (0, true), (90, false), (41, true)] {
+            assert_eq!(ahead.read_at(at, &mut out).is_ok(), reads, "{at}");
+            assert!(!reads || out == source.0[at as usize..][..4], "{at}");
+        }
     }
 }

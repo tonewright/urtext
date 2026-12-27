@@ -53,8 +53,9 @@ games keep their trees, reads almost none twice.
 says which one the engine uses. The host puts them in order. `Game::follow` takes the last that holds the object, unless
 the same archive has one, and says how many there were.
 
-**A thread's `Worker` keeps the last files it opened.** Many references lead to one file: a model to its materials, and
-those to a few textures. Reading a file again for each cost its size times the number of references.
+**A thread's `Worker` keeps the last files and archives it opened.** Many references lead to one file: a model to its
+materials, and those to a few textures. Reading a file again for each would cost its size times the number of
+references. It keeps 16 of each, and those of one game only: two versions of a game can number their files alike.
 
 **A reader takes an `Object`**, a reference to one object of a package, and returns `None` if it is of another class.
 Taking a header and bytes separately would let a host pair one package with another's bytes.
@@ -90,8 +91,8 @@ is saved as it is. File names would take most of its space, so it keeps a hash o
 the file is opened.
 
 **The index reads ahead.** A game can have a million small archives one after another, and only the start of each is
-read. Windows of 64 KB make a seventh of the calls to the system, and took at least a third less time than reading each
-part alone.
+read. On such a game, windows of 64 KB made a tenth of the calls to the system that reading each part alone did, and
+read no more bytes.
 
 **What overlaps is refused, and the rest is read in the order it is stored.** A small file can name the same large block
 for every object or file in it, or go back and forth between two. Each step would then decode a whole block.

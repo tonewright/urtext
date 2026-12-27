@@ -94,6 +94,11 @@ impl Archive {
         self.files.iter().map(|file| Entry { archive: self, file })
     }
 
+    /// Returns the file numbered `n` among the [entries](Archive::entries).
+    pub fn entry(&self, n: usize) -> Option<Entry<'_>> {
+        self.files.get(n).map(|file| Entry { archive: self, file })
+    }
+
     /// Returns the file named `path`.
     pub fn find(&self, path: &str) -> Option<Entry<'_>> {
         self.entries().find(|entry| entry.path() == path)

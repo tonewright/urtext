@@ -14,7 +14,8 @@ use urtext_trees::{Reference, Struct, Tree, Trees};
 
 use crate::files::archive;
 use crate::index::{same_file, Place};
-use crate::{Catalogue, FileId, Worker};
+use crate::opened::Located;
+use crate::{Catalogue, FileId, Opened, Worker};
 
 // The most files of one name that are opened to find an object. A real game has a few, but a small archive can list its own
 // a million times.
@@ -27,13 +28,8 @@ pub struct Game<S> {
     catalogue: Catalogue,
     tables: Option<ScrambleTables>,
     trees: Trees,
-}
-
-/// A serialized file of a [`Game`], opened. A copy is cheap.
-#[derive(Clone)]
-pub struct Opened {
-    at: Located,
-    file: Arc<SerializedFile>,
+    // Tells the game apart from every other.
+    token: Arc<()>,
 }
 
 /// What a [`Reference`] refers to.
@@ -59,23 +55,9 @@ pub struct Loaded {
     pub bytes: Vec<u8>,
 }
 
-#[derive(Clone)]
-struct Located {
-    id: FileId,
-    // The archive that holds the file, and the file's number in it.
-    archive: Option<(Arc<Archive>, usize)>,
-    name: Arc<str>,
-}
-
 impl<S> fmt::Debug for Game<S> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Game").field("catalogue", &self.catalogue).field("trees", &self.trees).finish_non_exhaustive()
-    }
-}
-
-impl fmt::Debug for Opened {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("Opened").field("name", &self.at.name).field("file", &self.file).finish_non_exhaustive()
     }
 }
 
@@ -86,26 +68,9 @@ impl Loaded {
     }
 }
 
-impl Opened {
-    /// The file, as the [`Catalogue`] names it.
-    pub fn id(&self) -> FileId {
-        self.at.id
-    }
-
-    /// The file's name.
-    pub fn name(&self) -> &str {
-        &self.at.name
-    }
-
-    /// The file's objects, and the files it refers to.
-    pub fn file(&self) -> &SerializedFile {
-        &self.file
-    }
-}
-
 impl<S: ReadAt> Game<S> {
     pub(crate) fn new(sources: Vec<S>, catalogue: Catalogue, tables: Option<ScrambleTables>, trees: Trees) -> Game<S> {
-        Game { sources, catalogue, tables, trees }
+        Game { sources, catalogue, tables, trees, token: Arc::default() }
     }
 
     /// The game's assets.
@@ -120,9 +85,6 @@ impl<S: ReadAt> Game<S> {
 
     /// Opens a file and reads what it holds, but none of its objects.
     pub fn open(&self, file: FileId, worker: &mut Worker) -> Result<Opened, Refused> {
-        if let Some(opened) = worker.find(file) {
-            return Ok(opened.clone());
-        }
         let at = self.locate(file, worker)?;
         self.opened(at, worker)
     }
@@ -130,6 +92,7 @@ impl<S: ReadAt> Game<S> {
     /// Reads the object numbered `id` of an opened file. Fails with [`Refused::NoLayoutOf`] if no file of the game holds its
     /// type tree.
     pub fn load(&self, file: &Opened, id: i64, worker: &mut Worker) -> Result<Loaded, Refused> {
+        self.holds(file)?;
         let object = file.file.find(id).ok_or_else(|| missing(id, file.name()))?;
         let (tree, mut bytes) = (file.file.tree(object.kind, &self.trees)?, Vec::new());
         self.ranges(&file.at, worker, |source| source.range(object.at, object.size as usize, &mut bytes))?;
@@ -139,7 +102,7 @@ impl<S: ReadAt> Game<S> {
     /// Finds what `to`, a reference in an object of `from`, refers to. Fails with [`Refused::Missing`] if no file of the game
     /// has the name it states, or none of that name holds the object.
     pub fn follow(&self, from: &Opened, to: Reference, worker: &mut Worker) -> Result<Target, Refused> {
-        self.catalogue.place(from.at.id)?;
+        self.holds(from)?;
         let found = |file: Opened, name| Target { file, id: to.id, copies: self.catalogue.files_named(name).len() };
         if to.file == 0 {
             return if from.file.find(to.id).is_some() { Ok(found(from.clone(), from.name())) } else { Err(missing(to.id, from.name())) };
@@ -157,10 +120,14 @@ impl<S: ReadAt> Game<S> {
     /// Fails with [`Refused::Missing`] if no file of the game has that name. Of several, it reads the one in the same archive
     /// as `from`, or else the last.
     pub fn stream(&self, from: &Opened, path: &str, range: Range<u64>, worker: &mut Worker, out: &mut Vec<u8>) -> Result<(), Refused> {
-        self.catalogue.place(from.at.id)?;
+        self.holds(from)?;
         let at = self.first_named(from, path, worker, |at, _| Ok(Some(at)))?.ok_or_else(|| Refused::Missing(path.to_string().into()))?;
         let len = range.end.checked_sub(range.start).and_then(|len| usize::try_from(len).ok()).ok_or(Refused::Malformed("a range of a file"))?;
         self.ranges(&at, worker, |source| source.range(range.start, len, out))
+    }
+
+    fn holds(&self, file: &Opened) -> Result<(), Refused> {
+        if Arc::ptr_eq(&file.game, &self.token) { Ok(()) } else { Err(Refused::Missing("the game that opened this file".into())) }
     }
 
     // Returns what `take` makes of the first file named `path` that it does not refuse with `None`: the one in the archive of
@@ -176,10 +143,7 @@ impl<S: ReadAt> Game<S> {
             if tried == COPIES {
                 return Err(Refused::unsupported("a reference to one of more than 64 files of one name"));
             }
-            let at = match worker.find(file) {
-                Some(opened) => opened.at.clone(),
-                None => self.locate(file, worker)?,
-            };
+            let at = self.locate(file, worker)?;
             if !same_file(&at.name, path) {
                 continue;
             }
@@ -192,37 +156,52 @@ impl<S: ReadAt> Game<S> {
 
     fn beside(&self, from: &Opened, path: &str) -> Option<Located> {
         let (archive, _) = from.at.archive.as_ref()?;
-        let (entry, held) = archive.entries().enumerate().find(|(_, held)| same_file(held.path(), path))?;
-        Some(Located { id: self.catalogue.beside(from.at.id, entry)?, archive: Some((archive.clone(), entry)), name: held.path().into() })
+        self.catalogue.beside(from.at.id, path).take(COPIES).find_map(|(id, entry)| {
+            let name = archive.entry(entry)?.path();
+            same_file(name, path).then(|| Located { id, page: from.at.page, archive: Some((archive.clone(), entry)), name: name.into() })
+        })
     }
 
     fn locate(&self, id: FileId, worker: &mut Worker) -> Result<Located, Refused> {
-        Ok(match self.catalogue.place(id)? {
-            Place::Loose { name, .. } => Located { id, archive: None, name: name.into() },
+        let place = self.catalogue.place(id)?;
+        if let Some(opened) = worker.kept(&self.token).opened.find(|opened| opened.at.id == id) {
+            return Ok(opened.at);
+        }
+        Ok(match place {
+            Place::Loose { page, name } => Located { id, page, archive: None, name: name.into() },
             Place::Archived { page, at, entry } => {
-                let archive = archive(&self.sources[page], at, self.tables.as_ref(), &mut worker.unpacker)?;
-                let name = archive.entries().nth(entry).ok_or(Refused::Malformed("an archive since it was indexed"))?.path().into();
-                Located { id, archive: Some((Arc::new(archive), entry)), name }
+                let archive = self.archive(page, at, worker)?;
+                let held = archive.entry(entry).filter(|held| self.catalogue.is_named(id, held.path()));
+                let name = held.ok_or(Refused::Malformed("an archive since it was indexed"))?.path().into();
+                Located { id, page, archive: Some((archive, entry)), name }
             }
         })
     }
 
+    fn archive(&self, page: usize, at: u64, worker: &mut Worker) -> Result<Arc<Archive>, Refused> {
+        if let Some((_, archive)) = worker.kept(&self.token).archives.find(|(of, archive)| *of == page && archive.place().start == at) {
+            return Ok(archive);
+        }
+        let archive = Arc::new(archive(&self.sources[page], at, self.tables.as_ref(), &mut worker.unpacker)?);
+        worker.kept(&self.token).archives.keep((page, archive.clone()));
+        Ok(archive)
+    }
+
     fn opened(&self, at: Located, worker: &mut Worker) -> Result<Opened, Refused> {
-        if let Some(opened) = worker.find(at.id) {
-            return Ok(opened.clone());
+        if let Some(opened) = worker.kept(&self.token).opened.find(|opened| opened.at.id == at.id) {
+            return Ok(opened);
         }
         let file = self.ranges(&at, worker, |source| SerializedFile::read(source, &self.trees))?;
-        let opened = Opened { at, file: Arc::new(file) };
-        worker.keep(opened.clone());
+        let opened = Opened { game: self.token.clone(), at, file: Arc::new(file) };
+        worker.kept(&self.token).opened.keep(opened.clone());
         Ok(opened)
     }
 
     fn ranges<R>(&self, at: &Located, worker: &mut Worker, read: impl FnOnce(&mut dyn Ranges) -> Result<R, Refused>) -> Result<R, Refused> {
-        let (Place::Archived { page, .. } | Place::Loose { page, .. }) = self.catalogue.place(at.id)?;
-        let source = &self.sources[page];
+        let source = &self.sources[at.page];
         match &at.archive {
             None => read(&mut &(source as &dyn ReadAt)),
-            Some((archive, entry)) => read(&mut Contents::new(archive, source, &mut worker.unpacker).member(archive.entries().nth(*entry).expect("was found"))),
+            Some((archive, entry)) => read(&mut Contents::new(archive, source, &mut worker.unpacker).member(archive.entry(*entry).expect("was found"))),
         }
     }
 }

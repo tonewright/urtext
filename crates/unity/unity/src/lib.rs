@@ -7,8 +7,8 @@
 //! To find and read the objects of a whole game:
 //!
 //! 1. [`Indexer::page`] reads a [`Page`] from each file of the game: which archives and files it holds, and the assets in
-//!    them that are [`Wanted`]. Share the indexer between as many threads as you like, each with a [`Worker`]. If the game scrambled its archives,
-//!    you supply its [`ScrambleTables`].
+//!    them that are [`Wanted`]. Share the indexer between as many threads as you like, each with a [`Worker`]. If the game
+//!    scrambled its archives, you supply its [`ScrambleTables`].
 //! 2. [`Indexer::game`] makes a [`Game`] of the pages. Its [`Catalogue`] lists the assets.
 //! 3. [`Game::open`] opens the file that holds an asset, and [`Game::load`] reads the asset. [`Game::follow`] finds the object
 //!    that a [`Reference`] refers to, and [`Game::stream`] reads the large data that an object keeps in a file of its own.
@@ -32,11 +32,13 @@ pub mod files;
 mod game;
 mod index;
 mod indexer;
+mod opened;
 mod worker;
 
-pub use game::{Game, Loaded, Opened, Target};
+pub use game::{Game, Loaded, Target};
 pub use index::{Asset, Catalogue, FileId, Page, Wanted};
 pub use indexer::Indexer;
+pub use opened::Opened;
 pub use read_at::{OnDisk, ReadAt};
 pub use urtext_cursor::Refused;
 pub use urtext_scrambled::{NotTables, ScrambleTables};

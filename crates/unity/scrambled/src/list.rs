@@ -22,6 +22,7 @@ const STEP: u64 = 4096;
 
 /// Reads what each archive in `source` holds, but none of its files, and gives it to `take` with the `unpacker`. A file holds
 /// any number of archives, one after another. It stops at the first error, whether its own or one that `take` returns.
+/// Many are of a few KB, so give it a source that [reads ahead](read_at::Ahead).
 ///
 /// Fails with [`Refused::Magic`] for a file of another kind, and with [`Refused::NoKey`] without the tables that scrambled it.
 pub fn archives(source: &dyn ReadAt, tables: Option<&ScrambleTables>, unpacker: &mut Unpacker, take: &mut dyn FnMut(Archive, &mut Unpacker) -> Result<(), Refused>) -> Result<(), Refused> {
@@ -32,8 +33,10 @@ pub fn archives(source: &dyn ReadAt, tables: Option<&ScrambleTables>, unpacker: 
             Refused::Magic | Refused::NoKey(_) if at > 0 => Refused::Malformed("what follows an archive"),
             why => why,
         })?;
-        next = filled(source, archive.place().end)?;
+        let end = archive.place().end;
+        // Before what follows is looked for, so that a source is read forward.
         take(archive, unpacker)?;
+        next = filled(source, end)?;
     }
     Ok(())
 }
@@ -72,16 +75,17 @@ pub fn archive(mut source: &dyn ReadAt, at: u64, tables: Option<&ScrambleTables>
     listing.archive(String::new(), at, first, Some(tables.clone()))
 }
 
-// Returns the offset of the first byte from `at` that is not zero. Most archives follow each other without a gap.
+// Returns the offset of the first byte from `at` that is not zero. Most archives follow each other without a gap, so one byte
+// is read first: a source that reads ahead would pass the start of the next archive with more.
 fn filled(mut source: &dyn ReadAt, mut at: u64) -> Result<Option<u64>, Refused> {
     let (len, mut step, mut bytes) = (source.len(), 1, Vec::new());
     while at < len {
         (&mut source).range(at, (len - at).min(step) as usize, &mut bytes)?;
+        step = STEP;
         if let Some(zeros) = bytes.iter().position(|&byte| byte != 0) {
             return Ok(Some(at + zeros as u64));
         }
         at += bytes.len() as u64;
-        step = STEP;
     }
     Ok(None)
 }

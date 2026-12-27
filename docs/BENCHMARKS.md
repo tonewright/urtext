@@ -76,9 +76,9 @@ index lists every texture, mesh, material, text, animation, sound, controller an
 
 | Work | Time | Most memory |
 | :--- | ---: | ---: |
-| Read the index from the game's files | 7.2 to 10.1 s | 122 MB |
-| Open it again from its saved form, one thread | 0.1 to 0.15 s | |
-| Open the file that an asset lies in, one thread | 0.3 to 0.6 ms | |
+| Read the index from the game's files | 6.3 to 7.7 s | 123 MB |
+| Open it again from its saved form, one thread | 0.12 to 0.15 s | |
+| Open the file that an asset lies in, one thread | 0.3 to 0.4 ms | |
 
 The times are the medians of three rounds of three passes, with other programs in use.
 

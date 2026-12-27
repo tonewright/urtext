@@ -14,8 +14,8 @@ use crate::{Archive, Entry};
 // The most packed bytes that are read at once, unless one block has more.
 const MOST_READ: u64 = 4 << 20;
 
-/// The buffers and decoders that read an archive. Keep one per thread, and lend it to the [`Contents`] of one archive after
-/// another. It keeps the last block it had to decode for a part of it, as the next part asked for is often in the same
+/// The buffers and decoders that read an archive. Keep one per thread, and lend it to [`Archive::read`] and the
+/// [`Contents`] of one archive after another. It keeps the last block it had to decode for a part of it, as the next part asked for is often in the same
 /// block.
 #[derive(Default)]
 pub struct Unpacker {

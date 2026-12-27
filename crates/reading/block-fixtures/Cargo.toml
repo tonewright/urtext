@@ -9,6 +9,8 @@ rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]
+# Packs LZMA.
+lzma-rust2 = { workspace = true, features = ["encoder"] }
 # Packs with Zlib and Gzip.
 zlib-rs.workspace = true
 # Packs with Zstandard.

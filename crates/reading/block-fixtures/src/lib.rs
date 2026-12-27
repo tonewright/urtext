@@ -6,7 +6,9 @@
 #![warn(missing_debug_implementations)]
 
 use std::collections::HashMap;
+use std::io::Write;
 
+use lzma_rust2::{LzmaOptions, LzmaWriter};
 use zlib_rs::{compress_bound, compress_slice, DeflateConfig, ReturnCode};
 
 /// A codec for compressed blocks.
@@ -16,6 +18,8 @@ pub enum Packing {
     Oodle,
     /// LZ4, as a bare block.
     Lz4,
+    /// LZMA: the coder's properties in 5 bytes, then the stream.
+    Lzma,
     /// Deflate in a Zlib frame.
     Zlib,
     /// Deflate in a Gzip frame.
@@ -25,14 +29,12 @@ pub enum Packing {
 }
 
 impl Packing {
-    /// Every codec.
-    pub const ALL: [Packing; 5] = [Packing::Oodle, Packing::Lz4, Packing::Zlib, Packing::Gzip, Packing::Zstd];
-
     /// Returns `data` as one block.
     pub fn pack(self, data: &[u8]) -> Vec<u8> {
         match self {
             Packing::Oodle => [&[0x4c, 0x06][..], data].concat(),
             Packing::Lz4 => lz4(data),
+            Packing::Lzma => lzma(data),
             Packing::Zlib => deflated(data, 15),
             Packing::Gzip => deflated(data, 31),
             Packing::Zstd => {
@@ -49,6 +51,15 @@ impl Packing {
 /// differ.
 pub fn patterned(len: usize, seed: usize) -> Vec<u8> {
     (0..len).map(|n| ((n * 31 + seed * 7) % 251) as u8).collect()
+}
+
+fn lzma(data: &[u8]) -> Vec<u8> {
+    let options = LzmaOptions::with_preset(6);
+    let mut out = [&[options.get_props()][..], &options.dict_size.to_le_bytes()].concat();
+    let mut packer = LzmaWriter::new_no_header(&mut out, &options, false).expect("packs");
+    packer.write_all(data).expect("packs");
+    packer.finish().expect("packs");
+    out
 }
 
 fn deflated(data: &[u8], window_bits: i32) -> Vec<u8> {

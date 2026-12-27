@@ -5,7 +5,7 @@ use std::io;
 use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 
 use read_at::ReadAt;
-use urtext_unreal_fixtures::{container, listing, patterned, Cooked, Packing, Shelving, KEY, OTHER};
+use urtext_unreal_fixtures::{container, listing, patterned, Cooked, Packing, Shelving, CODECS, KEY, OTHER};
 
 use crate::{All, Chunk, ChunkId, Container, Extractor, Guid, Header, Keys, ChunkKind, PackageId, Refused};
 
@@ -41,7 +41,7 @@ fn told<'a>(container: &'a Container, chunks: &'a [Cooked]) -> impl Iterator<Ite
 fn a_container_of_every_version_gives_back_its_chunks_by_path_and_by_id_whatever_packs_them() {
     for version in 1..=9 {
         let kinds = if version < 5 { [2, 3, 10] } else { [1, 2, 6] };
-        for (packing, key, signed) in Packing::ALL.into_iter().flat_map(|packing| [(packing, None, false), (packing, Some(&KEY), true)]) {
+        for (packing, key, signed) in CODECS.into_iter().flat_map(|(packing, _)| [(packing, None, false), (packing, Some(&KEY), true)]) {
             if version == 1 && key.is_some() {
                 continue;
             }

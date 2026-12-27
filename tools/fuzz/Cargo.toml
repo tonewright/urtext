@@ -96,6 +96,13 @@ doc = false
 bench = false
 
 [[bin]]
+name = "archive"
+path = "targets/archive.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
 name = "serialized"
 path = "targets/serialized.rs"
 test = false

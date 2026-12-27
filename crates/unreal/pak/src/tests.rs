@@ -3,7 +3,7 @@
 
 use crate::{All, PakDepartures, Extractor, Guid, Keys, Pak, Refused};
 use read_at::ReadAt;
-use urtext_unreal_fixtures::{pak, pak_as, patterned, File, Layout, Packing, KEY, OTHER};
+use urtext_unreal_fixtures::{pak, pak_as, patterned, File, Layout, Packing, CODECS, KEY, OTHER};
 
 const REORDERED: PakDepartures = PakDepartures { version: Some(12), bits_reordered: true, partly_encrypted: true, size_first: true };
 
@@ -32,7 +32,7 @@ fn a_pak_of_every_version_gives_back_its_files_by_the_codec_it_names_encrypted_o
         File { path: "Game/A/again.uexp", data: patterned(4_096, 4), compressed: true, encrypted },
     ];
     for (version, names) in [(5, 0), (6, 0), (7, 0), (8, 4), (8, 5), (9, 5), (10, 5), (11, 5), (12, 5)] {
-        for (packing, key) in Packing::ALL.into_iter().flat_map(|packing| [(packing, None), (packing, Some(&KEY))]) {
+        for (packing, key) in CODECS.into_iter().flat_map(|(packing, _)| [(packing, None), (packing, Some(&KEY))]) {
             let files = files(key.map(|_| 0));
             let built = pak_as(&files, &["Game/A/gone.uasset"], &Layout { version, names, packing, key, ..Layout::default() });
             let keys = keys(&[&OTHER, &KEY]);

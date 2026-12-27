@@ -2,7 +2,7 @@
 name = "urtext-blocks"
 version.workspace = true
 edition.workspace = true
-description = "Game engines' compressed blocks decoded: Oodle, LZ4, Zlib, Gzip and Zstandard"
+description = "Game engines' compressed blocks decoded: Oodle, LZ4, LZMA, Zlib, Gzip and Zstandard"
 license.workspace = true
 repository.workspace = true
 rust-version.workspace = true
@@ -13,6 +13,8 @@ publish.workspace = true
 kraken.workspace = true
 # LZ4's bare blocks.
 lz4-block.workspace = true
+# LZMA, the smaller of Unity's two codecs.
+lzma-rust2.workspace = true
 # Why a block is not read.
 urtext-cursor.workspace = true
 # Zlib and Gzip, Unreal's codecs before Oodle came with it.

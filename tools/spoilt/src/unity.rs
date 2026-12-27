@@ -1,7 +1,30 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use urtext_unity::{Ranges, SerializedFile, Struct, Trees, Value};
+use urtext_unity::{Archive, Contents, Ranges, SerializedFile, Struct, Trees, Value};
+
+const MOST: u64 = 1 << 20;
+
+/// Runs the reader of Unity's archives, and reads every small file in it. Its halves must make up the whole.
+pub fn archive(input: &[u8]) -> bool {
+    let Ok(archive) = Archive::read(&input) else { return false };
+    let (mut contents, mut whole, mut half, mut read) = (Contents::new(&archive, &input), Vec::new(), Vec::new(), true);
+    for entry in archive.entries().iter().filter(|entry| entry.size <= MOST) {
+        let (mut member, size) = (contents.member(entry), entry.size as usize);
+        if member.range(0, size, &mut whole).is_err() {
+            read = false;
+            continue;
+        }
+        for (from, to) in [(0, size / 2), (size / 2, size)] {
+            member.range(from as u64, to - from, &mut half).expect("reads as a part of the whole");
+            assert!(half == whole[from..to]);
+        }
+        if entry.serialized {
+            _ = SerializedFile::read(&mut member, &Trees::default());
+        }
+    }
+    read
+}
 
 /// Runs the reader of Unity's serialized files, and reads every value of the objects whose types it holds. A field must
 /// be the same by name as in order, unless another has its name.

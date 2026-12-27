@@ -8,5 +8,9 @@ repository.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 
+[dependencies]
+# Packs an archive's blocks.
+urtext-block-fixtures.workspace = true
+
 [lints]
 workspace = true

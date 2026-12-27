@@ -28,6 +28,7 @@ aes = "0.9"
 cityhasher = { version = "0.1", default-features = false }
 crc32fast = "1"
 hashbrown = { version = "0.17", default-features = false, features = ["default-hasher", "inline-more"] }
+lzma-rust2 = { version = "0.25", default-features = false, features = ["std"] }
 zlib-rs = "0.6"
 zstd-safe = { version = "8.3", default-features = false }
 
@@ -40,6 +41,7 @@ kraken-fixtures = { path = "crates/base/kraken-fixtures" }
 lz4-block = { path = "crates/base/lz4-block" }
 read-at = { path = "crates/base/read-at" }
 given = { path = "tools/given" }
+urtext-archive = { path = "crates/unity/archive" }
 urtext-block-fixtures = { path = "crates/reading/block-fixtures" }
 urtext-blocks = { path = "crates/reading/blocks" }
 urtext-cursor = { path = "crates/reading/cursor" }

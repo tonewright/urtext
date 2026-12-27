@@ -31,14 +31,14 @@ The readers of these formats were written from what these projects show, and con
   and materials; and the structs the engine writes in a binary format of their own.
 - **CUE4Parse and [retoc](https://github.com/trumank/retoc)** (MIT licence): IoStore tables, the packages and shader
   libraries inside them, and Unreal 5's `.uasset`.
-- **[rabex](https://crates.io/crates/rabex)** (MIT or Apache-2.0 licence): Unity's serialized files and type trees, and
-  the names every engine holds, listed in `src/names.rs` of [`crates/unity/trees`](crates/unity/trees).
+- **[rabex](https://crates.io/crates/rabex)** (MIT or Apache-2.0 licence): Unity's archives, serialized files and type
+  trees, and the names every engine holds, listed in `src/names.rs` of [`crates/unity/trees`](crates/unity/trees).
 
 ## Dependencies
 
 The crates Urtext links are under the MIT, Apache 2.0, Zlib or BSD licences, which `cargo deny --locked check licenses`
-enforces. Two of them are decoders that a program shipping Urtext must name: `zlib-rs`, under the Zlib licence, and
-Meta's Zstandard, through `zstd-sys`, under the BSD licence.
+enforces. Three of them are decoders that a program shipping Urtext must name: `zlib-rs`, under the Zlib licence; Meta's
+Zstandard, through `zstd-sys`, under the BSD licence; and `lzma-rust2`, under the Apache 2.0 licence.
 
 The [CUE4Parse half of the benchmark](tools/bench/cue4parse) builds against a checkout of CUE4Parse that you supply.
 

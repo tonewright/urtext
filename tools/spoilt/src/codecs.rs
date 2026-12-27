@@ -121,11 +121,11 @@ fn spelled_steps(spelled: &[[u8; 5]], begin: usize) -> (Vec<Step>, usize, usize)
     (steps.collect(), taken, at)
 }
 
-/// Runs the decoders of LZ4, Zlib, Gzip and Zstandard. The input is one byte for the codec, 3 bytes for the decoded
+/// Runs the decoders of LZ4, Zlib, Gzip, Zstandard and LZMA. The input is one byte for the codec, 3 bytes for the decoded
 /// size, then the block. A second run of the same decoder must give the same answer.
 pub fn blocks(input: &[u8]) -> bool {
     let Some((&[codec, low, high, higher], block)) = input.split_first_chunk::<4>() else { return false };
-    let codec = [Codec::Lz4, Codec::Zlib, Codec::Gzip, Codec::Zstd][usize::from(codec % 4)];
+    let codec = [Codec::Lz4, Codec::Zlib, Codec::Gzip, Codec::Zstd, Codec::Lzma][usize::from(codec % 5)];
     let size = u32::from_le_bytes([low, high, higher, 0]) as usize;
     if size as u64 > codec.most(block.len() as u64) {
         return false;

@@ -8,7 +8,7 @@ use urtext_unreal::{Game, OnDisk, Refused, Texture, Worker};
 
 use crate::asked::{Asked, Work};
 use crate::meshes::{mesh, MESHES};
-use crate::told;
+use crate::{passed, told};
 
 pub fn open(asked: &Asked) -> Result<(), String> {
     let (mut times, mut held) = (Vec::new(), String::new());
@@ -135,8 +135,4 @@ fn texture(game: &Game<OnDisk>, worker: &mut Worker, path: &str, mut level: impl
         }
     }
     Ok(true)
-}
-
-fn passed(from: Instant) -> f64 {
-    from.elapsed().as_secs_f64() * 1e3
 }

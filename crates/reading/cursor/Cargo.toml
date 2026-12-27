@@ -9,6 +9,8 @@ rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]
+# Tells whether what Urtext saved is unchanged.
+crc32fast.workspace = true
 # A source read by range.
 read-at.workspace = true
 

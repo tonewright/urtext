@@ -2,11 +2,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use read_at::ReadAt;
-use urtext_blocks::{Blocks, Codec};
+use urtext_blocks::Codec;
 use urtext_cursor::{Cursor, Ranges, Refused};
 
 use crate::head::Head;
-use crate::{Archive, Listing};
+use crate::{Archive, Listing, Unpacker};
 
 const CODEC: u32 = 0x3f;
 const ENCRYPTED: u32 = 0x100;
@@ -16,11 +16,11 @@ impl Archive {
     /// Reads what an archive marked `UnityFS` holds, but none of its files. It reads versions 6 to 8, which Unity 5.3 to 6.6 write.
     ///
     /// Fails with [`Refused::Magic`] for a file of another kind, and with [`Refused::Version`] for another version.
-    pub fn read(source: &dyn ReadAt) -> Result<Archive, Refused> {
+    pub fn read(source: &dyn ReadAt, unpacker: &mut Unpacker) -> Result<Archive, Refused> {
         let head = Head::read(source)?;
         let mut refused = None;
         for end in head.ends() {
-            let why = match Archive::placed(source, &head, end) {
+            let why = match Archive::placed(source, &head, end, unpacker) {
                 Ok(archive) => return Ok(archive),
                 Err(why) => why,
             };
@@ -36,7 +36,7 @@ impl Archive {
     }
 
     // Reads the archive if its head ends at `end`.
-    fn placed(mut source: &dyn ReadAt, head: &Head, end: u64) -> Result<Archive, Refused> {
+    fn placed(mut source: &dyn ReadAt, head: &Head, end: u64, unpacker: &mut Unpacker) -> Result<Archive, Refused> {
         let packed = u64::from(head.list.0);
         let (list, stop) = match head.list_is_last() {
             true => (head.len.checked_sub(packed).ok_or(Refused::Short)?, head.len - packed),
@@ -44,13 +44,13 @@ impl Archive {
         };
         let mut stored = Vec::new();
         (&mut source).range(list, head.list.0 as usize, &mut stored)?;
-        let listing = listing(&Listing::unpack(&mut Blocks::default(), codec(head.flags)?, &stored, head.list.1)?)?;
+        let listing = listing(&Listing::unpack(unpacker, codec(head.flags)?, &stored, head.list.1)?)?;
         // A flag asks for padding here, but in some versions it means encryption. The length tells.
         let first = if head.list_is_last() { end } else { list + packed };
         let Some(first) = [first, first.next_multiple_of(16)].into_iter().find(|first| first + listing.stored() == stop) else {
             return Err(Refused::Malformed("an archive's length"));
         };
-        listing.archive(head.engine.clone(), first, None)
+        listing.archive(head.engine.clone(), 0, first, None)
     }
 }
 

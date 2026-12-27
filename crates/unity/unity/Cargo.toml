@@ -9,6 +9,8 @@ rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]
+# Hashes the names of files, by which other files refer to them.
+cityhasher.workspace = true
 # A file read at any offset by several threads at once.
 read-at.workspace = true
 # The archives that hold a game's files.
@@ -21,6 +23,10 @@ urtext-cursor.workspace = true
 urtext-serialized.workspace = true
 # The values of an object.
 urtext-trees.workspace = true
+
+[dev-dependencies]
+# Makes the files of the games its tests read.
+urtext-unity-fixtures.workspace = true
 
 [lints]
 workspace = true

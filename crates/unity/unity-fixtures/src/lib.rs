@@ -7,12 +7,14 @@
 #![warn(missing_debug_implementations)]
 
 mod archive;
+mod bundle;
 mod object;
 mod scrambled;
 mod serialized;
 mod tree;
 
 pub use archive::Archive;
+pub use bundle::{bundle, BUNDLE};
 pub use object::{object, OBJECT};
 pub use scrambled::{scrambled, tables};
 pub use serialized::{Serialized, Typed};

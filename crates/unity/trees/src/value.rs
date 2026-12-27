@@ -6,6 +6,7 @@ use std::fmt;
 use urtext_cursor::{Cursor, Refused};
 
 use crate::tree::{Shape, Tree};
+use crate::walk::EMPTY;
 
 /// The value of a field. It borrows from the object's bytes and its tree, and a struct or an array is read as its
 /// fields or elements are asked for.
@@ -200,6 +201,19 @@ impl Tree {
     pub fn object<'v>(&'v self, bytes: &'v [u8]) -> Result<Struct<'v>, Refused> {
         self.check(bytes)?;
         Ok(Struct { from: Place { tree: self, bytes, at: 0 }, node: 0 })
+    }
+
+    /// Returns the name an object states, from only the first of its bytes, as it lies near the start and a mesh is large.
+    /// Returns `None` if the objects [state none](Tree::is_named), or if it is not UTF-8.
+    ///
+    /// Fails with [`Refused::Short`] if the name does not end in `first`. Unlike [`Tree::object`], this checks nothing after
+    /// the name.
+    pub fn name_in<'v>(&self, first: &'v [u8]) -> Result<Option<&'v str>, Refused> {
+        let Some(named) = self.named() else { return Ok(None) };
+        let (mut c, mut empty) = (Cursor::new(first), first.len() + EMPTY);
+        self.fields(0).take_while(|&field| field != named).try_for_each(|field| self.pass(field, &mut c, &mut empty))?;
+        let count = c.u32()? as usize;
+        Ok(std::str::from_utf8(c.take(count)?).ok())
     }
 }
 

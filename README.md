@@ -163,8 +163,8 @@ the fallback mesh. [Not read](docs/CHECKED.md#not-read) lists the rest.
 or containers, use [repak](https://github.com/trumank/repak) or [retoc](https://github.com/trumank/retoc).
 
 **Unity** has begun on `main`, and is in no release yet. [`urtext-unity`](crates/unity/unity) opens the archives of Unity
-5.3 to 6.6, and reads any object of 5.5 to 6.4 by its type tree, but no textures or meshes. For an archive that a game
-scrambled (`mhy1`), you supply the tables.
+5.3 to 6.6, indexes the assets of a whole game, and reads any object of 5.5 to 6.4 by its type tree, but no textures or
+meshes. For an archive that a game scrambled (`mhy1`), you supply the tables.
 
 ## Performance
 
@@ -188,7 +188,7 @@ and the commands to measure a game of yours.
 | Crate | What it does |
 | :--- | :--- |
 | [`urtext-unreal`](crates/unreal/unreal) | reads Unreal Engine games. The other crates in its folder are its parts |
-| [`urtext-unity`](crates/unity/unity) | reads Unity's archives and the objects inside, on `main` only |
+| [`urtext-unity`](crates/unity/unity) | reads Unity games: archives, an index, and the objects inside, on `main` only |
 | [`urtext`](tools/urtext) | the program for the command line |
 | [`kraken`](crates/base/kraken) | decodes Oodle's Kraken, Mermaid, Selkie and Leviathan |
 | [`bc7prep`](crates/base/bc7prep) | gives back BC7 blocks that Oodle Texture rearranged |

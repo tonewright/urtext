@@ -5,10 +5,11 @@ use std::borrow::Cow;
 use std::fmt;
 use std::sync::Arc;
 
-use urtext_blocks::{Blocks, Codec};
+use urtext_blocks::Codec;
 use urtext_cursor::Refused;
 
 use crate::archive::{Archive, Block, File, Unscramble};
+use crate::Unpacker;
 
 // LZ4, which packs most lists, makes at most 255 bytes of one. By other codecs a small file could ask for gigabytes.
 const MOST: u64 = 256;
@@ -32,13 +33,13 @@ impl fmt::Debug for Listing {
 impl Listing {
     /// Returns the `size` bytes that an archive's list was packed into `packed` from, before they are parsed. Fails if they
     /// are more than 256 times as many, which no real list is.
-    pub fn unpack<'p>(blocks: &mut Blocks, codec: Option<Codec>, packed: &'p [u8], size: u32) -> Result<Cow<'p, [u8]>, Refused> {
+    pub fn unpack<'p>(unpacker: &mut Unpacker, codec: Option<Codec>, packed: &'p [u8], size: u32) -> Result<Cow<'p, [u8]>, Refused> {
         let (size, held) = (u64::from(size), packed.len() as u64);
         let Some(codec) = codec.filter(|_| size <= held * MOST) else {
             return if size == held { Ok(Cow::Borrowed(packed)) } else { Err(Refused::Malformed("the size of an archive's list")) };
         };
         let mut list = Vec::new();
-        blocks.put(codec, packed, size, 0..size, &mut list, 0)?;
+        unpacker.blocks.put(codec, packed, size, 0..size, &mut list, 0)?;
         Ok(Cow::Owned(list))
     }
 
@@ -67,21 +68,23 @@ impl Listing {
         self.stored
     }
 
-    /// Returns the archive whose first block is stored at offset `first`. `engine` is the version of the engine it
-    /// states. `scramble` restores its blocks if they are scrambled, and then each must be packed.
-    pub fn archive(mut self, engine: String, first: u64, scramble: Option<Arc<dyn Unscramble>>) -> Result<Archive, Refused> {
+    /// Returns the archive that begins at offset `at` of its source, and whose first block is stored at offset `first`.
+    /// `engine` is the version of the engine it states. `scramble` restores its blocks if they are scrambled, and then
+    /// each must be packed.
+    pub fn archive(mut self, engine: String, at: u64, first: u64, scramble: Option<Arc<dyn Unscramble>>) -> Result<Archive, Refused> {
         if scramble.is_some() && self.blocks.iter().any(|block| block.codec.is_none()) {
             return Err(Refused::unsupported("a scrambled block that is not packed"));
         }
-        let mut room = self.size;
-        for file in &self.files {
-            file.at.checked_add(file.size).filter(|&end| end <= self.size).ok_or(Refused::Malformed("the place of a file"))?;
-            // Files that overlap could cost their size many times over to read.
-            room = room.checked_sub(file.size).ok_or(Refused::Malformed("the size of the files"))?;
+        // Files that overlap, or are not read in the order they are stored, could cost their size many times over to read.
+        self.files.sort_by_key(|file| file.at);
+        let mut last = 0;
+        for file in self.files.iter().filter(|file| file.size > 0) {
+            let end = file.at.checked_add(file.size).filter(|&end| file.at >= last && end <= self.size);
+            last = end.ok_or(Refused::Malformed("the place of a file"))?;
         }
         first.checked_add(self.stored).ok_or(Refused::Short)?;
         self.blocks.push(Block { at: self.size, stored: self.stored, codec: None });
         self.blocks.iter_mut().for_each(|block| block.stored += first);
-        Ok(Archive { engine, files: self.files, blocks: self.blocks, scramble })
+        Ok(Archive { engine, at, files: self.files, blocks: self.blocks, scramble, token: Arc::default() })
     }
 }

@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! What the readers of every engine's files share: a [`Cursor`] over bytes in memory, [`Ranges`] for files read a part
-//! at a time, [`Refused`], the reasons a file is not read, [`unhex`] for the keys a caller spells, and [`safe_path`] for the
-//! files a caller writes.
+//! at a time, [`Refused`], the reasons a file is not read, [`unhex`] for the keys a caller spells, [`safe_path`] for the
+//! files a caller writes, and [`sealed`] for what a reader gives a caller to save.
 
 #![warn(missing_debug_implementations)]
 
@@ -11,11 +11,13 @@ mod hex;
 mod inside;
 mod reading;
 mod ranges;
+mod sealed;
 
 pub use hex::unhex;
 pub use inside::safe_path;
 pub use reading::Cursor;
 pub use ranges::Ranges;
+pub use sealed::{sealed, unsealed};
 
 use std::borrow::Cow;
 use std::fmt;

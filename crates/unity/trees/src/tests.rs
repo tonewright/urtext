@@ -90,7 +90,7 @@ fn an_object_that_is_not_as_long_as_its_tree_says_is_refused() {
 }
 
 #[test]
-fn empty_values_cannot_take_longer_to_pass_than_the_object_and_its_tree_are_long() {
+fn empty_values_cannot_take_longer_to_pass_than_the_object_is_long() {
     let of_nothing = [Node::new(0, "Hat", "Base", -1), Node::new(1, "vector", "lids", -1), Node::new(2, "Array", "Array", -1).array(), Node::new(3, "int", "size", 4), Node::new(3, "Empty", "data", 0)];
     let hat = read(&of_nothing).expect("reads");
     let many = Some(Refused::Malformed("the number of empty values"));
@@ -103,6 +103,12 @@ fn empty_values_cannot_take_longer_to_pass_than_the_object_and_its_tree_are_long
     let (hat, object) = (read(&with_a_byte).expect("reads"), |count: u32| [&count.to_le_bytes()[..], &vec![0; 4 * count as usize]].concat());
     assert!(hat.object(&object(5)).is_ok());
     assert_eq!(hat.object(&object(5_000)).err(), many);
+    // A struct of one size is passed over at once only if none of its fields is empty.
+    with_a_byte.iter_mut().skip(5).for_each(|node| node.aligned = false);
+    assert_eq!(read(&with_a_byte).expect("reads").object(&object(5_000)).err(), many);
+    // A file can hold many objects of a few bytes, each stored by one long tree.
+    let long: Vec<_> = [of_nothing[0]].into_iter().chain((0..2_000).map(|_| Node::new(1, "Empty", "none", 0))).collect();
+    assert_eq!(read(&long).expect("reads").object(&[]).err(), many);
 }
 
 #[test]
@@ -150,4 +156,32 @@ fn files_that_hold_the_same_tree_share_one() {
     trees.keep(KIND, &kept);
     let again = trees.read(&KIND, &mut Cursor::new(&tree(21, &OBJECT)), 21).expect("reads");
     assert!(Arc::ptr_eq(&again, &kept));
+}
+
+#[test]
+fn a_string_is_read_from_the_first_bytes_of_an_object() {
+    let (hat, bytes) = (read(&OBJECT).expect("reads"), object(b"Fedora"));
+    assert_eq!(hat.name_in(&bytes[..10]), Ok(Some("Fedora")));
+    assert_eq!(hat.name_in(&bytes[..9]), Err(Refused::Short));
+    assert_eq!(hat.name_in(&object(&[0xff])), Ok(None));
+    let nameless = read(&[Node::new(0, "Hat", "Base", -1), Node::new(1, "int", "m_Name", 4)]).expect("reads");
+    assert_eq!((hat.is_named(), nameless.is_named(), nameless.name_in(&[])), (true, false, Ok(None)));
+    let late = read(&[Node::new(0, "Hat", "Base", -1), Node::new(1, "int", "size", 4), Node::new(1, "string", "m_Name", -1), OBJECT[2], OBJECT[3], OBJECT[4]]).expect("reads");
+    assert_eq!(late.name_in(&[&[9, 0, 0, 0, 3, 0, 0, 0][..], b"Cap"].concat()), Ok(Some("Cap")));
+}
+
+#[test]
+fn saved_trees_read_the_same_objects() {
+    let (trees, plain) = (Trees::default(), Kind { script: None, ..KIND });
+    trees.keep(KIND, &read(&OBJECT).expect("reads"));
+    let bytes = tree(18, &OBJECT[..5]);
+    trees.keep(plain, &trees.read(&plain, &mut Cursor::new(&bytes), 18).expect("reads"));
+    let saved = trees.bytes();
+    let back = Trees::saved(&saved).expect("reads");
+    assert_eq!((back.len(), back.bytes() == saved), (2, true));
+    let fedora = object(b"Fedora");
+    let shown_by = |trees: &Trees| shown(Value::Struct(trees.get(&KIND).expect("is kept").object(&fedora).expect("reads")));
+    assert_eq!(shown_by(&back), shown_by(&trees));
+    assert_eq!(Trees::saved(&saved[..saved.len() - 1]).err(), Some(Refused::Corrupt));
+    assert_eq!(Trees::saved(b"").err(), Some(Refused::Magic));
 }

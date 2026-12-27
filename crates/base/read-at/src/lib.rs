@@ -5,11 +5,15 @@
 
 #![warn(missing_debug_implementations)]
 
+mod ahead;
+
 use std::fmt;
 use std::fs::File;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+
+pub use ahead::Ahead;
 
 /// A source of bytes that several threads can read at any offset at once.
 pub trait ReadAt: Send + Sync {
@@ -83,7 +87,8 @@ impl<T: ReadAt + ?Sized> ReadAt for Arc<T> {
 pub struct OnDisk {
     path: PathBuf,
     len: u64,
-    idle: Mutex<Vec<File>>,
+    // The handles that no thread is using, or `None` if none is kept.
+    idle: Option<Mutex<Vec<File>>>,
 }
 
 impl fmt::Debug for OnDisk {
@@ -96,7 +101,17 @@ impl OnDisk {
     /// Opens the file at `path`.
     pub fn open(path: &Path) -> io::Result<OnDisk> {
         let file = File::open(path)?;
-        Ok(OnDisk { path: path.to_path_buf(), len: file.metadata()?.len(), idle: Mutex::new(vec![file]) })
+        Ok(OnDisk { path: path.to_path_buf(), len: file.metadata()?.len(), idle: Some(Mutex::new(vec![file])) })
+    }
+
+    /// Returns the file at `path`, of `len` bytes, without opening it. It is opened for each read and closed after, so that
+    /// a game of many thousand files does not hold more open than a system allows.
+    pub fn closed(path: PathBuf, len: u64) -> OnDisk {
+        OnDisk { path, len, idle: None }
+    }
+
+    fn idle(&self) -> Option<MutexGuard<'_, Vec<File>>> {
+        self.idle.as_ref().map(|idle| idle.lock().unwrap_or_else(PoisonError::into_inner))
     }
 }
 
@@ -105,13 +120,15 @@ impl ReadAt for OnDisk {
         if offset.checked_add(out.len() as u64).is_none_or(|end| end > self.len) {
             return Err(io::ErrorKind::UnexpectedEof.into());
         }
-        let idle = self.idle.lock().unwrap_or_else(PoisonError::into_inner).pop();
+        let idle = self.idle().and_then(|mut idle| idle.pop());
         let file = match idle {
             Some(file) => file,
             None => File::open(&self.path)?,
         };
         fill(&file, offset, out)?;
-        self.idle.lock().unwrap_or_else(PoisonError::into_inner).push(file);
+        if let Some(mut idle) = self.idle() {
+            idle.push(file);
+        }
         Ok(())
     }
 
@@ -151,7 +168,8 @@ mod tests {
         let at = Path::new(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml");
         let bytes = std::fs::read(&at).unwrap();
         let disk = OnDisk::open(&at).unwrap();
-        let sources: [&dyn ReadAt; 2] = [&bytes, &disk];
+        let closed = OnDisk::closed(at, bytes.len() as u64);
+        let sources: [&dyn ReadAt; 3] = [&bytes, &disk, &closed];
         for source in sources {
             assert_eq!(source.len(), bytes.len() as u64);
             std::thread::scope(|threads| {

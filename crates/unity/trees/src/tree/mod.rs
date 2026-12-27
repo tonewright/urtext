@@ -14,6 +14,7 @@ pub(crate) use shape::Shape;
 const HASHED: u32 = 19;
 const NODE: usize = 24;
 const NODE_HASHED: usize = 32;
+const NAMED: &str = "m_Name";
 const ARRAY: u8 = 1;
 const ALIGNED: u32 = 0x4000;
 const BUILT_IN: u32 = 1 << 31;
@@ -27,6 +28,8 @@ pub struct Tree {
     // In the order they are stored: each is followed by those in it.
     nodes: Vec<Node>,
     names: Box<str>,
+    // The field that is the object's name.
+    named: Option<u32>,
     // The nodes as they were stored, to tell whether another file holds the same tree.
     held: Box<[u8]>,
 }
@@ -68,7 +71,7 @@ impl Tree {
     pub(crate) fn of(stored: &Stored) -> Result<Tree, Refused> {
         let Stored { count, nodes, names } = *stored;
         let names = std::str::from_utf8(names).map_err(|_| NAME)?;
-        let mut tree = Tree { nodes: Vec::with_capacity(count), names: names.into(), held: nodes.into() };
+        let mut tree = Tree { nodes: Vec::with_capacity(count), names: names.into(), named: None, held: nodes.into() };
         let (mut stated, mut open) = (Vec::with_capacity(count), Vec::<usize>::new());
         let (mut c, width) = (Cursor::new(nodes), nodes.len() / count.max(1));
         for n in 0..count {
@@ -93,7 +96,12 @@ impl Tree {
         for (n, (array, size)) in stated.into_iter().enumerate().rev() {
             (tree.nodes[n].shape, tree.nodes[n].size) = if array { (tree.array(n)?, None) } else { tree.shaped(n, size) };
         }
-        Ok(tree)
+        let named = tree.fields(0).find(|&field| tree.name_of(field) == NAMED && tree.nodes[field].shape == Shape::Text);
+        Ok(Tree { named: named.map(|field| field as u32), ..tree })
+    }
+
+    pub(crate) fn stored(&self) -> Stored<'_> {
+        Stored { count: self.nodes.len(), nodes: &self.held, names: self.names.as_bytes() }
     }
 
     pub(crate) fn is_stored(&self, stored: &Stored) -> bool {
@@ -103,6 +111,15 @@ impl Tree {
     /// The name of the objects' class (`Texture2D`).
     pub fn class(&self) -> &str {
         self.type_of(0)
+    }
+
+    /// Whether the objects state a name, as a texture does and a transform does not.
+    pub fn is_named(&self) -> bool {
+        self.named.is_some()
+    }
+
+    pub(crate) fn named(&self) -> Option<usize> {
+        self.named.map(|field| field as usize)
     }
 
     pub(crate) fn type_of(&self, node: usize) -> &str {
@@ -115,10 +132,6 @@ impl Tree {
 
     pub(crate) fn node(&self, node: usize) -> &Node {
         &self.nodes[node]
-    }
-
-    pub(crate) fn len(&self) -> usize {
-        self.nodes.len()
     }
 
     // Returns the field of `node` that follows `last`, or its first.
@@ -170,5 +183,18 @@ impl<'a> Stored<'a> {
         let (count, names) = (c.u32()? as usize, c.u32()? as usize);
         let width = if format >= HASHED { NODE_HASHED } else { NODE };
         Ok(Stored { count, nodes: c.take(count.checked_mul(width).ok_or(Refused::Short)?)?, names: c.take(names)? })
+    }
+
+    // Reads what `write` added.
+    pub(crate) fn saved(c: &mut Cursor<'a>) -> Result<Stored<'a>, Refused> {
+        let format = c.u32()?;
+        Stored::read(c, format)
+    }
+
+    // Adds the tree as a serialized file stores it, after a format that stores it so.
+    pub(crate) fn write(&self, out: &mut Vec<u8>) {
+        let format = if self.nodes.len() == self.count * NODE_HASHED { HASHED } else { HASHED - 1 };
+        out.extend([format, self.count as u32, self.names.len() as u32].map(u32::to_le_bytes).concat());
+        out.extend([self.nodes, self.names].concat());
     }
 }

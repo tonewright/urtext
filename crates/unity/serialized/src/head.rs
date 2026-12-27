@@ -22,6 +22,9 @@ pub(crate) struct Head {
 
 impl Head {
     pub(crate) fn read(source: &mut dyn Ranges) -> Result<Head, Refused> {
+        if source.len() < SMALL_HEAD as u64 {
+            return Err(Refused::Magic);
+        }
         let mut bytes = Vec::new();
         source.range(0, source.len().min(LARGE_HEAD as u64) as usize, &mut bytes)?;
         let mut c = Cursor::new(&bytes);

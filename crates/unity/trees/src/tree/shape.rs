@@ -51,7 +51,8 @@ impl Tree {
                 (if of == "string" && self.nodes[array].shape == Shape::Bytes { Shape::Text } else { Shape::Around }, None)
             }
             (Some(first), _) => {
-                let size = self.fields(n).try_fold(0u32, |size, field| size.checked_add(self.packed(field)? as u32));
+                // A field of no bytes is counted as it is passed over, so a struct with one is not passed over at once.
+                let size = self.fields(n).try_fold(0u32, |size, field| size.checked_add(self.packed(field).filter(|&size| size > 0)? as u32));
                 let refers = of.starts_with("PPtr<") && size == Some(12) && self.nodes[first].size == Some(4);
                 (if refers { Shape::Reference } else { Shape::Struct }, size)
             }

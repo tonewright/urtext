@@ -10,7 +10,7 @@ use urtext_cursor::{Cursor, Refused};
 use crate::tree::{Stored, Tree};
 
 /// Sixteen bytes by which the engine tells type trees, or scripts, apart.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Default)]
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
 pub struct Hash128(pub [u8; 16]);
 
 impl fmt::Debug for Hash128 {
@@ -20,7 +20,7 @@ impl fmt::Debug for Hash128 {
 }
 
 /// What an object is and how it was written. Objects of one kind are stored by the same tree.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[non_exhaustive]
 pub struct Kind {
     /// The number of the engine's class: 28 for `Texture2D`, 43 for `Mesh`.
@@ -32,9 +32,32 @@ pub struct Kind {
 }
 
 impl Kind {
+    /// The number of bytes of a kind that is saved.
+    #[doc(hidden)]
+    pub const SIZE: usize = 4 + 1 + 16 + 16;
+
     /// Creates the kind of an object that has no script.
     pub fn new(class: i32, hash: Hash128) -> Kind {
         Kind { class, script: None, hash }
+    }
+
+    /// Returns the kind as bytes to save.
+    #[doc(hidden)]
+    pub fn to_bytes(&self) -> [u8; Kind::SIZE] {
+        let mut bytes = [0; Kind::SIZE];
+        bytes[..4].copy_from_slice(&self.class.to_le_bytes());
+        bytes[4] = self.script.is_some().into();
+        bytes[5..21].copy_from_slice(&self.script.unwrap_or_default().0);
+        bytes[21..].copy_from_slice(&self.hash.0);
+        bytes
+    }
+
+    /// Returns the kind that [`Kind::to_bytes`] gave.
+    #[doc(hidden)]
+    pub fn from_bytes(bytes: &[u8; Kind::SIZE]) -> Kind {
+        let (class, rest) = bytes.split_first_chunk().expect("holds 37 bytes");
+        let hash = |at: usize| Hash128(*rest[at..].first_chunk().expect("holds 33 bytes more"));
+        Kind { class: i32::from_le_bytes(*class), script: Some(hash(1)).filter(|_| rest[0] != 0), hash: hash(17) }
     }
 
     /// Returns the kind for an object of `script`.
@@ -59,7 +82,7 @@ impl fmt::Debug for Trees {
 }
 
 impl Trees {
-    fn held(&self) -> RwLockReadGuard<'_, HashMap<Kind, Arc<Tree>>> {
+    pub(crate) fn held(&self) -> RwLockReadGuard<'_, HashMap<Kind, Arc<Tree>>> {
         self.kept.read().unwrap_or_else(PoisonError::into_inner)
     }
 

@@ -20,17 +20,24 @@ pub struct Archive {
     pub list_last: bool,
     /// Whether it is padded where its version need not be: after the head in version 6, after the list in others.
     pub padded: bool,
+    /// Whether the list names the last file first.
+    pub backwards: bool,
     /// Its files: the name and the bytes of each. A name without a dot is that of a serialized file.
     pub files: Vec<(&'static str, Vec<u8>)>,
 }
 
 impl Default for Archive {
     fn default() -> Self {
-        Archive { version: 7, packing: Some(Packing::Lz4), raw: Vec::new(), block: 1 << 17, list_last: false, padded: true, files: Vec::new() }
+        Archive { version: 7, packing: Some(Packing::Lz4), raw: Vec::new(), block: 1 << 17, list_last: false, padded: true, backwards: false, files: Vec::new() }
     }
 }
 
 impl Archive {
+    /// Returns an archive with `files`, packed in LZ4.
+    pub fn of(files: Vec<(&'static str, Vec<u8>)>) -> Archive {
+        Archive { files, ..Archive::default() }
+    }
+
     /// Returns an archive with the file of [`Serialized::hats`], and one of the bytes `data`.
     pub fn hats(packing: Option<Packing>, data: &[u8]) -> Archive {
         Archive { packing, block: 256, files: vec![("CAB-1", Serialized::hats(21).bytes()), ("CAB-1.resS", data.to_vec())], ..Archive::default() }
@@ -62,12 +69,15 @@ impl Archive {
         }
         list.extend((self.files.len() as u32).to_be_bytes());
         let mut at = 0u64;
-        for (name, bytes) in &self.files {
-            list.extend([at.to_be_bytes(), (bytes.len() as u64).to_be_bytes()].concat());
-            list.extend(if name.contains('.') { 0u32 } else { 4 }.to_be_bytes());
-            list.extend([name.as_bytes(), &[0]].concat());
+        let mut files: Vec<_> = self.files.iter().map(|(name, bytes)| {
+            let file = [&at.to_be_bytes()[..], &(bytes.len() as u64).to_be_bytes(), &if name.contains('.') { 0u32 } else { 4 }.to_be_bytes(), name.as_bytes(), &[0]].concat();
             at += bytes.len() as u64;
+            file
+        }).collect();
+        if self.backwards {
+            files.reverse();
         }
+        list.extend(files.concat());
         let (size, list) = (list.len() as u32, pack(&list));
         let blocks: Vec<u8> = blocks.into_iter().flat_map(|block| block.2).collect();
         let padded_list = self.padded && self.version > 6;

@@ -1,6 +1,6 @@
 # Design
 
-**Status:** built, 2026-12-26. What Urtext leaves to the program that uses it, and the choices behind its interface and its readers.
+**Status:** built, 2026-12-27. What Urtext leaves to the program that uses it, and the choices behind its interface and its readers.
 
 The name is a musical one: an urtext edition gives a score as its composer wrote it.
 
@@ -35,6 +35,28 @@ because only the host knows which threads to use and whether files may be opened
 `Opened::load` reads the objects. `Streams` reads pixels and vertices only when they are asked for, because most
 programs that open a texture want its small mips or none.
 
+**A Unity game is indexed one file at a time.** Unity names an object by a file and a number, and nothing in a game
+lists them. So `Indexer::page` lists what one file holds, on whichever thread the host likes, and `Indexer::game` puts
+the pages together. The host says which classes it wants listed, as a game has a hundred objects for each asset that
+someone looks for. Every other object still opens by its file and number.
+
+**A page is the unit of saving.** The host keeps each page's bytes beside the size and time of its file, and after an
+update reads only the files that changed. One saved index for the whole game would have to be written anew each time.
+The type trees are saved apart, as they belong to the game and not to one file.
+
+**A page never depends on which thread was first.** An asset's name is read by a type tree, which may lie in a file that
+is read later. A page therefore notes the kinds whose trees it lacked, and `Indexer::is_current` tells the host to read
+that file again once the tree is known. A host that starts with the files outside the scrambled archives, where such
+games keep their trees, reads almost none twice.
+
+**Files of one name are all listed.** An update, or a game that packs a file twice, leaves several, and nothing in them
+says which one the engine uses. The host puts them in order. `Game::follow` takes the last that holds the object, unless
+the same archive has one, and says how many there were.
+
+**A thread's `Worker` keeps the last files and archives it opened.** Many references lead to one file: a model to its
+materials, and those to a few textures. Reading a file again for each would cost its size times the number of
+references. It keeps 16 of each, and those of one game only: two versions of a game can number their files alike.
+
 **A reader takes an `Object`**, a reference to one object of a package, and returns `None` if it is of another class.
 Taking a header and bytes separately would let a host pair one package with another's bytes.
 
@@ -63,6 +85,17 @@ could cost its size many times over.
 **An index stays small.** Most of a large game's index is text, so an archive's paths are kept in one string. Entries
 stay as the file's bytes and are decoded when they are asked for. A map from path to entry would be simpler and use much
 more memory.
+
+The pages of a Unity game work in the same way. A page is one run of bytes, checked once when it is made or loaded, and
+is saved as it is. File names would take most of its space, so it keeps a hash of each, and the name is compared when
+the file is opened.
+
+**The index reads ahead.** A game can have a million small archives one after another, and only the start of each is
+read. On such a game, windows of 64 KB made a tenth of the calls to the system that reading each part alone did, and
+read no more bytes.
+
+**What overlaps is refused, and the rest is read in the order it is stored.** A small file can name the same large block
+for every object or file in it, or go back and forth between two. Each step would then decode a whole block.
 
 **Paks and IoStore containers have separate readers under one table of paths.** They share decryption, filtering and
 decompression. One type for both would not fit: a container finds a chunk by its number, without a path, and a pak

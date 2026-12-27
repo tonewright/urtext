@@ -6,13 +6,13 @@ use urtext_cursor::{Cursor, Refused};
 use crate::tree::{Shape, Tree};
 
 // The empty values that an object of any size may hold.
-const EMPTY: usize = 1024;
+pub(crate) const EMPTY: usize = 1024;
 
 impl Tree {
     // Checks an object from its first byte to its last.
     pub(crate) fn check(&self, bytes: &[u8]) -> Result<(), Refused> {
         let mut c = Cursor::new(bytes);
-        self.pass(0, &mut c, &mut (bytes.len() + self.len() + EMPTY))?;
+        self.pass(0, &mut c, &mut (bytes.len() + EMPTY))?;
         if c.left() > 0 { Err(Refused::Malformed("an object's length")) } else { Ok(()) }
     }
 

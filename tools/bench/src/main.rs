@@ -2,22 +2,28 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! Measures what Urtext's readers cost. Without arguments it reads files made in memory. With folders of paks or
-//! containers it opens them, reads their files, textures or meshes, as `docs/BENCHMARKS.md` describes.
+//! containers it opens them, reads their files, textures or meshes, as `docs/BENCHMARKS.md` describes. With the folder of
+//! a Unity game it indexes the assets.
 
 #![allow(unsafe_code)]
 
 mod asked;
+mod assets;
 mod folder;
 mod made;
 mod meshes;
 mod peak;
 
+use std::time::Instant;
+
 use asked::{Asked, Work};
 
 const USAGE: &str = "usage: bench
        bench open|extract|textures|meshes|digest [options] <folder or @file>...
+       bench index [--tables <file>] [--paths] [--threads <n>] [--passes <n>] <folder of a Unity game>...
 
 Without arguments it times files made in memory. With a folder it uses one thread unless `--threads` says more.
+`index` takes the tables of a game that scrambled its archives, and with `--paths` also lists assets by path.
 
   --every <n>              read every nth package, sorted by path
   --passes <n>             how many times to repeat the work; default: 5
@@ -31,15 +37,24 @@ fn main() {
     if matches!(&words[0][..], "help" | "--help" | "-h") {
         return println!("{USAGE}\n{}", given::OPTIONS);
     }
-    let done = Asked::of(words).and_then(|asked| match asked.work {
-        Work::Open => folder::open(&asked),
-        Work::Extract | Work::Textures | Work::Meshes => folder::read(&asked),
-        Work::Digest => folder::digest(&asked),
-    });
+    let done = if words[0] == "index" { assets::index(words.into_iter().skip(1)) } else { unreal(words) };
     if let Err(why) = done {
         eprintln!("{why}\n\n{USAGE}\n{}", given::OPTIONS);
         std::process::exit(2);
     }
+}
+
+fn unreal(words: Vec<String>) -> Result<(), String> {
+    let asked = Asked::of(words)?;
+    match asked.work {
+        Work::Open => folder::open(&asked),
+        Work::Extract | Work::Textures | Work::Meshes => folder::read(&asked),
+        Work::Digest => folder::digest(&asked),
+    }
+}
+
+fn passed(from: Instant) -> f64 {
+    from.elapsed().as_secs_f64() * 1e3
 }
 
 fn told(work: &str, mut times: Vec<f64>, held: &str) {

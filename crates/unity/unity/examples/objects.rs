@@ -12,7 +12,8 @@
 use std::error::Error;
 use std::path::Path;
 
-use urtext_unity::{archives, Contents, OnDisk, Ranges, Refused, ScrambleTables, SerializedFile, Trees, Unpacker, Value};
+use urtext_unity::files::{archives, Contents, Ranges, SerializedFile, Unpacker};
+use urtext_unity::{OnDisk, Refused, ScrambleTables, Trees, Value};
 
 const SHOWN: usize = 8;
 
@@ -23,11 +24,11 @@ fn main() -> Result<(), Box<dyn Error>> {
     let (disk, trees) = (OnDisk::open(Path::new(&path))?, Trees::default());
     let tables = std::env::var_os("URTEXT_TABLES").map(std::fs::read_to_string).transpose()?;
     let tables = tables.map(|text| text.parse::<ScrambleTables>()).transpose()?;
-    let archives = match archives(&disk, tables.as_ref()) {
+    let mut unpacker = Unpacker::default();
+    let archives = match archives(&disk, tables.as_ref(), &mut unpacker) {
         Err(Refused::Magic) => return objects(&mut &disk, &trees, id),
         archives => archives?,
     };
-    let mut unpacker = Unpacker::default();
     for archive in &archives {
         let mut contents = Contents::new(archive, &disk, &mut unpacker);
         for entry in archive.entries() {

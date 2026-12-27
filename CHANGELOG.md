@@ -38,4 +38,4 @@ and the codecs an archive names from `urtext-blocks` to `urtext-index`.
 
 ## 0.1.0
 
-The first release. The [README](README.md#what-it-reads) says what it reads.
+The first release. The [README](README.md#formats) says what it reads.

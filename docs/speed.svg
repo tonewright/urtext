@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1040" height="316" viewBox="0 0 1040 316" role="img" aria-labelledby="title description">
+<title id="title">Time to read a twelfth of one game's character packages on one thread</title>
+<desc id="description">Seconds. Extract packages: Urtext 3.9, CUE4Parse 6.9. Read every mip: Urtext 3.9, CUE4Parse 7.9. Decode meshes: Urtext 0.68, CUE4Parse 3.3.</desc>
+<rect width="1040" height="316" rx="14" fill="#f8fafc"/>
+<g font-family="Segoe UI, Arial, sans-serif">
+<text x="28" y="40" text-anchor="start" font-size="22" fill="#162638" font-weight="700">A twelfth of one game's character packages, one thread</text>
+<text x="28" y="68" text-anchor="start" font-size="16" fill="#485e72" font-weight="400">Time in seconds, lower is better</text>
+<rect x="740" y="25" width="16" height="16" rx="3" fill="#2855ad"/>
+<text x="764" y="39" text-anchor="start" font-size="17" fill="#162638" font-weight="600">Urtext</text>
+<rect x="860" y="25" width="16" height="16" rx="3" fill="#bb491a"/>
+<text x="884" y="39" text-anchor="start" font-size="17" fill="#162638" font-weight="600">CUE4Parse</text>
+<path d="M150 100V296" stroke="#8192a3"/>
+<text x="28" y="130" text-anchor="start" font-size="18" fill="#162638" font-weight="600">Extract</text>
+<text x="28" y="149" text-anchor="start" font-size="15" fill="#485e72" font-weight="400">packages</text>
+<path d="M150 112h371.2q4 0 4 4v10q0 4 -4 4h-371.2z" fill="#2855ad"/>
+<text x="535.2" y="126" text-anchor="start" font-size="15" fill="#162638" font-weight="600">3.9 s</text>
+<path d="M150 133h659.8q4 0 4 4v10q0 4 -4 4h-659.8z" fill="#bb491a"/>
+<text x="823.8" y="147" text-anchor="start" font-size="15" fill="#162638" font-weight="400">6.9 s</text>
+<text x="28" y="194" text-anchor="start" font-size="18" fill="#162638" font-weight="600">Read</text>
+<text x="28" y="213" text-anchor="start" font-size="15" fill="#485e72" font-weight="400">every mip</text>
+<path d="M150 176h371.2q4 0 4 4v10q0 4 -4 4h-371.2z" fill="#2855ad"/>
+<text x="535.2" y="190" text-anchor="start" font-size="15" fill="#162638" font-weight="600">3.9 s</text>
+<path d="M150 197h756q4 0 4 4v10q0 4 -4 4h-756z" fill="#bb491a"/>
+<text x="920" y="211" text-anchor="start" font-size="15" fill="#162638" font-weight="400">7.9 s</text>
+<text x="28" y="258" text-anchor="start" font-size="18" fill="#162638" font-weight="600">Decode</text>
+<text x="28" y="277" text-anchor="start" font-size="15" fill="#485e72" font-weight="400">meshes</text>
+<path d="M150 240h61.8q4 0 4 4v10q0 4 -4 4h-61.8z" fill="#2855ad"/>
+<text x="225.8" y="254" text-anchor="start" font-size="15" fill="#162638" font-weight="600">0.68 s</text>
+<path d="M150 261h313.5q4 0 4 4v10q0 4 -4 4h-313.5z" fill="#bb491a"/>
+<text x="477.5" y="275" text-anchor="start" font-size="15" fill="#162638" font-weight="400">3.3 s</text>
+</g>
+</svg>

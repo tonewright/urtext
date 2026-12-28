@@ -13,7 +13,7 @@ mod pak;
 mod seeds;
 mod unity;
 
-pub use codecs::{bc7, blocks, kraken, runs};
+pub use codecs::{bc7, blocks, crunched, kraken, runs};
 pub use container::container;
 pub use packages::{bundle, library, mappings, package, shader};
 pub use pak::pak;
@@ -24,7 +24,7 @@ pub use unity::{archive, layouts, model, page, scrambled, serialized, skeleton, 
 pub type Reader = fn(&[u8]) -> bool;
 
 /// Every reader, with the name of its fuzz target.
-pub const READERS: [(&str, Reader); 19] = [("kraken", kraken), ("runs", runs), ("blocks", blocks), ("bc7", bc7), ("pak", pak), ("container", container), ("package", package), ("bundle", bundle), ("mappings", mappings), ("library", library), ("shader", shader), ("archive", archive), ("scrambled", scrambled), ("serialized", serialized), ("page", page), ("trees", trees), ("layouts", layouts), ("model", model), ("skeleton", skeleton)];
+pub const READERS: [(&str, Reader); 20] = [("kraken", kraken), ("runs", runs), ("blocks", blocks), ("bc7", bc7), ("crunched", crunched), ("pak", pak), ("container", container), ("package", package), ("bundle", bundle), ("mappings", mappings), ("library", library), ("shader", shader), ("archive", archive), ("scrambled", scrambled), ("serialized", serialized), ("page", page), ("trees", trees), ("layouts", layouts), ("model", model), ("skeleton", skeleton)];
 
 /// Returns two files as one input: a byte of `flags`, the size of `first` in 4 bytes, then both files.
 pub fn joined(flags: u8, first: &[u8], second: &[u8]) -> Vec<u8> {

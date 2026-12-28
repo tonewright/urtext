@@ -2,7 +2,7 @@
 name = "urtext-assets"
 version.workspace = true
 edition.workspace = true
-description = "Unity's assets read from their fields: meshes, and the renderers that draw them"
+description = "Unity's assets read from their fields: meshes, the renderers that draw them, and textures"
 license.workspace = true
 repository.workspace = true
 rust-version.workspace = true
@@ -11,12 +11,16 @@ publish.workspace = true
 [dependencies]
 # Hashes the paths of bones, by which a mesh names them.
 crc32fast.workspace = true
+# Unpacks the pixels of a texture that Crunch packed.
+crunch.workspace = true
 # Says why an asset is refused.
 urtext-cursor.workspace = true
 # The fields of an object, each with its name.
 urtext-trees.workspace = true
 
 [dev-dependencies]
+# Packs the textures that its tests unpack.
+crunch-fixtures.workspace = true
 # Makes the objects its tests read.
 urtext-unity-fixtures.workspace = true
 

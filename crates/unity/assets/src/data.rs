@@ -35,4 +35,15 @@ impl<'v> Data<'v> {
         let end = at.checked_add(size.into()).filter(|_| held.is_empty()).ok_or(Refused::Malformed(STREAM))?;
         Ok(Data::Streamed { path: within(STREAM, stream.text("path"))?, range: at..end })
     }
+
+    // Without the first `size` bytes, or `None` if there are fewer.
+    pub(crate) fn after(&self, size: usize) -> Option<Data<'v>> {
+        Some(match self {
+            Data::Held(bytes) => Data::Held(bytes.get(size..)?),
+            Data::Streamed { path, range } => {
+                let start = range.start.checked_add(size as u64).filter(|&start| start <= range.end)?;
+                Data::Streamed { path, range: start..range.end }
+            }
+        })
+    }
 }

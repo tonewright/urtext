@@ -5,6 +5,7 @@ use std::hint::black_box;
 use std::time::Instant;
 
 use bc7prep::{Decoder, Header as Rearranged, MODES};
+use crunch_fixtures::Packed;
 use urtext_packages::{Departures, Header, Package, Texture};
 use urtext_pak::{All, Extractor, Keys, Pak};
 use urtext_unreal_fixtures::{header_len, package, pak, texture, Bulk, Export, File, KEY};
@@ -30,6 +31,9 @@ pub fn measure() {
     let (header, payload) = rearranged();
     let (mut decoder, mut blocks) = (Decoder::default(), Vec::new());
     rate("undo BC7Prep on a mip", header.blocks() * 16, || decoder.decode(&header, &payload, &mut blocks).expect("decodes"));
+
+    let packed = Packed::patterned(2048, 2048, true, 1).bytes();
+    rate("unpack a texture packed by Crunch", 2048 * 2048, || crunch::Texture::open(&packed).expect("opens").level(0, &mut blocks).expect("is there").expect("unpacks"));
 
     let data = texture(false, None, &[(64, Bulk::Inline(vec![0; 4096]))], false, header_len(1));
     let (uasset, uexp) = package(&[Export { class: -1, outer: 0, name: "T_Skin", flags: 0, data }], 1, 522, None);

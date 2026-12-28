@@ -23,6 +23,8 @@ version = "0.1.0"
 dependencies = [
  "bc7prep",
  "crc32fast",
+ "crunch",
+ "crunch-fixtures",
  "given",
  "urtext-packages",
  "urtext-pak",
@@ -88,6 +90,17 @@ checksum = "fd9ae8fcb3ea71b0b26338b4ffb13006bb175de8fd07921089a906ce7e5e6945"
 dependencies = [
  "cfg-if",
 ]
+
+[[package]]
+name = "crunch"
+version = "0.1.0"
+dependencies = [
+ "crunch-fixtures",
+]
+
+[[package]]
+name = "crunch-fixtures"
+version = "0.1.0"
 
 [[package]]
 name = "crypto-common"
@@ -219,6 +232,8 @@ name = "spoilt"
 version = "0.1.0"
 dependencies = [
  "bc7prep",
+ "crunch",
+ "crunch-fixtures",
  "kraken",
  "kraken-fixtures",
  "urtext-blocks",
@@ -264,6 +279,8 @@ name = "urtext-assets"
 version = "0.1.0"
 dependencies = [
  "crc32fast",
+ "crunch",
+ "crunch-fixtures",
  "urtext-cursor",
  "urtext-trees",
  "urtext-unity-fixtures",

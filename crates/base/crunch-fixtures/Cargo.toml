@@ -1,0 +1,12 @@
+[package]
+name = "crunch-fixtures"
+version.workspace = true
+edition.workspace = true
+description = "Textures packed as by Crunch in memory for tests"
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true

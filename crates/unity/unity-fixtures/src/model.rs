@@ -161,6 +161,31 @@ pub const MODEL: &str = "43 2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b Mesh
   m_Father: PPtr<Transform>
     m_FileID: int
     m_PathID: SInt64
+28 1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c Texture2D
+  m_Name: string
+    Array: Array, aligned
+      size: int
+      data: char
+  m_Width: int
+  m_Height: int
+  m_TextureFormat: int
+  m_MipCount: int
+  m_ImageCount: int
+  m_ColorSpace: int
+  m_PlatformBlob: vector
+    Array: Array, aligned
+      size: int
+      data: UInt8
+  image data: TypelessData, array, aligned
+    size: int
+    data: UInt8
+  m_StreamData: StreamingInfo
+    offset: unsigned int
+    size: unsigned int
+    path: string
+      Array: Array, aligned
+        size: int
+        data: char
 1 01010101010101010101010101010101 GameObject
   m_Name: string
     Array: Array, aligned
@@ -200,6 +225,25 @@ pub struct MadeMesh {
     pub compressed: u32,
     /// The offset, the size and the file of the vertices, if they lie elsewhere.
     pub stream: (u32, u32, &'static str),
+}
+
+/// A texture, class 28.
+#[derive(Clone, Debug)]
+pub struct MadeTexture {
+    /// The width and height in pixels.
+    pub size: (u32, u32),
+    /// The number of its format.
+    pub format: u32,
+    /// The number of its levels.
+    pub levels: u32,
+    /// The number of its images.
+    pub images: u32,
+    /// The number of its colour space.
+    pub space: u32,
+    /// How a console lays out its pixels.
+    pub console: Vec<u8>,
+    /// Its pixels.
+    pub data: Vec<u8>,
 }
 
 #[derive(Default)]
@@ -254,6 +298,22 @@ impl MadeMesh {
         out.word(self.wide.into()).bytes(&self.indices);
         out.word(self.vertices).array(&self.channels, |out, channel| _ = out.put(channel)).bytes(&self.data);
         out.word(self.compressed).word(self.stream.0).word(self.stream.1).bytes(self.stream.2);
+        out.0
+    }
+}
+
+impl Default for MadeTexture {
+    fn default() -> Self {
+        MadeTexture { size: (1, 1), format: 4, levels: 1, images: 1, space: 0, console: Vec::new(), data: Vec::new() }
+    }
+}
+
+impl MadeTexture {
+    /// Returns the object's bytes. Its name is `Felt`.
+    pub fn bytes(&self) -> Vec<u8> {
+        let mut out = Out::default();
+        out.bytes("Felt").word(self.size.0).word(self.size.1).word(self.format).word(self.levels);
+        out.word(self.images).word(self.space).bytes(&self.console).bytes(&self.data).word(0).word(0).bytes("");
         out.0
     }
 }

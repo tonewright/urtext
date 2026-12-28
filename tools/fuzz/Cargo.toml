@@ -150,3 +150,10 @@ path = "targets/skeleton.rs"
 test = false
 doc = false
 bench = false
+
+[[bin]]
+name = "crunched"
+path = "targets/crunched.rs"
+test = false
+doc = false
+bench = false

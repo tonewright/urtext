@@ -22,6 +22,9 @@ urtext-packages.workspace = true
 urtext-pak.workspace = true
 # Makes those files.
 urtext-unreal-fixtures.workspace = true
+# The decoder of Crunch, and what packs a texture for it.
+crunch.workspace = true
+crunch-fixtures.workspace = true
 
 [lints]
 workspace = true

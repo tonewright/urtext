@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+mod texture;
+
 use urtext_cursor::Refused;
 use urtext_trees::{Struct, Tree, Trees};
 use urtext_unity_fixtures::{game_object, skinned_renderer, transform, MadeMesh, MODEL};

@@ -16,7 +16,7 @@ mod tree;
 
 pub use archive::Archive;
 pub use bundle::{bundle, BUNDLE};
-pub use model::{game_object, scene, skinned_renderer, transform, MadeMesh, MODEL};
+pub use model::{game_object, scene, skinned_renderer, transform, MadeMesh, MadeTexture, MODEL};
 pub use object::{object, OBJECT};
 pub use scrambled::{scrambled, tables};
 pub use serialized::{Serialized, Typed};

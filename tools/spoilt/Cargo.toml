@@ -11,9 +11,11 @@ publish.workspace = true
 [dependencies]
 # The decoders.
 bc7prep.workspace = true
+crunch.workspace = true
 kraken.workspace = true
 urtext-blocks.workspace = true
 # Makes valid blocks.
+crunch-fixtures.workspace = true
 kraken-fixtures.workspace = true
 # The readers of Unreal's files.
 urtext-packages.workspace = true

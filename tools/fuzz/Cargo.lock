@@ -82,6 +82,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "crunch"
+version = "0.1.0"
+
+[[package]]
+name = "crunch-fixtures"
+version = "0.1.0"
+
+[[package]]
 name = "crypto-common"
 version = "0.2.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -211,6 +219,8 @@ name = "spoilt"
 version = "0.1.0"
 dependencies = [
  "bc7prep",
+ "crunch",
+ "crunch-fixtures",
  "kraken",
  "kraken-fixtures",
  "urtext-blocks",
@@ -246,6 +256,7 @@ name = "urtext-assets"
 version = "0.1.0"
 dependencies = [
  "crc32fast",
+ "crunch",
  "urtext-cursor",
  "urtext-trees",
 ]

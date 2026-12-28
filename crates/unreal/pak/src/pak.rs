@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use std::fmt;
-use crate::footer::{Footer, Method};
+use crate::footer::{Footer, Method, SHA1};
 use crate::{PakDepartures, Entry, Keep, Key, Keys};
 use read_at::ReadAt;
 use urtext_cursor::{Cursor, Refused};
@@ -95,15 +95,17 @@ impl Pak {
     }
 
     fn list(&mut self, source: &dyn ReadAt, c: &mut Cursor, mount: &str, lock: Option<&Key>, bare: bool, keep: &dyn Keep) -> Result<(), Refused> {
+        // The count of files, and the seed of the hashes of their paths.
         c.skip(4 + 8)?;
         if c.bool()? {
-            c.skip(8 + 8 + 20)?;
+            // The place and the hash of an index of those hashes.
+            c.skip(8 + 8 + SHA1)?;
         }
         if !c.bool()? {
             return Err(Refused::unsupported("a pak with no directory index"));
         }
         let directory = (c.u64()?, c.u64()?);
-        c.skip(20)?;
+        c.skip(SHA1)?;
         self.encoded = c.elements(1)?.1.to_vec();
         for _ in 0..c.count()? {
             if self.departures.bits_reordered {

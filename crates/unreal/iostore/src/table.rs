@@ -166,10 +166,15 @@ fn signatures(source: &dyn ReadAt, at: u64, blocks: u32) -> Result<u64, Refused>
     }
     source.read_at(at, &mut len)?;
     let len = u64::from(u32::from_le_bytes(len));
+    // The length, two signatures of it, and a SHA-1 of each block.
     Ok(4 + 2 * len + 20 * u64::from(blocks))
 }
 
+const FNV_BASIS: u64 = 0xcbf2_9ce4_8422_2325;
+const FNV_PRIME: u64 = 0x0000_0100_0000_01b3;
+
+// The 64-bit FNV-1 hash.
 fn hashed(id: &[u8; ID], seed: u64) -> u64 {
-    let from = if seed == 0 { 0xcbf2_9ce4_8422_2325 } else { seed };
-    id.iter().fold(from, |hash, &byte| hash.wrapping_mul(0x0000_0100_0000_01b3) ^ u64::from(byte))
+    let from = if seed == 0 { FNV_BASIS } else { seed };
+    id.iter().fold(from, |hash, &byte| hash.wrapping_mul(FNV_PRIME) ^ u64::from(byte))
 }

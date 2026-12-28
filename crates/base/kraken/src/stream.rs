@@ -7,6 +7,9 @@ use crate::copies::NEAREST;
 use crate::entropy::{self, Head};
 use crate::{check, Res};
 
+// The most streams that are read at once: those of the literals of Leviathan.
+pub(crate) const MOST_STREAMS: usize = 16;
+
 #[derive(Clone, Copy, Default)]
 pub(crate) struct Stream {
     scratch: bool,
@@ -80,7 +83,7 @@ impl<'a, 's> Reading<'a, 's> {
     pub(crate) fn streams(&mut self, into: &mut [Stream], bound: usize) -> Res<()> {
         let rest = &mut self.scratch[self.used..];
         let (out, nested) = rest.split_at_mut(bound.min(rest.len()));
-        let mut lens = [0; 16];
+        let mut lens = [0; MOST_STREAMS];
         let lens = &mut lens[..into.len()];
         self.src += entropy::arrays(self.input, self.src, self.end, out, lens, nested, 0)?;
         for (stream, &mut len) in into.iter_mut().zip(lens) {

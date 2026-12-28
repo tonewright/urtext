@@ -24,6 +24,8 @@
 .DS_Store
 Thumbs.db
 
-# The other half of the benchmark, built
+# The other halves of the benchmark, built
+/tools/bench/animestudio/bin/
+/tools/bench/animestudio/obj/
 /tools/bench/cue4parse/bin/
 /tools/bench/cue4parse/obj/

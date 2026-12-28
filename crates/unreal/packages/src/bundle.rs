@@ -18,6 +18,11 @@ const SERIALIZE: u32 = 1;
 // Unreal 4's header is 64 bytes and its names follow at once, so the word at byte 24, their offset, is 64. In Unreal 5
 // that word is an offset past the names. There is at least one name, so it is 71 or more.
 const FOUR: u32 = 64;
+// Unreal 5 has its header's size at the first. Unreal 4 has the place of its names at the second, which tells the two apart,
+// and at the third the place and the size of its graph, which ends the header.
+const SIZE_AT: usize = 4;
+const NAMES_AT: usize = 24;
+const GRAPH_AT: usize = 52;
 // The header version of 5.8. The next, of Unreal 6, places payloads after the exports.
 const NEWEST: u32 = 3;
 
@@ -47,13 +52,13 @@ impl<'a> Header<'a> {
     /// Returns the size in bytes of a container package's header, given its first [`Header::STARTS`] bytes.
     pub fn header_len(start: &[u8]) -> Result<u64, Refused> {
         let mut c = Cursor::new(start);
-        c.seek(4)?;
+        c.seek(SIZE_AT)?;
         let five = c.u32()?;
-        c.seek(24)?;
+        c.seek(NAMES_AT)?;
         if c.u32()? != FOUR {
             return Ok(five.into());
         }
-        c.seek(52)?;
+        c.seek(GRAPH_AT)?;
         Ok(u64::from(c.u32()?) + u64::from(c.u32()?))
     }
 
@@ -65,7 +70,7 @@ impl<'a> Header<'a> {
     /// version is [`Departures::unstated`] or, if that is not set, what the header's layout allows.
     pub fn in_container(bytes: &'a [u8], shared: Shared<'a>, departures: &'a Departures) -> Result<Header<'a>, Refused> {
         let mut c = Cursor::new(bytes);
-        c.seek(24)?;
+        c.seek(NAMES_AT)?;
         match c.u32()? {
             FOUR => four(bytes, shared, departures),
             _ => five(bytes, shared, departures),

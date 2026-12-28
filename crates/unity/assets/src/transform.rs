@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use urtext_cursor::Refused;
-use urtext_trees::{Reference, Struct, Value};
+use urtext_trees::{Reference, Struct};
 
 use crate::fields::Needs;
 
@@ -38,16 +38,7 @@ impl Transform {
         if !matches!(object.type_name(), "Transform" | "RectTransform") {
             return Ok(None);
         }
-        let pose = Pose { rotation: numbers(object, "m_LocalRotation")?, translation: numbers(object, "m_LocalPosition")?, scale: numbers(object, "m_LocalScale")? };
+        let pose = Pose { rotation: object.vector("m_LocalRotation", ["x", "y", "z", "w"])?, translation: object.vector("m_LocalPosition", ["x", "y", "z"])?, scale: object.vector("m_LocalScale", ["x", "y", "z"])? };
         Ok(Some(Transform { object: object.reference("m_GameObject")?, parent: object.reference("m_Father")?, pose }))
     }
-}
-
-fn numbers<const N: usize>(object: &Struct, name: &'static str) -> Result<[f32; N], Refused> {
-    let (mut all, mut values) = ([0.0; N], object.part(name)?.fields());
-    for number in &mut all {
-        let Some((_, Value::Float(value))) = values.next() else { return Err(Refused::Malformed(name)) };
-        *number = value;
-    }
-    Ok(all)
 }

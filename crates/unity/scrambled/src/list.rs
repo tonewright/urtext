@@ -18,7 +18,8 @@ const FIRST: u64 = 1024;
 const LIST: usize = 48;
 const STREAMED: usize = 52;
 const NAME: usize = 0x105;
-const STEP: u64 = 4096;
+// The bytes read at a time in the zeros between two archives, which few have.
+const GAP_READ: u64 = 4096;
 
 /// Reads what each archive in `source` holds, but none of its files, and gives it to `take` with the `unpacker`. A file holds
 /// any number of archives, one after another. It stops at the first error, whether its own or one that `take` returns.
@@ -81,7 +82,7 @@ fn filled(mut source: &dyn ReadAt, mut at: u64) -> Result<Option<u64>, Refused> 
     let (len, mut step, mut bytes) = (source.len(), 1, Vec::new());
     while at < len {
         (&mut source).range(at, (len - at).min(step) as usize, &mut bytes)?;
-        step = STEP;
+        step = GAP_READ;
         if let Some(zeros) = bytes.iter().position(|&byte| byte != 0) {
             return Ok(Some(at + zeros as u64));
         }

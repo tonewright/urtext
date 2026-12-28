@@ -5,7 +5,7 @@ use read_at::ReadAt;
 use urtext_blocks::Codec;
 use urtext_cursor::{Cursor, Ranges, Refused};
 
-use crate::head::Head;
+use crate::head::{Head, ALIGNMENT};
 use crate::{Archive, Listing, Unpacker};
 
 const CODEC: u32 = 0x3f;
@@ -47,7 +47,7 @@ impl Archive {
         let listing = listing(&Listing::unpack(unpacker, codec(head.flags)?, &stored, head.list.1)?)?;
         // A flag asks for padding here, but in some versions it means encryption. The length tells.
         let first = if head.list_is_last() { end } else { list + packed };
-        let Some(first) = [first, first.next_multiple_of(16)].into_iter().find(|first| first + listing.stored() == stop) else {
+        let Some(first) = [first, first.next_multiple_of(ALIGNMENT)].into_iter().find(|first| first + listing.stored() == stop) else {
             return Err(Refused::Malformed("an archive's length"));
         };
         listing.archive(head.engine.clone(), 0, first, None)

@@ -8,7 +8,10 @@ use crate::{property, Export, Frozen, Header, Material, Object};
 use urtext_cursor::{Cursor, Refused};
 use urtext_fields::Fields;
 
+// The identity and the layout of a map, before the size of its content.
 const HEADER: usize = 40;
+// Where a parameter has its index, after its name.
+const INDEX: usize = 12;
 const NO_INDEX: i32 = -1;
 
 /// A shader map that a cooked material keeps inline, in its own bytes.
@@ -50,6 +53,7 @@ fn inline_maps(package: &Header, export: &Export, data: &[u8]) -> Result<Vec<Inl
     let resources = c.count()?;
     let names = (0..c.count()?).map(|_| {
         let name = c.named()?.into_owned();
+        // Two hashes of the name.
         c.skip(4)?;
         Ok(name)
     });
@@ -57,7 +61,9 @@ fn inline_maps(package: &Header, export: &Export, data: &[u8]) -> Result<Vec<Inl
     if c.count()? != resources {
         return Err(Refused::Malformed("the count of a material's shader maps"));
     }
+    // The feature level and the quality follow each place.
     let located: Vec<usize> = (0..resources).map(|_| Ok((c.u32()? as usize, c.skip(2)?).0)).collect::<Result<_, Refused>>()?;
+    // Not needed, and not looked into.
     c.skip(8)?;
     let base = c.at();
     let mut starts: Vec<usize> = located.iter().map(|offset| base + offset).collect();
@@ -79,8 +85,10 @@ fn map(data: &[u8], at: Range<usize>, names: &[String], frozen: &Frozen) -> Resu
     let size = c.u32()? as usize;
     let content = c.take(size)?;
     let (vtables, scripts) = (c.u32()?, c.u32()?);
+    // The count of a third kind of patch.
     c.skip(4)?;
     for _ in 0..vtables {
+        // The hash of a type's name.
         c.skip(8)?;
         let patches = c.u32()? as usize;
         c.skip(patches.checked_mul(8).ok_or(Refused::Short)?)?;
@@ -105,13 +113,14 @@ fn textures(content: &[u8], spelled: &[Cow<str>], patched: &[(usize, usize)], fr
     if count == 0 {
         return Ok(Vec::new());
     }
+    // The lowest bit says that it is frozen, and the others how far from here it points.
     let first = (pointer & 1 == 1).then(|| frozen.textures as i64 + (pointer >> 1)).and_then(|first| usize::try_from(first).ok());
     let first = first.ok_or(Refused::Malformed("a frozen array's pointer"))?;
     let count = usize::try_from(count).map_err(|_| Refused::Malformed("a frozen array's count"))?;
     (0..count)
         .map(|k| {
             let at = first + k * frozen.entry;
-            c.seek(at + 12)?;
+            c.seek(at + INDEX)?;
             if c.i32()? != NO_INDEX {
                 return Err(Refused::Malformed("a texture parameter's index"));
             }

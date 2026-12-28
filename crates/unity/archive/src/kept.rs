@@ -8,7 +8,8 @@ use urtext_cursor::Refused;
 
 // Objects that refer to each other, such as the joints of a skeleton, often lie in a few blocks by turns.
 const MOST: usize = 16;
-// A block of LZMA can be a whole archive, and is then the only one kept.
+// Room for 16 of 256 KB, twice what the engine cuts to. A block of LZMA can be a whole archive, and is then the only one
+// kept.
 const MOST_BYTES: usize = 4 << 20;
 
 // The blocks that were decoded last, the latest at the end.

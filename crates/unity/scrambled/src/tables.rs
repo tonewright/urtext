@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use std::fmt;
+use std::ops::Range;
 use std::str::FromStr;
 use std::sync::Arc;
 
@@ -16,7 +17,10 @@ const SIZE: usize = ScrambleTables::SIZE;
 const ORDERS: usize = ROUNDS * 16;
 // Only this many bytes of a list or a block are scrambled.
 const MOST: usize = 128;
-// What bytes 4 to 20 begin with once they are restored.
+// The bytes that are mixed first, and those that are mixed after them and then encrypted.
+const MARKED: Range<usize> = 4..20;
+const SEEDED: Range<usize> = 20..36;
+// What `MARKED` begins with once it is restored.
 const MARK: &[u8] = b"mhynewec";
 // Where the bytes that a block was packed into begin.
 pub(crate) const PACKED: usize = 28;
@@ -108,16 +112,16 @@ impl Tables {
     pub(crate) fn restore(&self, bytes: &mut [u8], streamed: usize) -> Option<()> {
         let len = bytes.len().min(MOST);
         let bytes = &mut bytes[..len];
-        self.mix(bytes.get_mut(4..20)?);
-        if !bytes[4..].starts_with(MARK) {
+        self.mix(bytes.get_mut(MARKED)?);
+        if !bytes[MARKED].starts_with(MARK) {
             return None;
         }
         // Too short for the other steps, and left as it is.
-        if len < 36 {
+        if len < SEEDED.end {
             return Some(());
         }
-        self.mix(&mut bytes[20..36]);
-        let (key, rest) = bytes.split_at_mut(20);
+        self.mix(&mut bytes[SEEDED]);
+        let (key, rest) = bytes.split_at_mut(SEEDED.start);
         let (block, _) = rest.split_first_chunk_mut::<16>().expect("holds 36 bytes");
         Aes128::new_from_slice(&key[..16]).expect("a key of 16 bytes").encrypt_block(block.into());
         let (seed, ways) = (block[..8].try_into().expect("8 bytes"), block[8..].try_into().expect("8 bytes"));

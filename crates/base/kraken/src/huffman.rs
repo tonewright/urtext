@@ -7,15 +7,21 @@ use crate::fetch::{byte, le16, le32, Bits};
 use crate::rice::{self, Rice};
 use crate::{check, Corrupt, Res};
 
-const BASE: [usize; 12] = [0x0, 0x0, 0x2, 0x6, 0xE, 0x1E, 0x3E, 0x7E, 0xFE, 0x1FE, 0x2FE, 0x3FE];
+// The most bits of a code. The table has a slot for each value of them.
+const LONGEST: usize = 11;
+const SLOTS: usize = 1 << LONGEST;
+const MASK: u32 = SLOTS as u32 - 1;
+// Where the symbols with codes of each length begin, and the room for all.
+const BASE: [usize; LONGEST + 1] = [0x0, 0x0, 0x2, 0x6, 0xE, 0x1E, 0x3E, 0x7E, 0xFE, 0x1FE, 0x2FE, 0x3FE];
+const ROOM: usize = 1280;
 
-pub(crate) struct Lut([u16; 2048]);
+pub(crate) struct Lut([u16; SLOTS]);
 
 pub(crate) fn decode(input: &[u8], src: usize, size: usize, dst: &mut [u8], kind: u8) -> Res<usize> {
     let end = src + size;
     let region = &input[..end];
     let mut bits = Bits::forward(region, src as isize);
-    let mut syms = [0u8; 1280];
+    let mut syms = [0u8; ROOM];
     let mut prefix = BASE;
     let count = if !bits.bit() {
         old_lengths(&mut bits, &mut syms, &mut prefix)?
@@ -31,7 +37,7 @@ pub(crate) fn decode(input: &[u8], src: usize, size: usize, dst: &mut [u8], kind
         dst.fill(syms[0]);
         return Ok(size);
     }
-    let mut lut = Lut([0; 2048]);
+    let mut lut = Lut([0; SLOTS]);
     fill(&mut lut, &prefix, &syms)?;
     if kind == 1 {
         check(end - at >= 3, "Huffman stream's split")?;
@@ -58,7 +64,7 @@ pub(crate) fn decode(input: &[u8], src: usize, size: usize, dst: &mut [u8], kind
     Ok(size)
 }
 
-fn old_lengths(bits: &mut Bits, syms: &mut [u8; 1280], prefix: &mut [usize; 12]) -> Res<i32> {
+fn old_lengths(bits: &mut Bits, syms: &mut [u8; ROOM], prefix: &mut [usize; LONGEST + 1]) -> Res<i32> {
     let mut put = |len: i32, sym: u8| -> Res<()> {
         let len = len as usize;
         let slot = prefix[len];
@@ -78,7 +84,7 @@ fn old_lengths(bits: &mut Bits, syms: &mut [u8; 1280], prefix: &mut [usize; 12])
                 bits.refill();
                 let sym = bits.take(8) as u8;
                 let len = bits.take(width) + 1;
-                check(len <= 11, "Huffman code lengths")?;
+                check(len <= LONGEST as i32, "Huffman code lengths")?;
                 put(len, sym)?;
             }
         }
@@ -110,7 +116,7 @@ fn old_lengths(bits: &mut Bits, syms: &mut [u8; 1280], prefix: &mut [usize; 12])
             let lz = bits.zeros();
             let v = bits.take(lz + forced + 1) + ((lz - 1) << forced);
             let len = (-(v & 1) ^ (v >> 1)) + ((average + 2) >> 2);
-            check((1..=11).contains(&len), "Huffman code lengths")?;
+            check((1..=LONGEST as i32).contains(&len), "Huffman code lengths")?;
             average = len + ((3 * average + 2) >> 2);
             bits.refill();
             put(len, sym as u8)?;
@@ -125,7 +131,7 @@ fn old_lengths(bits: &mut Bits, syms: &mut [u8; 1280], prefix: &mut [usize; 12])
     Ok(count)
 }
 
-fn new_lengths(bits: &mut Bits, syms: &mut [u8; 1280], prefix: &mut [usize; 12]) -> Res<i32> {
+fn new_lengths(bits: &mut Bits, syms: &mut [u8; ROOM], prefix: &mut [usize; LONGEST + 1]) -> Res<i32> {
     let forced = bits.take(2) as usize;
     let count = bits.take(8) + 1;
     let fluff = bits.fluff(count);
@@ -139,7 +145,7 @@ fn new_lengths(bits: &mut Bits, syms: &mut [u8; 1280], prefix: &mut [usize; 12])
         let v = *len as i32;
         let v = (!(v & 1) + 1) ^ (v >> 1);
         let made = v + (sum >> 2) + 1;
-        check((1..=11).contains(&made), "Huffman code lengths")?;
+        check((1..=LONGEST as i32).contains(&made), "Huffman code lengths")?;
         *len = made as u8;
         sum += v;
     }
@@ -156,20 +162,20 @@ fn new_lengths(bits: &mut Bits, syms: &mut [u8; 1280], prefix: &mut [usize; 12])
     Ok(count)
 }
 
-fn fill(lut: &mut Lut, prefix: &[usize; 12], syms: &[u8; 1280]) -> Res<()> {
+fn fill(lut: &mut Lut, prefix: &[usize; LONGEST + 1], syms: &[u8; ROOM]) -> Res<()> {
     let (mut slot, mut size) = (0usize, 1usize);
-    for len in 1..12 {
+    for len in 1..BASE.len() {
         lut.0.copy_within(0..size, size);
         size *= 2;
-        let step = 1usize << (11 - len);
+        let step = 1usize << (LONGEST - len);
         for &sym in &syms[BASE[len]..prefix[len]] {
-            check(slot + step <= 2048, "Huffman code lengths")?;
-            let at = ((slot as u16).reverse_bits() >> 5) as usize;
+            check(slot + step <= SLOTS, "Huffman code lengths")?;
+            let at = ((slot as u16).reverse_bits() >> (16 - LONGEST)) as usize;
             lut.0[at] = u16::from_be_bytes([len as u8, sym]);
             slot += step;
         }
     }
-    check(slot == 2048, "Huffman code lengths")
+    check(slot == SLOTS, "Huffman code lengths")
 }
 
 fn three(data: &[u8], src: usize, mid: usize, end: usize, dst: &mut [u8], lut: &Lut) -> Res<()> {
@@ -223,7 +229,7 @@ fn three(data: &[u8], src: usize, mid: usize, end: usize, dst: &mut [u8], lut: &
         } else {
             a_bits |= le16(data, a) << a_pos;
         }
-        let e = table[(a_bits & 0x7FF) as usize];
+        let e = table[(a_bits & MASK) as usize];
         a_pos -= (e >> 8) as i32;
         a_bits >>= e >> 8;
         dst[d] = e as u8;
@@ -241,7 +247,7 @@ fn three(data: &[u8], src: usize, mid: usize, end: usize, dst: &mut [u8], lut: &
                 c_bits |= ((le16(data, c - 2) as u16).swap_bytes() as u32) << c_pos;
                 b_bits |= le16(data, b) << b_pos;
             }
-            let e = table[(c_bits & 0x7FF) as usize];
+            let e = table[(c_bits & MASK) as usize];
             dst[d] = e as u8;
             d += 1;
             c_pos -= (e >> 8) as i32;
@@ -249,7 +255,7 @@ fn three(data: &[u8], src: usize, mid: usize, end: usize, dst: &mut [u8], lut: &
             c -= ((7 - c_pos) >> 3) as isize;
             c_pos &= 7;
             if d < stop {
-                let e = table[(b_bits & 0x7FF) as usize];
+                let e = table[(b_bits & MASK) as usize];
                 dst[d] = e as u8;
                 d += 1;
                 b_pos -= (e >> 8) as i32;
@@ -269,8 +275,8 @@ unsafe fn word(from: *const u8, at: isize) -> [u8; 8] {
 }
 
 #[inline(always)]
-fn symbol(table: &[u16; 2048], bits: &mut u64, pos: &mut i32) -> u8 {
-    let e = table[(*bits & 0x7FF) as usize];
+fn symbol(table: &[u16; SLOTS], bits: &mut u64, pos: &mut i32) -> u8 {
+    let e = table[(*bits & u64::from(MASK)) as usize];
     *bits >>= e >> 8;
     *pos -= (e >> 8) as i32;
     e as u8

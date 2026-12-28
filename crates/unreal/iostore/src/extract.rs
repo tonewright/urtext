@@ -5,11 +5,13 @@ use std::fmt;
 use read_at::ReadAt;
 use urtext_blocks::{room, Blocks};
 use urtext_cursor::Refused;
+use urtext_index::CIPHER_BLOCK;
 
 use crate::table::{Block, Table};
 use crate::Chunk;
 
 // The most bytes read in one call, and the most read and dropped between two blocks to read both in one call.
+// 4 KB more cost less than another call, and 4 MB keep a thread's buffer small. Other sizes were not measured.
 const BATCH: u64 = 4 << 20;
 const GAP: u64 = 4 << 10;
 
@@ -107,7 +109,7 @@ impl Extractor {
 }
 
 fn taken(table: &Table, block: &Block) -> u64 {
-    if table.encrypted { block.stored.next_multiple_of(16) } else { block.stored }
+    if table.encrypted { block.stored.next_multiple_of(CIPHER_BLOCK) } else { block.stored }
 }
 
 // Room for the whole range is made before the first block is read. So every block is checked first: it must decode to

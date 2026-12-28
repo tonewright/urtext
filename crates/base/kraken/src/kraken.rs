@@ -6,7 +6,7 @@
 use std::hint::select_unpredictable;
 
 use crate::copies::{Window, NEAREST};
-use crate::offsets::Distances;
+use crate::offsets::{Distances, STATED_FROM};
 use crate::stream::Reading;
 use crate::{check, Chunk, Corrupt, Res, Room};
 
@@ -62,7 +62,7 @@ impl Runs<'_> {
             recent = [offset, second, third];
             last = (offset as u32).wrapping_neg() as usize;
             let short = usize::from(command >> 2 & 0xf);
-            let n = if short == 15 { self.length()? + 14 } else { short + 2 };
+            let n = if short == 15 { self.length()? + (15 + 2 - STATED_FROM) } else { short + 2 };
             window.matched::<16>(d, last, n)?;
             d += n;
         }

@@ -29,9 +29,15 @@ use std::fmt;
 use fetch::be24;
 
 const QUANTUM: usize = 0x40000;
-const QUANTUM_LEAST: u64 = 6;
+// Two headers, of two and three bytes, and one byte to repeat.
+const QUANTUM_LEAST: u64 = 2 + 3 + 1;
+// The size in a quantum's header, of 18 bits, if the quantum is one byte repeated.
+const REPEATED: usize = (1 << 18) - 1;
 const CHUNK: usize = 0x20000;
-const SCRATCH: usize = 0x80000;
+// The flag of a chunk of runs and matches, not of one entropy stream.
+const LZ: usize = 0x800000;
+// For the streams of a chunk. One that needs more is refused, and no file tried has one.
+const SCRATCH: usize = 4 * CHUNK;
 
 /// The error for a block that was not decoded. The text names the malformed part, or says that the codec is not known.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -158,8 +164,8 @@ impl Decoder {
     fn quantum(&mut self, header: &Header, src: &[u8], at: &mut usize, window: &mut [u8], pos: usize, left: usize) -> Res<()> {
         check(src.len() >= *at + 3, "quantum header")?;
         let v = be24(src, *at as isize) as usize;
-        let size = v & 0x3FFFF;
-        if size == 0x3FFFF {
+        let size = v & REPEATED;
+        if size == REPEATED {
             check(v >> 18 == 1, "quantum header")?;
             let value = *src.get(*at + 3).ok_or(Corrupt("quantum header"))?;
             window[pos..pos + left].fill(value);
@@ -185,7 +191,7 @@ impl Decoder {
             let count = (end - pos).min(CHUNK);
             check(input.len() - src >= 4, "chunk header")?;
             let header = be24(input, src as isize) as usize;
-            let used = if header & 0x800000 == 0 {
+            let used = if header & LZ == 0 {
                 let (used, made) = entropy::bytes(input, src, input.len(), &mut window[pos..pos + count], &mut self.0.scratch, 0)?;
                 check(made == count, "chunk's size")?;
                 used

@@ -119,7 +119,7 @@ impl SkeletalMesh {
             }
             Ok(())
         })?;
-        c.skip(2)?;
+        c.skip(crate::stripped::SIZE)?;
         package.versions.pass_reals(&mut c, 7)?;
         let slots = slots(&mut c, package, true, package.versions.since(OVERLAID)?)?;
         let skeleton = skeleton::read(&mut c, package)?;
@@ -163,7 +163,7 @@ fn slot(c: &mut Cursor, package: &Header, sourced: bool, overlaid: bool) -> Resu
 }
 
 fn lod(c: &mut Cursor, package: &Header, at: u64, level: usize, [longer, coloured]: [bool; 2], [slots, bones]: [usize; 2]) -> Result<Lod, Refused> {
-    c.skip(2)?;
+    c.skip(crate::stripped::SIZE)?;
     if c.bool()? {
         return Err(Refused::unsupported("a mesh level that the cook removed"));
     }

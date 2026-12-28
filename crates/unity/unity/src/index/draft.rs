@@ -16,8 +16,10 @@ use super::{named, Page, Wanted};
 use crate::files::{each_archive, WINDOW};
 
 const ASSET_BUNDLE: i32 = 142;
-// The first bytes of an object that are read for its name.
+// The first bytes of an object that are read for its name, the first field of most classes. If it does not end in
+// them, `MORE` times as many are read, so that a name far in takes few reads.
 const FIRST: usize = 256;
+const MORE: usize = 16;
 // The files of raw data that the engine keeps beside its serialized files.
 const RAW: [&str; 2] = [".resS", ".resource"];
 
@@ -108,7 +110,7 @@ impl Draft {
         let (size, mut first) = (held.size as usize, FIRST);
         while undamaged(source.range(held.at, first.min(size), bytes))? {
             match tree.name_in(bytes) {
-                Err(Refused::Short) if first < size => first = first.saturating_mul(16),
+                Err(Refused::Short) if first < size => first = first.saturating_mul(MORE),
                 read => {
                     self.text.push_str(read.ok().flatten().unwrap_or_default());
                     break;

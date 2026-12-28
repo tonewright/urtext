@@ -6,7 +6,7 @@ use std::sync::LazyLock;
 use urtext_cursor::sealed;
 use urtext_unity::files::{archives, Archive, Contents, Ranges, SerializedFile, Unpacker};
 use urtext_unity::assets::{Attribute, Data};
-use urtext_unity::{Hash128, Indexer, Kind, Mesh, Page, ReadAt, Refused, ScrambleTables, SkinnedRenderer, Struct, Texture, Trees, Value, Wanted, Worker};
+use urtext_unity::{Hash128, Indexer, Kind, Material, Mesh, Page, ReadAt, Refused, ScrambleTables, Shader, SkinnedRenderer, Struct, Texture, Trees, Value, Wanted, Worker};
 use urtext_unity_fixtures::{tables, MODEL};
 
 const MOST: u64 = 1 << 20;
@@ -104,7 +104,7 @@ pub fn skeleton(input: &[u8]) -> bool {
     read
 }
 
-/// Runs the readers of a mesh, a texture and a skinned renderer over an object's bytes, and reads everything in what they give.
+/// Runs the readers of a mesh, a texture, a material, a shader and a skinned renderer over an object's bytes, and reads everything in what they give.
 pub fn model(input: &[u8]) -> bool {
     static TREES: LazyLock<Trees> = LazyLock::new(|| {
         let trees = Trees::default();
@@ -114,8 +114,10 @@ pub fn model(input: &[u8]) -> bool {
     let Some((&class, bytes)) = input.split_first() else { return false };
     let Some(tree) = TREES.get(&Kind::new(class.into(), Hash128([class; 16]))) else { return false };
     let Ok(object) = tree.object(bytes) else { return false };
-    if let Ok(Some(texture)) = Texture::read(&object) {
+    if let Ok(Some(mut texture)) = Texture::read(&object) {
+        // Pixels of another file are taken from the object, which has to hold them all from here on.
         let held = if let Data::Held(held) = texture.data { held } else { bytes };
+        texture.data = Data::Held(held);
         let (Ok(pixels), mut out, mut other) = (texture.pixels(held), Vec::new(), Vec::new()) else { return false };
         let last = texture.level_count.saturating_sub(1);
         let small = texture.clone().without_largest(last).expect("holds all levels");
@@ -126,19 +128,22 @@ pub fn model(input: &[u8]) -> bool {
         return (0..texture.level_count).all(|n| pixels.level(n, &mut out).is_ok_and(|level| !level.expect("is one of them").bytes.is_empty()));
     }
     let mesh = Mesh::read(&object);
-    let Ok(Some(mesh)) = mesh else { return matches!(SkinnedRenderer::read(&object), Ok(Some(_))) };
+    let Ok(Some(mesh)) = mesh else {
+        return matches!(SkinnedRenderer::read(&object), Ok(Some(_))) || matches!(Material::read(&object), Ok(Some(_))) || matches!(Shader::read(&object), Ok(Some(_)));
+    };
     mesh.sections.iter().filter_map(|section| mesh.indices(section).ok()).for_each(|indices| assert_eq!(indices.len(), indices.count()));
     mesh.shapes.iter().flat_map(|shape| &shape.frames).for_each(|frame| assert_eq!(frame.len(), frame.iter().count()));
     let held = if let Data::Held(bytes) = mesh.data { bytes } else { bytes };
     let Ok(vertices) = mesh.vertices(held) else { return false };
     let count = vertices.count();
-    for n in (0..count.min(1000)).chain([count, u32::MAX]) {
-        let attributes = [Attribute::Position, Attribute::Tangent, Attribute::Colour, Attribute::Uv(7), Attribute::Weights, Attribute::Bones];
-        for channel in attributes.into_iter().filter_map(|attribute| vertices.channel(attribute)) {
-            assert_eq!(channel.floats(n).is_some(), n < count);
-        }
-        assert!(vertices.influences(n).count() <= 4);
+    let some = || (0..count.min(1000)).chain([count, u32::MAX]);
+    let mut all = vec![[0.0; 4]; count.min(1000) as usize];
+    let attributes = [Attribute::Position, Attribute::Tangent, Attribute::Colour, Attribute::Uv(7), Attribute::Weights, Attribute::Bones];
+    for channel in attributes.into_iter().filter_map(|attribute| vertices.channel(attribute)) {
+        assert!(channel.fill(0, &mut all));
+        assert!(some().all(|n| channel.floats(n).is_some() == (n < count)));
     }
+    assert!(some().all(|n| vertices.influences(n).count() <= 4));
     true
 }
 

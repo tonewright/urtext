@@ -179,14 +179,14 @@ impl<'a> Buffers<'a> {
         let Some((rest, tail)) = self.rest else { return Ok(None) };
         let mut c = Cursor::new(rest);
         if self.skin.looked.is_none() {
-            c.skip(2 + 4)?;
+            c.skip(crate::stripped::SIZE + 4)?;
             vertices::array(&mut c, 4)?;
         }
         if tail.coloured {
             vertices::colours(&mut c, self.vertices.count())?;
         }
         if tail.cloth {
-            c.skip(2)?;
+            c.skip(crate::stripped::SIZE)?;
             vertices::array(&mut c, 0)?;
             c.list(4 * 3)?;
         }
@@ -232,13 +232,13 @@ impl Lod {
     /// vertices or indices lie outside the buffers.
     pub fn buffers<'p>(&self, bytes: &'p [u8]) -> Result<Buffers<'p>, Refused> {
         let mut c = Cursor::new(bytes);
-        c.skip(2)?;
+        c.skip(crate::stripped::SIZE)?;
         let read = match self.layout {
             Layout::Skeletal { level, finer, tail } => {
                 let index = c.u8()?;
                 let indices = vertices::array(&mut c, usize::from(index))?;
                 let vertices = vertices::read(&mut c)?;
-                c.skip(2)?;
+                c.skip(crate::stripped::SIZE)?;
                 let (skin, skinned) = skin(&mut c, finer)?;
                 if skinned as usize != vertices.count() || !skin.fits(vertices.count()) {
                     return Err(Refused::Malformed("a level's skin"));
@@ -271,7 +271,7 @@ fn skin<'a>(c: &mut Cursor<'a>, finer: bool) -> Result<(Skin<'a>, u32), Refused>
     let data = vertices::array(c, 1)?;
     let looked = match varying {
         true => {
-            c.skip(2 + 4)?;
+            c.skip(crate::stripped::SIZE + 4)?;
             Some(vertices::array(c, 4)?.as_chunks().0)
         }
         false => None,

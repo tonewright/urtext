@@ -186,6 +186,79 @@ pub const MODEL: &str = "43 2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b Mesh
       Array: Array, aligned
         size: int
         data: char
+21 15151515151515151515151515151515 Material
+  m_Name: string
+    Array: Array, aligned
+      size: int
+      data: char
+  m_Shader: PPtr<Shader>
+    m_FileID: int
+    m_PathID: SInt64
+  m_ShaderKeywords: string
+    Array: Array, aligned
+      size: int
+      data: char
+  m_CustomRenderQueue: int
+  m_SavedProperties: UnityPropertySheet
+    m_TexEnvs: map
+      Array: Array
+        size: int
+        data: pair
+          first: string
+            Array: Array, aligned
+              size: int
+              data: char
+          second: UnityTexEnv
+            m_Texture: PPtr<Texture>
+              m_FileID: int
+              m_PathID: SInt64
+            m_Scale: Vector2f
+              x: float
+              y: float
+            m_Offset: Vector2f
+              x: float
+              y: float
+    m_Floats: map
+      Array: Array
+        size: int
+        data: pair
+          first: string
+            Array: Array, aligned
+              size: int
+              data: char
+          second: float
+    m_Ints: map
+      Array: Array
+        size: int
+        data: pair
+          first: string
+            Array: Array, aligned
+              size: int
+              data: char
+          second: int
+    m_Colors: map
+      Array: Array
+        size: int
+        data: pair
+          first: string
+            Array: Array, aligned
+              size: int
+              data: char
+          second: ColorRGBA
+            r: float
+            g: float
+            b: float
+            a: float
+48 30303030303030303030303030303030 Shader
+  m_Name: string
+    Array: Array, aligned
+      size: int
+      data: char
+  m_ParsedForm: SerializedShader
+    m_Name: string
+      Array: Array, aligned
+        size: int
+        data: char
 1 01010101010101010101010101010101 GameObject
   m_Name: string
     Array: Array, aligned
@@ -244,6 +317,25 @@ pub struct MadeTexture {
     pub console: Vec<u8>,
     /// Its pixels.
     pub data: Vec<u8>,
+    /// The offset, the size and the file of the pixels, if they lie elsewhere.
+    pub stream: (u32, u32, &'static str),
+}
+
+/// A material, class 21, of the shader numbered 48.
+#[derive(Clone, Debug, Default)]
+pub struct MadeMaterial {
+    /// Its keywords, with spaces between them.
+    pub keywords: &'static str,
+    /// The number of its render queue.
+    pub queue: i32,
+    /// The name, the number of the texture, the scale and the offset of each texture.
+    pub textures: Vec<(&'static str, i64, [f32; 4])>,
+    /// The floats by their names.
+    pub floats: Vec<(&'static str, f32)>,
+    /// The whole numbers by their names.
+    pub integers: Vec<(&'static str, i32)>,
+    /// The colours by their names.
+    pub colours: Vec<(&'static str, [f32; 4])>,
 }
 
 #[derive(Default)]
@@ -304,7 +396,7 @@ impl MadeMesh {
 
 impl Default for MadeTexture {
     fn default() -> Self {
-        MadeTexture { size: (1, 1), format: 4, levels: 1, images: 1, space: 0, console: Vec::new(), data: Vec::new() }
+        MadeTexture { size: (1, 1), format: 4, levels: 1, images: 1, space: 0, console: Vec::new(), data: Vec::new(), stream: (0, 0, "") }
     }
 }
 
@@ -313,9 +405,30 @@ impl MadeTexture {
     pub fn bytes(&self) -> Vec<u8> {
         let mut out = Out::default();
         out.bytes("Felt").word(self.size.0).word(self.size.1).word(self.format).word(self.levels);
-        out.word(self.images).word(self.space).bytes(&self.console).bytes(&self.data).word(0).word(0).bytes("");
+        out.word(self.images).word(self.space).bytes(&self.console).bytes(&self.data);
+        out.word(self.stream.0).word(self.stream.1).bytes(self.stream.2);
         out.0
     }
+}
+
+impl MadeMaterial {
+    /// Returns the object's bytes. Its name is `Wool`.
+    pub fn bytes(&self) -> Vec<u8> {
+        let mut out = Out::default();
+        out.bytes("Wool").reference(48).bytes(self.keywords).word(self.queue as u32);
+        out.array(&self.textures, |out, &(name, texture, place)| _ = out.bytes(name).reference(texture).floats(&place));
+        out.array(&self.floats, |out, &(name, float)| _ = out.bytes(name).floats(&[float]));
+        out.array(&self.integers, |out, &(name, number)| _ = out.bytes(name).word(number as u32));
+        out.array(&self.colours, |out, (name, colour)| _ = out.bytes(name).floats(colour));
+        out.0
+    }
+}
+
+/// Returns a shader, class 48, which has its name only where the engine keeps the name that its author gave it.
+pub fn shader(name: &str) -> Vec<u8> {
+    let mut out = Out::default();
+    out.bytes("").bytes(name);
+    out.0
 }
 
 /// Returns a renderer, class 137, of the object numbered 1 and the mesh numbered `mesh`, with no material in its first section and number 21 in its

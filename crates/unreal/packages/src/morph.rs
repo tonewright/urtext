@@ -112,7 +112,7 @@ fn forms(versions: Versions) -> &'static [Form] {
 fn morph_target<'a>(package: &Header, export: &Export, uexp: &'a [u8], asked: Option<(usize, u32)>) -> Result<(MorphTarget<'a>, bool), Refused> {
     let mut c = Cursor::new(package.data(export, uexp)?);
     property::object(&mut c, package, export)?;
-    c.skip(2)?;
+    c.skip(crate::stripped::SIZE)?;
     let name = package.spelled(export.name).into_owned();
     match forms(package.versions) {
         &[form] => levels(&mut c, name, form, asked),

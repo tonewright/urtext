@@ -14,7 +14,8 @@ use urtext_fields::{Guid, Fields};
 const DEEPEST: usize = 64;
 // Bounds on the memory that an object is read into: a byte may state seven properties of zero, and a reference of four
 // bytes may name a thousand characters. Each byte of the object allows `MOST_A_BYTE`, up to `MOST`. A long object may
-// pass `MOST`, by `MOST_A_BYTE_OF_LONG` for each byte.
+// pass `MOST`, by `MOST_A_BYTE_OF_LONG` for each byte. Even the smallest object may
+// take `LEAST`.
 const MOST_A_BYTE: usize = 2048;
 const MOST: usize = 256 << 20;
 const MOST_A_BYTE_OF_LONG: usize = 64;
@@ -23,6 +24,8 @@ const LEAST: usize = 1 << 20;
 const SOME: usize = 64;
 // What an allocation costs beyond the text in it.
 const KEPT: usize = 16;
+// The slots of the cache of struct types.
+const SEEN: usize = 16;
 const PATHS_IN_TWO: i32 = 1007;
 const PATHS_IN_UTF8: i32 = 1018;
 
@@ -74,17 +77,17 @@ pub(crate) struct Walk<'p, 'a> {
     // A stack: the properties of each struct being read follow those of the struct it lies in.
     stated: Vec<Property<'p>>,
     // A cache of how the structs seen last are written, indexed by the address of the struct's name.
-    natives: [(&'p str, Option<Native>); 16],
+    natives: [(&'p str, Option<Native>); SEEN],
 }
 
 impl<'p, 'a> Walk<'p, 'a> {
     pub(crate) fn new(package: &'p Header<'a>, len: usize) -> Self {
-        Walk { package, keep: true, stated: Vec::new(), natives: [("", None); 16], left: len.saturating_mul(MOST_A_BYTE).saturating_add(LEAST).min(MOST.max(len.saturating_mul(MOST_A_BYTE_OF_LONG))) }
+        Walk { package, keep: true, stated: Vec::new(), natives: [("", None); SEEN], left: len.saturating_mul(MOST_A_BYTE).saturating_add(LEAST).min(MOST.max(len.saturating_mul(MOST_A_BYTE_OF_LONG))) }
     }
 
     // Passes over values without building them.
     pub(crate) fn passing(package: &'p Header<'a>) -> Self {
-        Walk { package, keep: false, stated: Vec::new(), natives: [("", None); 16], left: MOST }
+        Walk { package, keep: false, stated: Vec::new(), natives: [("", None); SEEN], left: MOST }
     }
 
     fn took(&mut self, bytes: usize) -> Result<(), Refused> {
@@ -301,7 +304,8 @@ impl<'p, 'a> Walk<'p, 'a> {
             return None;
         }
         // A name lies at one address, which identifies it, and most structs are of the few types seen last.
-        let seen = &mut self.natives[name.as_ptr() as usize / 8 % 16];
+        // Names lie some bytes apart, so the low bits of an address tell little.
+        let seen = &mut self.natives[name.as_ptr() as usize / 8 % SEEN];
         if !std::ptr::eq(seen.0, name) {
             *seen = (name, native(name));
         }

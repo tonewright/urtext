@@ -42,6 +42,9 @@ pub(crate) fn le16(data: &[u8], at: isize) -> u32 {
     u16::from_le_bytes([byte(data, at), byte(data, at + 1)]) as u32
 }
 
+// The least bits held after a refill. `bitpos` is this less the bits held.
+pub(crate) const FILLED: i32 = 24;
+
 pub(crate) struct Bits<'a> {
     pub(crate) data: &'a [u8],
     pub(crate) p: isize,
@@ -51,22 +54,22 @@ pub(crate) struct Bits<'a> {
 
 impl<'a> Bits<'a> {
     pub(crate) fn forward(data: &'a [u8], p: isize) -> Bits<'a> {
-        let mut bits = Bits { data, p, bits: 0, bitpos: 24 };
+        let mut bits = Bits { data, p, bits: 0, bitpos: FILLED };
         bits.refill();
         bits
     }
 
     pub(crate) fn backward(data: &'a [u8], p: isize) -> Bits<'a> {
-        let mut bits = Bits { data, p, bits: 0, bitpos: 24 };
+        let mut bits = Bits { data, p, bits: 0, bitpos: FILLED };
         bits.refill_back();
         bits
     }
 
     #[inline(always)]
     pub(crate) fn refill(&mut self) {
-        if self.bitpos > 0 && self.bitpos <= 24 && self.p >= 0 && self.p as usize + 4 <= self.data.len() {
+        if self.bitpos > 0 && self.bitpos <= FILLED && self.p >= 0 && self.p as usize + 4 <= self.data.len() {
             let k = (self.bitpos + 7) >> 3;
-            self.bits |= be32(self.data, self.p) >> (24 - self.bitpos);
+            self.bits |= be32(self.data, self.p) >> (FILLED - self.bitpos);
             self.p += k as isize;
             self.bitpos -= 8 * k;
             return;
@@ -80,9 +83,9 @@ impl<'a> Bits<'a> {
 
     #[inline(always)]
     pub(crate) fn refill_back(&mut self) {
-        if self.bitpos > 0 && self.bitpos <= 24 && self.p >= 4 && self.p as usize <= self.data.len() {
+        if self.bitpos > 0 && self.bitpos <= FILLED && self.p >= 4 && self.p as usize <= self.data.len() {
             let k = (self.bitpos + 7) >> 3;
-            self.bits |= le32(self.data, self.p - 4) >> (24 - self.bitpos);
+            self.bits |= le32(self.data, self.p - 4) >> (FILLED - self.bitpos);
             self.p -= k as isize;
             self.bitpos -= 8 * k;
             return;
@@ -135,6 +138,6 @@ impl<'a> Bits<'a> {
     }
 
     pub(crate) fn at(&self) -> isize {
-        self.p - ((24 - self.bitpos) >> 3) as isize
+        self.p - ((FILLED - self.bitpos) >> 3) as isize
     }
 }

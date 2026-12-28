@@ -6,6 +6,9 @@ use std::borrow::Cow;
 use std::collections::HashMap;
 use urtext_ids::{hashed, PackageId};
 
+// An imported object's id: 2 bits of kind, 30 for the place of its package in the list, and 32 for that of its hash.
+const KIND: u32 = 62;
+const HASH: u32 = 32;
 const SCRIPT: u64 = 1;
 const PACKAGE: u64 = 2;
 const ANY: u32 = u32::MAX;
@@ -52,7 +55,7 @@ impl<'a> Links<'a> {
     }
 
     pub(crate) fn holds(&self, object: u64) -> bool {
-        object >> 62 != PACKAGE || self.hashes.is_none() || self.parted(object).is_some_and(|(package, _)| package < self.listed.len())
+        object >> KIND != PACKAGE || self.hashes.is_none() || self.parted(object).is_some_and(|(package, _)| package < self.listed.len())
     }
 
     pub(crate) fn unlinked(&self) -> Vec<PackageId> {
@@ -64,7 +67,7 @@ impl<'a> Links<'a> {
     }
 
     fn script(&self, object: u64) -> Option<&Scripts> {
-        self.scripts.filter(|_| object >> 62 == SCRIPT)
+        self.scripts.filter(|_| object >> KIND == SCRIPT)
     }
 
     pub(crate) fn script_package(&self, object: u64) -> Option<&str> {
@@ -79,7 +82,7 @@ impl<'a> Links<'a> {
     }
 
     pub(crate) fn reference(&self, object: u64) -> Option<Reference<'_>> {
-        let known = match object >> 62 {
+        let known = match object >> KIND {
             SCRIPT if self.script_package(object).is_some() => return None,
             SCRIPT => self.script(object).and_then(|scripts| scripts.find(object)).map(|held| (held.class, held.package, held.name)),
             PACKAGE => self.imported(object),
@@ -105,12 +108,12 @@ impl<'a> Links<'a> {
 
     fn parted(&self, object: u64) -> Option<(usize, u64)> {
         let hash = *self.hashes.as_ref()?.get(object as u32 as usize)?;
-        Some((((object << 2) >> 34) as usize, hash))
+        Some(((object << (64 - KIND) >> (64 - KIND + HASH)) as usize, hash))
     }
 
     fn sorted(&self, imports: impl Iterator<Item = u64>) -> HashMap<u32, Vec<(u64, u64)>> {
         let mut wanted: HashMap<u32, Vec<(u64, u64)>> = HashMap::new();
-        for object in imports.filter(|object| object >> 62 == PACKAGE) {
+        for object in imports.filter(|object| object >> KIND == PACKAGE) {
             let (package, public) = match self.parted(object) {
                 _ if self.hashes.is_none() => (ANY, object),
                 Some((from, hash)) if from < self.listed.len() => (self.listed[from], hash),

@@ -4,7 +4,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use super::{block_size, Head};
-use crate::fetch::{be32, le16, le32};
+use crate::fetch::{be32, le16, le32, FILLED};
 use crate::{check, Corrupt, Res};
 
 pub(crate) fn recursive(input: &[u8], src: usize, size: usize, dst: &mut [u8], scratch: &mut [u8], depth: u32) -> Res<usize> {
@@ -50,11 +50,11 @@ impl Varbits<'_> {
         }
         check(self.taken < count, "multi-array lengths")?;
         let i = self.taken;
-        self.f_bits |= be32(self.data, self.f).wrapping_shr((24 - self.f_pos) as u32);
+        self.f_bits |= be32(self.data, self.f).wrapping_shr((FILLED - self.f_pos) as u32);
         let f_len = self.lenlog2[i] as u32;
         let v_f = if i + 1 < count {
             self.f += ((self.f_pos + 7) >> 3) as isize;
-            self.b_bits |= le32(self.data, self.b - 4).wrapping_shr((24 - self.b_pos) as u32);
+            self.b_bits |= le32(self.data, self.b - 4).wrapping_shr((FILLED - self.b_pos) as u32);
             self.b -= ((self.b_pos + 7) >> 3) as isize;
             let b_len = self.lenlog2[i + 1] as u32;
             self.f_bits = (self.f_bits | 1).rotate_left(f_len);
@@ -140,7 +140,7 @@ pub(crate) fn arrays(input: &[u8], src: usize, end: usize, dst: &mut [u8], into:
     let complen = q & 0x3FFF;
     check(complen <= end - at, "multi-array")?;
     let actual = at + complen;
-    let mut varbits = Varbits { data: input, lenlog2, f: at as isize, b: actual as isize, f_bits: 0, b_bits: 0, f_pos: 24, b_pos: 24, taken: 0, pair: None };
+    let mut varbits = Varbits { data: input, lenlog2, f: at as isize, b: actual as isize, f_bits: 0, b_bits: 0, f_pos: FILLED, b_pos: FILLED, taken: 0, pair: None };
     let (mut index, mut made) = (index.iter(), 0usize);
     for size in into {
         let from = made;

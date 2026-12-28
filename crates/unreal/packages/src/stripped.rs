@@ -6,6 +6,8 @@ use urtext_cursor::{Cursor, Refused};
 const EDITOR: u8 = 1;
 const RENDERING: u8 = 2;
 
+pub(crate) const SIZE: usize = 2;
+
 // `FStripDataFlags`: whether editor data and render data were left out, then bits of the class that wrote it.
 pub(crate) struct Stripped {
     pub(crate) editor: bool,

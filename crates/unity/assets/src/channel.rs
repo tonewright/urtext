@@ -54,61 +54,87 @@ impl NumberFormat {
 
 /// One kind of number that every vertex has, such as its position: up to four numbers a vertex.
 #[derive(Clone, Copy, Debug)]
-#[non_exhaustive]
 pub struct Channel<'b> {
-    /// How each number is stored.
-    pub format: NumberFormat,
-    /// How many numbers a vertex has, 1 to 4.
-    pub components: u8,
+    pub(crate) format: NumberFormat,
+    pub(crate) components: u8,
     // From the first vertex's numbers on, each `stride` bytes after the last.
     pub(crate) bytes: &'b [u8],
     pub(crate) stride: usize,
     pub(crate) vertices: u32,
 }
 
-impl<'b> Channel<'b> {
+impl Channel<'_> {
+    /// How each number is stored.
+    pub fn format(&self) -> NumberFormat {
+        self.format
+    }
+
+    /// How many numbers a vertex has, 1 to 4.
+    pub fn components(&self) -> u8 {
+        self.components
+    }
+
     /// Returns the numbers of vertex `n`, with 0 for those it does not have. `None` past the last vertex.
+    /// To read all vertices, [`Channel::fill`] is faster.
     pub fn floats(&self, n: u32) -> Option<[f32; 4]> {
-        let of = self.raw(n)?;
-        let one = |k: usize| f32::from(of[k]);
-        let two = |k: usize| u16::from_le_bytes([of[2 * k], of[2 * k + 1]]);
-        let four = |k: usize| [of[4 * k], of[4 * k + 1], of[4 * k + 2], of[4 * k + 3]];
+        let mut all = [[0.0; 4]];
+        self.fill(n, &mut all).then_some(all[0])
+    }
+
+    /// Puts the numbers of the vertices from `first` on in `out`, one vertex in each, with 0 for those they do not have. Returns
+    /// `false`, and leaves `out` as it was, if it is longer than the vertices that are left.
+    pub fn fill(&self, first: u32, out: &mut [[f32; 4]]) -> bool {
         let signed = |n: f32, most: f32| (n / most).max(-1.0);
-        Some(match self.format {
-            NumberFormat::Float32 => self.each(|k| f32::from_le_bytes(four(k))),
-            NumberFormat::Float16 => self.each(|k| half(two(k))),
-            NumberFormat::Unorm8 => self.each(|k| one(k) / 255.0),
-            NumberFormat::Snorm8 => self.each(|k| signed(f32::from(of[k] as i8), 127.0)),
-            NumberFormat::Unorm16 => self.each(|k| f32::from(two(k)) / 65535.0),
-            NumberFormat::Snorm16 => self.each(|k| signed(f32::from(two(k) as i16), 32767.0)),
-            NumberFormat::Uint8 => self.each(one),
-            NumberFormat::Sint8 => self.each(|k| f32::from(of[k] as i8)),
-            NumberFormat::Uint16 => self.each(|k| f32::from(two(k))),
-            NumberFormat::Sint16 => self.each(|k| f32::from(two(k) as i16)),
-            NumberFormat::Uint32 => self.each(|k| u32::from_le_bytes(four(k)) as f32),
-            NumberFormat::Sint32 => self.each(|k| i32::from_le_bytes(four(k)) as f32),
-        })
+        match self.format {
+            NumberFormat::Float32 => self.each(first, out, f32::from_le_bytes),
+            NumberFormat::Float16 => self.each(first, out, |of| half(u16::from_le_bytes(of))),
+            NumberFormat::Unorm8 => self.each(first, out, |[of]| f32::from(of) / 255.0),
+            NumberFormat::Snorm8 => self.each(first, out, |of| signed(i8::from_le_bytes(of).into(), 127.0)),
+            NumberFormat::Unorm16 => self.each(first, out, |of| f32::from(u16::from_le_bytes(of)) / 65535.0),
+            NumberFormat::Snorm16 => self.each(first, out, |of| signed(i16::from_le_bytes(of).into(), 32767.0)),
+            NumberFormat::Uint8 => self.each(first, out, |[of]| of.into()),
+            NumberFormat::Sint8 => self.each(first, out, |of| i8::from_le_bytes(of).into()),
+            NumberFormat::Uint16 => self.each(first, out, |of| u16::from_le_bytes(of).into()),
+            NumberFormat::Sint16 => self.each(first, out, |of| i16::from_le_bytes(of).into()),
+            NumberFormat::Uint32 => self.each(first, out, |of| u32::from_le_bytes(of) as f32),
+            NumberFormat::Sint32 => self.each(first, out, |of| i32::from_le_bytes(of) as f32),
+        }
     }
 
     // The numbers of vertex `n` as whole numbers. `None` also if they are not.
     pub(crate) fn whole(&self, n: u32) -> Option<[u32; 4]> {
-        let of = self.raw(n)?;
-        Some(match self.format {
-            NumberFormat::Uint8 | NumberFormat::Sint8 => self.each(|k| of[k].into()),
-            NumberFormat::Uint16 | NumberFormat::Sint16 => self.each(|k| u16::from_le_bytes([of[2 * k], of[2 * k + 1]]).into()),
-            NumberFormat::Uint32 | NumberFormat::Sint32 => self.each(|k| u32::from_le_bytes([of[4 * k], of[4 * k + 1], of[4 * k + 2], of[4 * k + 3]])),
-            _ => return None,
-        })
+        let mut all = [[0; 4]];
+        let filled = match self.format {
+            NumberFormat::Uint8 | NumberFormat::Sint8 => self.each(n, &mut all, |[of]| of.into()),
+            NumberFormat::Uint16 | NumberFormat::Sint16 => self.each(n, &mut all, |of| u16::from_le_bytes(of).into()),
+            NumberFormat::Uint32 | NumberFormat::Sint32 => self.each(n, &mut all, u32::from_le_bytes),
+            _ => false,
+        };
+        filled.then_some(all[0])
     }
 
-    fn raw(&self, n: u32) -> Option<&'b [u8]> {
-        let at = (n < self.vertices).then(|| n as usize * self.stride)?;
-        self.bytes.get(at..at + self.format.size() * usize::from(self.components))
+    // `N` is the size of one number.
+    fn each<T: Copy + Default, const N: usize>(&self, first: u32, out: &mut [[T; 4]], number: impl Fn([u8; N]) -> T) -> bool {
+        if out.len() > self.vertices.saturating_sub(first) as usize {
+            return false;
+        }
+        if out.is_empty() {
+            return true;
+        }
+        let vertices = self.bytes[first as usize * self.stride..].chunks(self.stride).zip(out);
+        match self.components {
+            1 => decode::<T, N, 1>(vertices, number),
+            2 => decode::<T, N, 2>(vertices, number),
+            3 => decode::<T, N, 3>(vertices, number),
+            _ => decode::<T, N, 4>(vertices, number),
+        }
+        true
     }
+}
 
-    fn each<T: Copy + Default>(&self, number: impl Fn(usize) -> T) -> [T; 4] {
-        let mut all = [T::default(); 4];
-        all.iter_mut().take(self.components.into()).enumerate().for_each(|(k, held)| *held = number(k));
-        all
+fn decode<'a, T: Copy + Default + 'a, const N: usize, const COMPONENTS: usize>(vertices: impl Iterator<Item = (&'a [u8], &'a mut [T; 4])>, number: impl Fn([u8; N]) -> T) {
+    for (of, out) in vertices {
+        let of = of[..N * COMPONENTS].as_chunks().0;
+        *out = std::array::from_fn(|k| if k < COMPONENTS { number(of[k]) } else { T::default() });
     }
 }

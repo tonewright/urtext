@@ -18,6 +18,9 @@ const ENCRYPTED: u32 = 0x1400;
 // Later versions use this bit for padding.
 const ENCRYPTED_FIRST: u32 = 0x200;
 
+// What the engine pads the head to, and the list if the blocks follow it.
+pub(crate) const ALIGNMENT: u64 = 16;
+
 pub(crate) struct Head {
     pub(crate) engine: String,
     // The archive's own length, which its source can exceed.
@@ -58,7 +61,7 @@ impl Head {
 
     // Returns where the head could end. Some games align it in a version that does not.
     pub(crate) fn ends(&self) -> impl Iterator<Item = u64> {
-        let aligned = self.end.next_multiple_of(16);
+        let aligned = self.end.next_multiple_of(ALIGNMENT);
         [Some(self.end).filter(|&end| self.version < ALIGNED && end != aligned), Some(aligned)].into_iter().flatten()
     }
 

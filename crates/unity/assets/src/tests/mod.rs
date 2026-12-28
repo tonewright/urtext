@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+mod material;
 mod texture;
 
 use urtext_cursor::Refused;
@@ -21,7 +22,7 @@ fn with<R>(class: i32, bytes: &[u8], [from, to]: [&str; 2], read: impl FnOnce(&S
 }
 
 fn mesh<R>(made: &MadeMesh, read: impl FnOnce(Result<Mesh, Refused>) -> R) -> R {
-    with(43, &made.bytes(), ["Mesh", "Mesh"], |object| read(Mesh::read(object).map(|mesh| mesh.expect("is a mesh"))))
+    with(Mesh::CLASSES[0], &made.bytes(), ["Mesh", "Mesh"], |object| read(Mesh::read(object).map(|mesh| mesh.expect("is a mesh"))))
 }
 
 fn refused(made: &MadeMesh) -> Refused {
@@ -121,10 +122,16 @@ fn every_format_of_a_number_is_read() {
         (NumberFormat::Sint32, [-70000i32, 3].map(i32::to_le_bytes).concat(), [-70000.0, 3.0]),
     ];
     for (n, (format, data, [x, y])) in formats.into_iter().enumerate() {
-        let made = MadeMesh { vertices: 1, channels: vec![[0, 0, n as u8, 2]], data, ..MadeMesh::default() };
+        // Each number is in the second vertex, the first of which is of zeros.
+        let made = MadeMesh { vertices: 2, channels: vec![[0, 0, n as u8, 2]], data: [vec![0; data.len()], data].concat(), ..MadeMesh::default() };
         mesh(&made, |mesh| {
             let channel = mesh.expect("reads").vertices(&made.data).expect("are enough").channel(Attribute::Position).expect("has positions");
-            assert_eq!((channel.format, channel.components, channel.floats(0)), (format, 2, Some([x, y, 0.0, 0.0])));
+            assert_eq!((channel.format(), channel.components(), channel.floats(1)), (format, 2, Some([x, y, 0.0, 0.0])));
+            let mut all = [[9.0; 4]; 3];
+            assert!(!channel.fill(0, &mut all) && !channel.fill(1, &mut all[..2]) && !channel.fill(u32::MAX, &mut all[..1]));
+            assert_eq!(all, [[9.0; 4]; 3]);
+            assert!(channel.fill(0, &mut all[..2]) && channel.fill(2, &mut []));
+            assert_eq!(all, [[0.0; 4], [x, y, 0.0, 0.0], [9.0; 4]]);
         });
     }
 }
@@ -214,7 +221,7 @@ fn a_mesh_stored_in_another_way_is_refused_by_name() {
 
 #[test]
 fn a_skinned_renderer_ties_a_mesh_to_its_materials_and_bones() {
-    with(137, &skinned_renderer(43, &[4, 0, 5], 4), ["Mesh", "Mesh"], |object| {
+    with(SkinnedRenderer::CLASSES[0], &skinned_renderer(43, &[4, 0, 5], 4), ["Mesh", "Mesh"], |object| {
         let renderer = SkinnedRenderer::read(object).expect("reads").expect("is a renderer");
         let ids = |all: &[Option<urtext_trees::Reference>]| all.iter().map(|to| to.map_or(0, |to| to.id)).collect::<Vec<_>>();
         assert_eq!(ids(&[renderer.object, renderer.mesh, renderer.root_bone]), [1, 43, 4]);
@@ -225,7 +232,7 @@ fn a_skinned_renderer_ties_a_mesh_to_its_materials_and_bones() {
 
 #[test]
 fn a_transform_places_an_object_in_its_parent() {
-    let read = |kind| with(4, &transform(104, 3, [1.0, 2.0, 3.0]), ["04 Transform", kind], Transform::read).expect("reads");
+    let read = |kind| with(Transform::CLASSES[0], &transform(104, 3, [1.0, 2.0, 3.0]), ["04 Transform", kind], Transform::read).expect("reads");
     let transform = read("04 Transform").expect("is a transform");
     assert_eq!((transform.object.map(|to| to.id), transform.parent.map(|to| to.id)), (Some(104), Some(3)));
     assert_eq!(transform.pose, Pose { rotation: [0.0, 0.0, 0.0, 1.0], translation: [1.0, 2.0, 3.0], scale: [1.0, 1.0, 2.0] });
@@ -233,8 +240,20 @@ fn a_transform_places_an_object_in_its_parent() {
 }
 
 #[test]
+fn a_vector_has_the_numbers_of_its_kind_and_no_others() {
+    // The same ten floats, but the first vector takes one of the second, or leaves it one, or has them in another order.
+    let taken = ["    w: float\n  m_LocalPosition: Vector3f\n    x: float\n", "    w: float\n    v: float\n  m_LocalPosition: Vector3f\n"];
+    let left = ["    w: float\n  m_LocalPosition: Vector3f\n", "  m_LocalPosition: Vector3f\n    w: float\n"];
+    let other = ["m_LocalRotation: Quaternionf\n    x: float\n    y: float", "m_LocalRotation: Quaternionf\n    y: float\n    x: float"];
+    for change in [taken, left, other] {
+        let read = with(4, &transform(104, 3, [1.0, 2.0, 3.0]), change, |object| Transform::read(object).err());
+        assert_eq!(read, Some(Refused::Malformed("m_LocalRotation")), "{change:?}");
+    }
+}
+
+#[test]
 fn an_object_of_a_scene_has_a_name() {
-    let read = |kind| with(1, &game_object("Hatter"), ["01 GameObject", kind], |object| GameObject::read(object).expect("reads").map(|object| object.name.to_string()));
+    let read = |kind| with(GameObject::CLASSES[0], &game_object("Hatter"), ["01 GameObject", kind], |object| GameObject::read(object).expect("reads").map(|object| object.name.to_string()));
     assert_eq!((read("01 GameObject").as_deref(), read("01 Hat")), (Some("Hatter"), None));
 }
 

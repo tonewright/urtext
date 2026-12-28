@@ -25,7 +25,7 @@ mod worker;
 
 pub use game::Game;
 pub use opened::{Loaded, Opened, Streams};
-pub use read_at::{OnDisk, ReadAt};
+pub use read_at::{Handles, OnDisk, ReadAt};
 pub use urtext_mounted::{archives, is_archive, All, Archive, Key, Keys, Mounted, NotAKey, PakDepartures, Refused};
 pub use urtext_packages::{
     find_value, DataTable, Departures, Export, Guid, Header, Mappings, Material, Name, Numbers, Object, Package, Property, Reference, Row, SkeletalMesh, StaticMesh, Texture, Value,

@@ -3,13 +3,12 @@
 
 use std::fmt;
 use crate::batch::{batch, run};
-use crate::header::spell;
+use crate::header::{spell, DEEPEST};
 use std::borrow::Cow;
 use urtext_cursor::{Cursor, Refused};
 
 const ENTRY: usize = 32;
 const NOWHERE: u64 = u64::MAX;
-const DEEPEST: usize = 64;
 // The high bits mark a name as one of the global names.
 const GLOBAL: u32 = 0x3fff_ffff;
 

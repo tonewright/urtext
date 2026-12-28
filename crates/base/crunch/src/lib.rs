@@ -25,6 +25,11 @@ use palette::Palette;
 const MARK: [u8; 2] = *b"Hx";
 // The place of the offset of the first level.
 const LEVELS: usize = 70;
+// Where the head states the size and the place of the tables, and the palettes: of the endpoints, then 8 bytes on of the
+// selectors.
+const TABLES: usize = 65;
+const COLOUR: usize = 33;
+const ALPHA: usize = 49;
 const MOST_LEVELS: usize = 16;
 const LEVEL: Refused = Refused::Corrupt("a level");
 
@@ -125,12 +130,12 @@ impl<'a> Texture<'a> {
         let starts = (0..levels).map(|n| head.at(LEVELS + 4 * n..LEVELS + 4 * n + 4)).chain([head.0.len()]).collect::<Vec<_>>();
         let levels = starts.windows(2).map(|level| head.0.get(level[0]..level[1])).collect::<Option<_>>().ok_or(Refused::Corrupt("the place of a level"))?;
 
-        let (mut tables, part) = (Bits::new(head.part(67, 65..67)?), |at: usize| Ok((head.part(at, at + 3..at + 6)?, head.at(at + 6..at + 8))));
+        let (mut tables, part) = (Bits::new(head.part(TABLES + 2, TABLES..TABLES + 2)?), |at: usize| Ok((head.part(at, at + 3..at + 6)?, head.at(at + 6..at + 8))));
         let sources = Codes::read(&mut tables)?;
-        let colour = Channel::new(Palette::colour(part(33)?, part(41)?)?, &mut tables)?;
+        let colour = Channel::new(Palette::colour(part(COLOUR)?, part(COLOUR + 8)?)?, &mut tables)?;
         let alpha = match blocks {
             Blocks::Bc1 => None,
-            Blocks::Bc3 => Some(Channel::new(Palette::alpha(part(49)?, part(57)?)?, &mut tables)?),
+            Blocks::Bc3 => Some(Channel::new(Palette::alpha(part(ALPHA)?, part(ALPHA + 8)?)?, &mut tables)?),
         };
         Ok(Texture { blocks, width, height, levels, sources, colour, alpha })
     }

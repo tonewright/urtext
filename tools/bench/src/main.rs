@@ -3,7 +3,7 @@
 
 //! Measures what Urtext's readers cost. Without arguments it reads files made in memory. With folders of paks or
 //! containers it opens them, reads their files, textures or meshes, as `docs/BENCHMARKS.md` describes. With the folder of
-//! a Unity game it indexes the assets.
+//! a Unity game it reads or indexes the assets.
 
 #![allow(unsafe_code)]
 
@@ -13,6 +13,7 @@ mod folder;
 mod made;
 mod meshes;
 mod peak;
+mod unity;
 
 use std::time::Instant;
 
@@ -20,13 +21,16 @@ use asked::{Asked, Work};
 
 const USAGE: &str = "usage: bench
        bench open|extract|textures|meshes|digest [options] <folder or @file>...
+       bench unity materials|meshes|textures|digest [--tables <file>] [--trees <file>] [--under <text>]
+                   [--every <n>] [--list <file>] [--threads <n>] [--passes <n>] <folder of a Unity game>...
        bench index [--tables <file>] [--paths] [--threads <n>] [--passes <n>] <folder of a Unity game>...
 
 Without arguments it times files made in memory. With a folder it uses one thread unless `--threads` says more.
-`index` takes the tables of a game that scrambled its archives, and with `--paths` also lists assets by path.
+`unity` and `index` take the tables of a game that scrambled its archives. `unity` reads the whole game for its type trees
+first, untimed, and keeps them in the file `--trees` for the next run. `index --paths` also lists assets by path.
 
   --every <n>              read every nth package, sorted by path
-  --passes <n>             how many times to repeat the work; default: 5
+  --passes <n>             how many times to repeat the work; default: 5, or 3 for `index`
   --list <file>            write the paths of the packages read to this file, one per line";
 
 fn main() {
@@ -37,7 +41,11 @@ fn main() {
     if matches!(&words[0][..], "help" | "--help" | "-h") {
         return println!("{USAGE}\n{}", given::OPTIONS);
     }
-    let done = if words[0] == "index" { assets::index(words.into_iter().skip(1)) } else { unreal(words) };
+    let done = match &words[0][..] {
+        "index" => assets::index(words.into_iter().skip(1)),
+        "unity" => unity::read_assets(words.into_iter().skip(1)),
+        _ => unreal(words),
+    };
     if let Err(why) = done {
         eprintln!("{why}\n\n{USAGE}\n{}", given::OPTIONS);
         std::process::exit(2);

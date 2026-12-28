@@ -10,9 +10,13 @@ use urtext_cursor::{Cursor, Refused};
 pub(crate) type Release = Option<u8>;
 
 // The file version that each release states. Two pairs share one. The versions between them were never released.
-const RELEASES: [(Release, i32); 10] = [(None, 522), (Some(0), 1004), (Some(1), 1008), (Some(2), 1009), (Some(3), 1009), (Some(4), 1012), (Some(5), 1013), (Some(6), 1017), (Some(7), 1018), (Some(8), 1018)];
-const FOURS: RangeInclusive<i32> = 511..=522;
-const FIVES: RangeInclusive<i32> = Versions::FIVE..=1018;
+const RELEASES: [(Release, i32); 10] = [(None, FOUR), (Some(0), Versions::FIVE), (Some(1), 1008), (Some(2), 1009), (Some(3), 1009), (Some(4), 1012), (Some(5), 1013), (Some(6), 1017), (Some(7), NEWEST), (Some(8), NEWEST)];
+// The last of Unreal 4, and the newest.
+const FOUR: i32 = 522;
+const NEWEST: i32 = 1018;
+// From 511 on, an export states its size and its place in eight bytes.
+const FOURS: RangeInclusive<i32> = 511..=FOUR;
+const FIVES: RangeInclusive<i32> = Versions::FIVE..=NEWEST;
 // Every version of Unreal 5, released or not, is this one or later.
 const FIRST_FIVE: i32 = 1000;
 
@@ -28,7 +32,7 @@ impl Versions {
     // Unreal 5.0.
     pub(crate) const FIVE: i32 = 1004;
     // Unreal 4.26 and 4.27.
-    pub(crate) const LAST_FOUR: Versions = Versions::one(522);
+    pub(crate) const LAST_FOUR: Versions = Versions::one(FOUR);
 
     const fn one(version: i32) -> Versions {
         Versions { oldest: version, newest: version }

@@ -7,7 +7,7 @@ use crate::{Entry, Pak};
 use read_at::ReadAt;
 use urtext_blocks::{room, Blocks};
 use urtext_cursor::Refused;
-use urtext_index::unopened;
+use urtext_index::{unopened, CIPHER_BLOCK};
 
 /// Reads the entries of a pak. Keep one per thread, as it reuses its buffers and decoders.
 #[derive(Default)]
@@ -50,7 +50,7 @@ impl Extractor {
             let end = from + len;
             out.resize(len as usize, 0);
             if from < decrypt {
-                let (first, stop) = (from / 16 * 16, end.next_multiple_of(16).min(decrypt));
+                let (first, stop) = (from / CIPHER_BLOCK * CIPHER_BLOCK, end.next_multiple_of(CIPHER_BLOCK).min(decrypt));
                 room(&mut self.stored, (stop - first) as usize)?;
                 let stored = &mut self.stored[..(stop - first) as usize];
                 source.read_at(entry.data + first, stored)?;

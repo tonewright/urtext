@@ -92,13 +92,20 @@ fn far(reading: &mut Reading, count: usize, into: &mut Vec<u32>) -> Res<()> {
     Ok(())
 }
 
+// The first command of a short match. Commands 3 to 23 are far matches of 8 to 28 bytes.
+const SHORT: usize = 24;
+// The least lengths of long literals, near matches and far matches. What is stated is added to them.
+const LEAST_LITERALS: usize = 64;
+const LEAST_NEAR: usize = 91;
+const LEAST_FAR: usize = 29;
+
 impl Runs<'_> {
     fn half<const DELTA: bool>(&mut self, mut window: Window, commands: &[u8], far: &[u32], begin: usize, mut d: usize, end: usize) -> Res<()> {
         let mut far = far.iter();
         let (mut literals, mut near, mut last) = (self.literals, self.near, self.last);
         for &command in commands {
             let command = usize::from(command);
-            if command >= 24 {
+            if command >= SHORT {
                 let (n, matched) = (command & 7, command >> 3 & 0xf);
                 // Whether a match repeats the last distance is as good as random, so nothing branches on it.
                 let new = command & 0x80 == 0;
@@ -112,15 +119,15 @@ impl Runs<'_> {
                 window.matched::<32>(d, last, command + 5)?;
                 d += command + 5;
             } else if command == 0 {
-                let n = self.length()? + 64;
+                let n = self.length()? + LEAST_LITERALS;
                 window.literals::<DELTA>(d, &mut literals, n, last)?;
                 d += n;
             } else {
                 let n;
                 (last, n) = if command == 1 {
-                    (near.split_off_first().map(|&back| u16::from_le_bytes(back).into()).ok_or(Corrupt("LZ offsets"))?, self.length()? + 91)
+                    (near.split_off_first().map(|&back| u16::from_le_bytes(back).into()).ok_or(Corrupt("LZ offsets"))?, self.length()? + LEAST_NEAR)
                 } else {
-                    ((d - begin) + *far.next().ok_or(Corrupt("LZ offsets"))? as usize, self.length()? + 29)
+                    ((d - begin) + *far.next().ok_or(Corrupt("LZ offsets"))? as usize, self.length()? + LEAST_FAR)
                 };
                 window.matched::<32>(d, last, n)?;
                 d += n;

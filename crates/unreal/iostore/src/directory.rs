@@ -4,14 +4,14 @@
 use std::borrow::Cow;
 
 use urtext_cursor::{Cursor, Refused};
-use urtext_fields::Fields;
+use urtext_fields::{Fields, LONGEST_NAME};
 use urtext_index::{mount_point, Keep, Paths};
 
 const NONE: u32 = u32::MAX;
 const FOLDER: usize = 16;
 const FILE: usize = 12;
-// The engine's own limit on a path is 1,024 characters, each of up to three bytes here.
-const LONGEST: usize = 3 * 1024;
+// A character takes up to three bytes here.
+const LONGEST: usize = 3 * LONGEST_NAME;
 
 pub(crate) fn walk(bytes: &[u8], chunks: usize, keep: &dyn Keep) -> Result<(Paths, Vec<u32>), Refused> {
     let mut c = Cursor::new(bytes);

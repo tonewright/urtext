@@ -81,7 +81,7 @@ impl Texture {
             }
             Ok(())
         })?;
-        c.skip(2 + 2)?;
+        c.skip(2 * crate::stripped::SIZE)?;
         if !c.bool()? {
             return Err(Refused::unsupported("an uncooked texture"));
         }
@@ -135,6 +135,7 @@ impl Texture {
     /// Returns the number of the levels' `DXGI_FORMAT`, the sRGB one if [`Texture::srgb`] is set and the format has
     /// one. Returns `None` for a pixel format that this reader does not map.
     pub fn dxgi(&self) -> Option<u32> {
+        // The sRGB form of a format is the next number, except for BGRA8.
         let format = dxgi(&self.format)?;
         Some(match format {
             28 | 71 | 74 | 77 | 98 if self.srgb => format + 1,

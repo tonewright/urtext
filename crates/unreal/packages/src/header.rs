@@ -136,8 +136,8 @@ pub(crate) struct Resource {
     pub(crate) file: u8,
 }
 
-// How many outers of an import are followed: a file may make them name each other.
-const DEEPEST: usize = 64;
+// How many outers of an object are followed: a file may make them name each other. Real ones have a few.
+pub(crate) const DEEPEST: usize = 64;
 
 impl<'a> Header<'a> {
     /// Adds the game's mappings, which reading properties needs if the package stores no property names, as in most

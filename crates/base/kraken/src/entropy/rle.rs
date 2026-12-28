@@ -41,28 +41,34 @@ fn unpacked(cmd: &[u8], dst: &mut [u8]) -> Res<()> {
         Ok(())
     };
     while p < e {
+        // The last byte is the command, or the high byte of one.
         let c = cmd[e - 1] as usize;
+        // A copy of up to 15 bytes, and a run of up to 15.
         if c == 0 || c > 0x2f {
             e -= 1;
             runs(&mut d, &mut p, !c & 0xF, c >> 4, fill, e)?;
+        // A copy of up to 63 bytes, and a run of up to 127.
         } else if c >= 0x10 {
             check(e >= p + 2, "run-length stream")?;
             e -= 2;
-            let data = u16::from_le_bytes([cmd[e], cmd[e + 1]]) as usize - 4096;
+            let data = u16::from_le_bytes([cmd[e], cmd[e + 1]]) as usize - 0x1000;
             runs(&mut d, &mut p, data & 0x3F, data >> 6, fill, e)?;
+        // The byte that runs repeat from here on.
         } else if c == 1 {
             fill = cmd[p];
             p += 1;
             e -= 1;
+        // A run, in units of 128 bytes.
         } else if c >= 9 {
             check(e >= p + 2, "run-length stream")?;
             e -= 2;
-            let run = (u16::from_le_bytes([cmd[e], cmd[e + 1]]) as usize - 0x8ff) * 128;
+            let run = (u16::from_le_bytes([cmd[e], cmd[e + 1]]) as usize - (0x900 - 1)) * 128;
             runs(&mut d, &mut p, 0, run, fill, e)?;
+        // A copy, in units of 64 bytes.
         } else {
             check(e >= p + 2, "run-length stream")?;
             e -= 2;
-            let copy = (u16::from_le_bytes([cmd[e], cmd[e + 1]]) as usize - 511) * 64;
+            let copy = (u16::from_le_bytes([cmd[e], cmd[e + 1]]) as usize - (0x200 - 1)) * 64;
             runs(&mut d, &mut p, copy, 0, fill, e)?;
         }
     }

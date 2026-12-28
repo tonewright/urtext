@@ -3,9 +3,18 @@
 // SPDX-FileCopyrightText: 2026 stringwright, changed
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use crate::fetch::Bits;
+use crate::fetch::{Bits, FILLED};
 use crate::stream::{Reading, Stream};
 use crate::{check, Corrupt, Res};
+
+// A length is this much more than what is stated.
+pub(crate) const STATED_FROM: usize = 3;
+// The least distance. The high bits of one are at least 16, above four low bits, or twelve in the long form.
+const NEAREST: u32 = 8;
+const LEAST_HIGH: u32 = 16;
+const NEAR_BIAS: u32 = (LEAST_HIGH << 4) - NEAREST;
+// The long form begins about where the short one ends.
+const FAR_BASE: u32 = (1 << 23) - 256 - (LEAST_HIGH << 12);
 
 // The distances of a chunk's matches: a stream of one byte each and, if `scale` is neither 0 nor 1, a second stream
 // with the remainders.
@@ -69,14 +78,14 @@ fn distance<S: Side>(bits: &mut Bits, v: i32) -> i32 {
         bits.bitpos += n;
         let m = (2u32 << n) - 1;
         bits.bits = w & !m;
-        ((w & m) << 4).wrapping_add((v & 0xF) as u32).wrapping_sub(248)
+        ((w & m) << 4).wrapping_add((v & 0xF) as u32).wrapping_sub(NEAR_BIAS)
     } else {
         let n = v - 0xF0 + 4;
         let w = (bits.bits | 1).rotate_left(n as u32);
         bits.bitpos += n;
         let m = (2u32 << n) - 1;
         bits.bits = w & !m;
-        let mut r = 8322816u32.wrapping_add((w & m) << 12);
+        let mut r = FAR_BASE.wrapping_add((w & m) << 12);
         S::fill(bits);
         r = r.wrapping_add(bits.bits >> 20);
         bits.bitpos += 12;
@@ -93,12 +102,12 @@ fn scaled<S: Side>(bits: &mut Bits, v: i32) -> Res<i32> {
 }
 
 fn wide<S: Side>(bits: &mut Bits, n: i32) -> i32 {
-    let rv = if n <= 24 {
+    let rv = if n <= FILLED {
         bits.take(n)
     } else {
-        let high = bits.take(24) << (n - 24);
+        let high = bits.take(FILLED) << (n - FILLED);
         S::fill(bits);
-        high.wrapping_add(bits.take(n - 24))
+        high.wrapping_add(bits.take(n - FILLED))
     };
     S::fill(bits);
     rv
@@ -162,8 +171,8 @@ fn unpack(input: &[u8], src: usize, end: usize, packed: &Packed, offs: &mut Vec<
     for (i, slot) in long[..long_count].iter_mut().enumerate() {
         *slot = if i % 2 == 0 { length::<Ahead>(&mut a)? } else { length::<Behind>(&mut b)? } as u32;
     }
-    a.p -= ((24 - a.bitpos) >> 3) as isize;
-    b.p += ((24 - b.bitpos) >> 3) as isize;
+    a.p -= ((FILLED - a.bitpos) >> 3) as isize;
+    b.p += ((FILLED - b.bitpos) >> 3) as isize;
     check(a.p == b.p, "LZ offsets")?;
 
     lens.clear();
@@ -175,7 +184,7 @@ fn unpack(input: &[u8], src: usize, end: usize, packed: &Packed, offs: &mut Vec<
             v = long[next].wrapping_add(255);
             next += 1;
         }
-        lens.push(v.wrapping_add(3) as i32);
+        lens.push(v.wrapping_add(STATED_FROM as u32) as i32);
     }
     check(next == long_count, "LZ lengths")
 }

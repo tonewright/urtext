@@ -39,6 +39,7 @@ impl Head {
             1 => return Err(Refused::unsupported("a serialized file with big-endian numbers")),
             _ => return Err(Refused::Magic),
         }
+        // The rest of the word is reserved.
         c.skip(3)?;
         let mut head = SMALL_HEAD;
         if format >= LARGE {

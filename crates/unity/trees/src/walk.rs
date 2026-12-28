@@ -5,7 +5,8 @@ use urtext_cursor::{Cursor, Refused};
 
 use crate::tree::{Shape, Tree};
 
-// The empty values that an object of any size may hold.
+// The empty values that an object of any size may hold. A few bytes could otherwise ask for
+// billions of steps. No object tried holds more.
 pub(crate) const EMPTY: usize = 1024;
 
 impl Tree {

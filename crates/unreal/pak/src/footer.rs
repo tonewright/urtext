@@ -8,7 +8,8 @@ use urtext_fields::{Guid, Fields};
 
 const MAGIC: u32 = 0x5a6f_12e1;
 const NAME: usize = 32;
-const PLAIN: usize = 1 + 4 + 4 + 8 + 8 + 20;
+pub(crate) const SHA1: usize = 20;
+const PLAIN: usize = 1 + 4 + 4 + 8 + 8 + SHA1;
 const GUID: usize = 16;
 const NAMED: usize = GUID + PLAIN + 5 * NAME;
 
@@ -39,6 +40,7 @@ impl Method {
         match self {
             Method::Byte => c.u8().map(u32::from),
             Method::Word => c.u32(),
+            // The places of Zlib, Gzip and a game's own in the list that `Footer::read` makes.
             Method::Flags => c.u32().map(|flags| match flags {
                 0 => 0,
                 _ if flags & 1 != 0 => 1,
@@ -82,7 +84,7 @@ impl Footer {
                 continue;
             }
             let index = (c.u64()?, c.u64()?);
-            c.skip(20)?;
+            c.skip(SHA1)?;
             if version == 9 && c.u8()? != 0 {
                 return Err(Refused::unsupported("a pak with a frozen index"));
             }

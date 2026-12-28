@@ -11,7 +11,8 @@ use urtext_cursor::{Ranges, Refused};
 use crate::kept::Kept;
 use crate::{Archive, Entry};
 
-// The most packed bytes that are read at once, unless one block has more.
+// The most packed bytes that are read at once, unless one block has more. It keeps a thread's buffer small. Other
+// sizes were not measured.
 const MOST_READ: u64 = 4 << 20;
 
 /// The buffers and decoders that read an archive. Keep one per thread, and lend it to [`Archive::read`] and the

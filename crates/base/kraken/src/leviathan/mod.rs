@@ -6,15 +6,17 @@
 use std::hint::select_unpredictable;
 
 use crate::copies::{Window, NEAREST};
-use crate::offsets::Distances;
-use crate::stream::{Reading, Stream};
+use crate::offsets::{Distances, STATED_FROM};
+use crate::stream::{Reading, Stream, MOST_STREAMS};
 use crate::{check, Chunk, Corrupt, Res, Room};
 use literals::{Leading, Literals, Placed, Plain, Predicted};
 
 mod literals;
 
 const COMMAND_STREAMS: usize = 8;
-const LITERAL_STREAMS: usize = 16;
+const LITERAL_STREAMS: usize = MOST_STREAMS;
+// The flags of a chunk whose commands lie in several streams.
+const COMMANDS_APART: u8 = 0x83;
 const RECENT: usize = 7;
 
 pub(crate) fn chunk(chunk: &Chunk, window: &mut [u8], room: &mut Room) -> Res<()> {
@@ -36,7 +38,7 @@ pub(crate) fn chunk(chunk: &Chunk, window: &mut [u8], room: &mut Room) -> Res<()
             commands[0] = reading.stream(count)?;
             1
         }
-        0x83 => {
+        COMMANDS_APART => {
             reading.take(1)?;
             reading.streams(&mut commands, count)?;
             COMMAND_STREAMS
@@ -117,6 +119,7 @@ impl Runs<'_> {
             let command = usize::from(command);
             let mut n = command >> 3 & 3;
             if n == 3 {
+                // A run is never longer than a chunk, so the high byte is 0 unless the block is damaged.
                 n = *lengths.next().ok_or(Corrupt("LZ lengths"))? as usize & 0xff_ffff;
             }
             literals.put(&mut window, d, n, last)?;
@@ -127,7 +130,7 @@ impl Runs<'_> {
             last = (offset as u32).wrapping_neg() as usize;
             let mut n = (command & 7) + 2;
             if n == 9 {
-                n = (*lengths.next_back().ok_or(Corrupt("LZ lengths"))? as u32 as usize) + 6;
+                n = (*lengths.next_back().ok_or(Corrupt("LZ lengths"))? as u32 as usize) + (7 + 2 - STATED_FROM);
             }
             window.matched::<16>(d, last, n)?;
             d += n;

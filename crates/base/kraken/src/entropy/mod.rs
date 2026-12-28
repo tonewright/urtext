@@ -11,6 +11,7 @@ mod rle;
 
 pub(crate) use nested::arrays;
 
+// A damaged block could nest streams until the stack ends. No file tried nests as many.
 const DEEPEST: u32 = 16;
 
 pub(crate) struct Head {

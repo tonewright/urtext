@@ -94,7 +94,7 @@ impl Reader<'_> {
             }
             Ok(())
         })?;
-        c.skip(2)?;
+        c.skip(crate::stripped::SIZE)?;
         if !c.bool()? {
             return Err(Refused::unsupported("an uncooked mesh"));
         }

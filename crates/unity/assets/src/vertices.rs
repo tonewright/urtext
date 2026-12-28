@@ -112,6 +112,7 @@ impl Layout {
     pub(crate) fn vertices<'b>(&self, bytes: &'b [u8]) -> Result<Vertices<'b>, Refused> {
         let (mut streams, mut end) = ([(0, 0); STREAMS], 0_usize);
         for (n, stream) in streams.iter_mut().enumerate() {
+            // The engine pads each vertex to four bytes.
             let stride = self.channels.iter().flatten().filter(|laid| laid.stream == n).map(Laid::end).max().unwrap_or(0).next_multiple_of(4);
             if stride > 0 {
                 *stream = (end.next_multiple_of(ALIGNED), stride);

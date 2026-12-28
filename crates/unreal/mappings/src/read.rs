@@ -6,7 +6,7 @@ use std::collections::hash_map::Entry;
 
 use urtext_blocks::{Blocks, Codec};
 use urtext_cursor::{Cursor, Refused};
-use urtext_fields::Fields;
+use urtext_fields::{Fields, LONGEST_NAME};
 use urtext_names::folded;
 
 use crate::mappings::{Mappings, Names, Stored, Struct, Type, NONE};
@@ -19,8 +19,8 @@ const EXPLICIT_VALUES: u8 = 4;
 const ENGINE_NAMED: u8 = 5;
 // Five times the size of the largest game's file. A packed file could otherwise ask for a thousand times its length.
 const LARGEST: usize = 8 << 20;
-// The engine's own limit of 1,024 characters, at up to three bytes each.
-const LONGEST_NAME: usize = 1024 * 3;
+// A character takes up to three bytes here.
+const LONGEST: usize = 3 * LONGEST_NAME;
 // Deeper than types are nested in any real file, and shallow enough for the stack of a small thread.
 const DEEPEST: usize = 32;
 // The property types, by the number a file gives them. Those that state more than a number are matched by name.
@@ -162,7 +162,7 @@ fn names(c: &mut Cursor, format: u8) -> Result<(Names, Vec<u32>), Refused> {
     let (mut names, mut once) = (Names::default(), Vec::new());
     for n in 0..c.count()? as u32 {
         let len = if format >= LONG_NAMES { usize::from(c.u16()?) } else { c.u8()?.into() };
-        if len > LONGEST_NAME {
+        if len > LONGEST {
             return Err(Refused::Malformed("a name's length"));
         }
         let name = String::from_utf8_lossy(c.take(len)?);

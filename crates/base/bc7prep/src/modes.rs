@@ -89,6 +89,7 @@ fn mode4(p: &[u8], a: usize, b: usize, switched: bool) -> (u64, u64) {
     let swap = (rgba ^ (rgba << shift)) & 0xff_c000_0000;
     rgba ^= swap;
     rgba ^= swap >> shift;
+    // Widens both alphas from five bits to six, and puts the last bit of each in.
     rgba = rgba.wrapping_add(rgba & 0x0ff_c000_0000);
     rgba = rgba.wrapping_add(rgba & 0x1f0_0000_0000);
     rgba |= (((lo_in & 3) * 0x21) & 0x41) << 30;
@@ -152,6 +153,9 @@ fn mode7(p: &[u8], a: usize, b: usize, switched: bool) -> (u64, u64) {
     (lo, hi | (rest & !0x3_ffff_ffff))
 }
 
+// The indices of a mode 5 block: 1 for the colour and 0 for the alpha of every pixel.
+const ALL_ALIKE: u64 = 0xaaaa_aaac;
+
 pub(crate) fn solid(out: &mut [u8], p: &[u8], first: usize, list: &[u32], switched: bool) {
     let bit6 = (0x40u64 << 8) | (0x40 << 22) | (0x40 << 36);
     let low7 = (0x7fu64 << 8) | (0x7f << 22) | (0x7f << 36);
@@ -173,7 +177,7 @@ pub(crate) fn solid(out: &mut [u8], p: &[u8], first: usize, list: &[u32], switch
         loop {
             let block = list[t] as usize * 16;
             out[block..block + 8].copy_from_slice(&colour.to_le_bytes());
-            out[block + 8..block + 16].copy_from_slice(&0xaaaa_aaacu64.to_le_bytes());
+            out[block + 8..block + 16].copy_from_slice(&ALL_ALIKE.to_le_bytes());
             t += 1;
             at += 4;
             if t >= list.len() || u32_at(p, at) != same {

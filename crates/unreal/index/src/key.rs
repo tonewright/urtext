@@ -9,7 +9,7 @@ use std::fmt;
 use std::str::FromStr;
 
 use urtext_cursor::{unhex, Refused};
-use urtext_fields::Guid;
+use urtext_fields::{Guid, LONGEST_NAME};
 
 /// Returns the error for a file whose key, named `guid`, the caller lacks.
 pub fn unopened(guid: Guid) -> Refused {
@@ -97,7 +97,8 @@ impl Keys {
             let mut block = *first;
             key.decrypt(&mut block);
             let len = i32::from_le_bytes([block[0], block[1], block[2], block[3]]);
-            (4..=1024).contains(&len) && block[4..7] == *b"../"
+            // From `../` with its null to the longest path.
+            (4..=LONGEST_NAME as i32).contains(&len) && block[4..7] == *b"../"
         })
     }
 }

@@ -10,6 +10,8 @@ use urtext_cursor::{Cursor, Ranges, Refused};
 pub(super) const VERSION: u32 = 2;
 // The size of an element of each array: maps, places of shaders, ranges to preload, and the shaders of the maps.
 const SIZES: [usize; 4] = [16, 17, 16, 4];
+// The most bytes read and dropped between two shaders to read both in one call, and the most read in one call. They
+// save calls and keep the buffer small. Other sizes were not measured.
 const GAP: u64 = 64 * 1024;
 const BATCH: u64 = 4 * 1024 * 1024;
 

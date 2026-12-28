@@ -3,7 +3,7 @@
 // SPDX-FileCopyrightText: 2026 stringwright, changed
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use crate::fetch::{be32, Bits};
+use crate::fetch::{be32, Bits, FILLED};
 use crate::{check, Corrupt, Res};
 
 #[rustfmt::skip]
@@ -65,12 +65,12 @@ impl Ranges {
 
 impl Rice {
     pub(crate) fn after(bits: &Bits) -> Rice {
-        let p = bits.p - ((24 - bits.bitpos + 7) >> 3) as isize;
-        Rice { p: p.max(0) as usize, bitpos: ((bits.bitpos - 24) & 7) as u32 }
+        let p = bits.p - ((FILLED - bits.bitpos + 7) >> 3) as isize;
+        Rice { p: p.max(0) as usize, bitpos: ((bits.bitpos - FILLED) & 7) as u32 }
     }
 
     pub(crate) fn resume(&self, bits: &mut Bits) {
-        bits.bitpos = 24;
+        bits.bitpos = FILLED;
         bits.p = self.p as isize;
         bits.bits = 0;
         bits.refill();

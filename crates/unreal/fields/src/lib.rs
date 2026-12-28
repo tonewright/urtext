@@ -10,8 +10,8 @@ use std::fmt;
 
 use urtext_cursor::{Cursor, Refused};
 
-// The engine's own limit on the characters of a name and of a path.
-const LONGEST_NAME: usize = 1024;
+/// The engine's own limit on the characters of a name and of a path.
+pub const LONGEST_NAME: usize = 1024;
 
 /// A GUID, as the engine writes one. Paks and containers name their encryption key by a GUID, which is all zeros for
 /// the game's main key.

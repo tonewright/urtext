@@ -11,8 +11,6 @@ publish.workspace = true
 [dependencies]
 # A BC7 level Oodle Texture rearranged, put back.
 bc7prep.workspace = true
-# The movement of an animation, packed by ACL.
-portamento.workspace = true
 # The properties of a game that ships its packages without their names.
 urtext-mappings.workspace = true
 # The number a container's package names another by.
@@ -21,6 +19,8 @@ urtext-ids.workspace = true
 urtext-names.workspace = true
 # How the engine writes a package, a library read by range, and why one is not read.
 urtext-cursor.workspace = true
+# The movement of an animation, packed by ACL.
+urtext-motion.workspace = true
 # The engine's strings, booleans and GUIDs.
 urtext-fields.workspace = true
 

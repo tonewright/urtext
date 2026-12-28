@@ -14,7 +14,8 @@ bc7prep.workspace = true
 crunch.workspace = true
 kraken.workspace = true
 urtext-blocks.workspace = true
-# Makes valid blocks.
+# Makes valid blocks, and holds the clips that ACL made.
+clips.workspace = true
 crunch-fixtures.workspace = true
 kraken-fixtures.workspace = true
 # The readers of Unreal's files.

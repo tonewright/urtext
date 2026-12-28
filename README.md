@@ -157,8 +157,8 @@ Urtext does not read sounds, and [other things](docs/CHECKED.md#not-read).
 [CUE4Parse](https://github.com/FabianFG/CUE4Parse) reads more kinds of asset, and has a permissive licence. To write paks
 or containers, use [repak](https://github.com/trumank/repak) or [retoc](https://github.com/trumank/retoc).
 
-**Unity** has begun on `main`, and is in no release yet. [`urtext-unity`](crates/unity/unity) opens the archives of Unity
-5.3 to 6.6, indexes a game's assets, and reads objects of 5.5 to 6.4, and meshes, textures and materials of 2019 on
+**Unity** is on `main`, and in no release yet. [`urtext-unity`](crates/unity/unity) opens the archives of 5.3 to 6.6,
+indexes a game, and reads objects of 5.5 to 6.4, animations of 2018 on, and meshes, textures and materials of 2019 on
 (tried on 2019.4). You supply the tables of a scrambled archive (`mhy1`), and the layout of a class without a type tree.
 
 ## Performance
@@ -178,10 +178,10 @@ or containers, use [repak](https://github.com/trumank/repak) or [retoc](https://
 | Read the materials | 179 ms, 58 MB | 4.5 s, 12,531 MB |
 | Decode every vertex of the meshes | 216 ms, 113 MB | 2.8 s, 1,620 MB |
 | Read the textures | 594 ms, 620 MB | 3.1 s, 12,543 MB |
+| Decode every sample of the animations | 177 ms, 114 MB | 3.1 s, 14,962 MB |
 
-Each figure is the time and the most memory used, for part of an Unreal 4.26 or a Unity 2019.4 game. AnimeStudio ran
-with .NET's server garbage collector, and CUE4Parse with the default. [Benchmarks](docs/BENCHMARKS.md) says how the work
-differs, how it was measured, and how to measure a game of yours.
+Each figure is the time and the most memory, for part of an Unreal 4.26 or Unity 2019.4 game, with .NET's server garbage
+collector for AnimeStudio. [Benchmarks](docs/BENCHMARKS.md) says how the work differs, and how to measure your game.
 
 ## Crates
 

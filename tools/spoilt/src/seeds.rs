@@ -3,7 +3,7 @@
 
 use urtext_unreal_fixtures::{bulk, container, data_table, five_mappings, five_texture, formatted, header_len, inline_maps, listing, montage, morph_target, nameless, object, package, pak, pak_as, pak_deleting, scripts, shader, skeletal_mesh_listing, skeleton_alone, still_chunks, texture, Bulk, Bundle, Cooked, Engine, Export, File, Filed, FiveBuffers, FiveMesh, FiveCooked, FiveMorph, FiveMoved, FiveSkin, FixtureLod, FixtureSection, FrozenMap, Held, KEY, Layout, Master, Material, Packing, Played, Shelved, Shelving, Shown, StillBuffers, StillMesh, Typed, Usmap, W};
 
-use urtext_unity_fixtures::{scene, scrambled, skinned_renderer, Archive, MadeMaterial, MadeMesh, MadeTexture, Serialized};
+use urtext_unity_fixtures::{scene, scrambled, skinned_renderer, Archive, MadeClip, MadeCurve, MadeMaterial, MadeMesh, MadeTexture, Serialized};
 
 use crunch_fixtures::Packed;
 use kraken_fixtures::{arrays, coded, huffman, quantum, stream, Back, Distances, Leviathan, Lz, Mermaid, Run, Step, Written, KRAKEN};
@@ -57,7 +57,7 @@ pub fn seeds(reader: &str) -> Vec<Vec<u8>> {
             let wool = [vec![21], wool.bytes()].concat();
             let apart = MadeTexture { size: (4, 4), format: 1, levels: 2, stream: (0, 20, "archive:/CAB-1/CAB-1.resS"), ..MadeTexture::default() };
             let textures = [[vec![28], apart.bytes()].concat(), texture(3, 2, vec![7; 360]), texture(12, 4, vec![7; 160]), texture(29, 2, Packed::patterned(12, 8, true, 2).bytes())];
-            [[vec![43], mesh.bytes()].concat(), [vec![137], skinned_renderer(1, &[2, 3], 2)].concat()].into_iter().chain(textures).chain([wool, [vec![48], urtext_unity_fixtures::shader("Felt/Wool")].concat()]).collect()
+            [[vec![43], mesh.bytes()].concat(), [vec![137], skinned_renderer(1, &[2, 3], 2)].concat()].into_iter().chain(textures).chain([wool, [vec![48], urtext_unity_fixtures::shader("Felt/Wool")].concat()]).chain(moves()).collect()
         }
         "skeleton" => {
             let mut scene = scene(&[(1, "a", 0), (2, "b", 1), (3, "c", 2), (4, "d", 2)]);
@@ -286,4 +286,34 @@ fn lamp() -> Vec<u8> {
 fn shaders() -> Vec<u8> {
     let (head, tail) = shader(&[0, 2, 0x0100_0000, u32::MAX, 0x0100_0e07, 0x0100_1008, u32::MAX], &["View", "Material"]);
     joined(0, &head, &tail)
+}
+
+// Animation clips with every form of a curve.
+fn moves() -> impl Iterator<Item = Vec<u8>> {
+    let clip = |name| clips::clips(clips::MADE).into_iter().find(|clip| clip.name == name).expect("made");
+    let count = |bytes: &[u8]| u32::from_le_bytes(bytes[16..20].try_into().expect("four bytes"));
+    let (bones, curves) = (clip("one segment").transforms, clip("one float").floats);
+    let (tracks, floats) = (count(bones), count(curves));
+    let mut packed = bones.to_vec();
+    packed.resize(packed.len().next_multiple_of(16), 0);
+    packed.extend(curves);
+    let transforms = (0..tracks).flat_map(|bone| [2, 1, 3].map(|property| [bone, property, 4, 0, 0]));
+    let others = (0..floats + 3).map(|n| [0, n, 23, 22, 0]);
+    let streamed = (vec![(f32::MIN, vec![(0, [0.0, 0.0, 0.0, 1.0])]), (0.5, vec![(0, [1.0, 1.0, 2.0, 1.0])]), (f32::INFINITY, vec![])], 1);
+    let built = MadeClip { bindings: transforms.chain(others).collect(), acl: (packed, vec![], tracks * 10 + floats), streamed: streamed.clone(), dense: (vec![0.0, 1.0, 2.0], 1), constant: vec![4.0], ..MadeClip::default() };
+    let apart = clip("split, samples apart");
+    let tracks = count(apart.transforms);
+    let split = MadeClip { bindings: (0..tracks).flat_map(|bone| [2, 1, 3].map(|property| [bone, property, 4, 0, 0])).collect(), acl: (apart.transforms.to_vec(), apart.database.to_vec(), tracks * 10), ..MadeClip::default() };
+    // The samples lie among dense numbers that no curve has.
+    let mut held = apart.bulk.to_vec();
+    held.resize(held.len().next_multiple_of(4), 0);
+    let split = MadeClip { dense: (held.as_chunks().0.iter().map(|&number| f32::from_le_bytes(number)).collect(), 0), ..split };
+    let at = split.bytes().windows(held.len()).position(|bytes| bytes == held).expect("holds them");
+    let split = MadeClip { stream: (at as u32, apart.bulk.len() as u32, "CAB-1.resS"), ..split };
+    let small = MadeClip { bindings: vec![[7, 4, 4, 4, 0], [8, 2, 4, 0, 0]], constant: vec![1.0; 7], reference: vec![1.0; 8], streamed: (streamed.0, 1), ..MadeClip::default() };
+    let small = MadeClip { bindings: [small.bindings.clone(), vec![[9, 3, 212, 0, 1]]].concat(), objects: vec![5], ..small };
+    let keys = |numbers: usize| [0.0, 0.5, 1.0].map(|time| (time, vec![time; 3 * numbers], 3, vec![0.5; 2 * numbers])).to_vec();
+    let curve = |numbers, modes| MadeCurve { path: "Hat/Pin", property: ("blendShape.Smile", 137), keys: keys(numbers), modes };
+    let legacy = MadeClip { legacy: true, curves: vec![(0, curve(4, [2, 2, 4])), (2, curve(3, [2, 2, 1])), (5, curve(1, [1, 1, 4]))], pictures: vec![(0.0, 7), (0.5, 0)], events: vec![(0.5, "Chime")], ..MadeClip::default() };
+    [built, split, small, legacy].into_iter().map(|clip| [vec![74], clip.bytes()].concat())
 }

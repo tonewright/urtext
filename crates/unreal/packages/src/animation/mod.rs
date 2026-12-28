@@ -6,10 +6,11 @@ mod event;
 mod montage;
 mod sequence;
 
-pub use clip::{At, Clip, Player};
+pub use clip::{Clip, Player};
 pub use event::Event;
 pub use montage::{AnimMontage, MontageSection, MontageTrack, Segment};
 pub use sequence::{Additive, AnimSequence};
+pub use urtext_motion::At;
 
 use crate::property::Tag;
 use crate::{find_value, Header, Property, Reference, Value};

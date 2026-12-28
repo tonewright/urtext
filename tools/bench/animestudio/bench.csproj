@@ -9,7 +9,7 @@
     <InvariantGlobalization>true</InvariantGlobalization>
   </PropertyGroup>
   <ItemGroup>
-    <Reference Include="$(AnimeStudio)\AnimeStudio.dll;$(AnimeStudio)\Texture2DDecoderWrapper.dll" />
+    <Reference Include="$(AnimeStudio)\AnimeStudio.dll;$(AnimeStudio)\AnimeStudio.Utility.dll;$(AnimeStudio)\Texture2DDecoderWrapper.dll" />
     <None Include="$(AnimeStudio)\*.dll" Exclude="$(AnimeStudio)\System.*.dll" CopyToOutputDirectory="PreserveNewest" Visible="false" />
     <PackageReference Include="System.IO.Hashing" Version="10.0.8" />
   </ItemGroup>

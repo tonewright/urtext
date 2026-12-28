@@ -12,7 +12,7 @@ using System.Text;
 using AnimeStudio;
 using Texture2DDecoder;
 
-const string Usage = "usage: bench materials|meshes|textures|digest --game <a game of AnimeStudio's> --list <file> [--threads <n>] [--passes <n>]";
+const string Usage = "usage: bench materials|meshes|textures|animations|digest --game <a game of AnimeStudio's> --list <file> [--threads <n>] [--passes <n>]";
 
 if (args.Length == 0) { Console.Error.WriteLine(Usage); return 2; }
 var options = new Dictionary<string, string>();
@@ -20,7 +20,9 @@ for (var i = 1; i < args.Length; i += 2) options[args[i]] = args[i + 1];
 var (work, threads, passes) = (args[0], int.Parse(options.GetValueOrDefault("--threads", "1")), int.Parse(options.GetValueOrDefault("--passes", "5")));
 var game = GameManager.GetGame(options["--game"]);
 var files = File.ReadAllLines(options["--list"]);
-var classes = new Dictionary<string, ClassIDType> { ["materials"] = ClassIDType.Material, ["meshes"] = ClassIDType.Mesh, ["textures"] = ClassIDType.Texture2D };
+var classes = new Dictionary<string, ClassIDType> { ["materials"] = ClassIDType.Material, ["meshes"] = ClassIDType.Mesh, ["textures"] = ClassIDType.Texture2D, ["animations"] = ClassIDType.AnimationClip };
+// Its later decoder of ACL, the default, crashes on the clips of this game.
+USE_ZZZ_ACL_V2.enabled = false;
 Logger.Silent = true;
 Progress.Silent = true;
 
@@ -59,8 +61,8 @@ foreach (var (name, wanted) in classes) {
 }
 return 0;
 
-// It decodes a mesh or a material as it loads it, so only the pixels of a texture are left to read.
-static void Read(AnimeStudio.Object asset, Take take) {
+// It decodes a mesh or a material as it loads it, so only the pixels of a texture and the samples of an animation are left to read.
+void Read(AnimeStudio.Object asset, Take take) {
     switch (asset) {
         case Texture2D texture:
             var bytes = texture.image_data.GetData();
@@ -69,6 +71,19 @@ static void Read(AnimeStudio.Object asset, Take take) {
         case Mesh mesh:
             take(MemoryMarshal.AsBytes(mesh.m_Vertices.AsSpan(0, mesh.m_VertexCount * 3)));
             take(MemoryMarshal.AsBytes(CollectionsMarshal.AsSpan(mesh.m_Indices)));
+            break;
+        case AnimationClip clip:
+            // Of a legacy clip and the streamed, dense and constant curves it has decoded the keys, but plays none.
+            var packed = clip.m_MuscleClip?.m_Clip?.m_ACLClip;
+            if (packed is not { IsSet: true }) break;
+            packed.Process(game, out var values, out var times);
+            // It decodes a sample past the end. What it does not find in the clip it leaves out, so only the first sample of a
+            // clip with samples in another file is as it should be.
+            var samples = clip.m_StreamData is { size: > 0 } ? 1 : (int)MathF.Round(clip.m_MuscleClip.m_StopTime * clip.m_SampleRate) + 1;
+            // It has the numbers of the transforms first, and of the curves after them only those that ACL itself lays out.
+            var (width, bound) = (values.Length / times.Length, clip.m_ClipBindingConstant.genericBindings);
+            var transforms = bound.TakeWhile(to => to.typeID == ClassIDType.Transform && to.attribute is >= 1 and <= 3).Sum(to => to.attribute == 2 ? 4 : 3);
+            for (var n = 0; n < Math.Min(samples, times.Length); n++) take(MemoryMarshal.AsBytes(values.AsSpan(n * width, Math.Min(width, transforms))));
             break;
         case Material material:
             var saved = material.m_SavedProperties;

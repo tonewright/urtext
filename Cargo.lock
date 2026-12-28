@@ -70,7 +70,7 @@ checksum = "ceab37c9e94f42414cccae77e930232c517f1bb190947018cffb0ab41fc40992"
 [[package]]
 name = "clips"
 version = "0.1.0"
-source = "git+https://github.com/tonewright/portamento?rev=33f52db42276dc03ac2280a2abd4fd4266ad143d#33f52db42276dc03ac2280a2abd4fd4266ad143d"
+source = "git+https://github.com/tonewright/portamento?tag=v0.1.0#1e1c9a076fcc2414dd66b7b48dd58983b7fd62f1"
 
 [[package]]
 name = "cpubits"
@@ -219,7 +219,7 @@ checksum = "f6b464fbc74e149a392436b17d523f769e057cb6877f6a5c4618bc6f11800548"
 [[package]]
 name = "portamento"
 version = "0.1.0"
-source = "git+https://github.com/tonewright/portamento?rev=33f52db42276dc03ac2280a2abd4fd4266ad143d#33f52db42276dc03ac2280a2abd4fd4266ad143d"
+source = "git+https://github.com/tonewright/portamento?tag=v0.1.0#1e1c9a076fcc2414dd66b7b48dd58983b7fd62f1"
 
 [[package]]
 name = "r-efi"
@@ -242,6 +242,7 @@ name = "spoilt"
 version = "0.1.0"
 dependencies = [
  "bc7prep",
+ "clips",
  "crunch",
  "crunch-fixtures",
  "kraken",
@@ -288,10 +289,12 @@ dependencies = [
 name = "urtext-assets"
 version = "0.1.0"
 dependencies = [
+ "clips",
  "crc32fast",
  "crunch",
  "crunch-fixtures",
  "urtext-cursor",
+ "urtext-motion",
  "urtext-trees",
  "urtext-unity-fixtures",
 ]
@@ -376,6 +379,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "urtext-motion"
+version = "0.1.0"
+dependencies = [
+ "clips",
+ "portamento",
+ "urtext-cursor",
+]
+
+[[package]]
 name = "urtext-mounted"
 version = "0.1.0"
 dependencies = [
@@ -398,11 +410,11 @@ version = "0.1.0"
 dependencies = [
  "bc7prep",
  "clips",
- "portamento",
  "urtext-cursor",
  "urtext-fields",
  "urtext-ids",
  "urtext-mappings",
+ "urtext-motion",
  "urtext-names",
  "urtext-unreal-fixtures",
 ]

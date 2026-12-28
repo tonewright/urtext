@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+mod material;
 mod texture;
 
 use urtext_cursor::Refused;

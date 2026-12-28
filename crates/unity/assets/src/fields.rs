@@ -69,6 +69,20 @@ pub(crate) trait Needs<'v> {
         Ok(self.array(name)?.iter().map(move |value| if let Value::Struct(part) = value { Ok(part) } else { Err(Refused::Malformed(name)) }))
     }
 
+    // The elements of a map, whose keys are texts.
+    fn entries(&self, name: &'static str) -> Result<impl Iterator<Item = Result<(&'v str, Value<'v>), Refused>>, Refused> {
+        Ok(self.parts(name)?.map(move |pair| {
+            let mut pair = pair?.fields();
+            let (Some((_, Value::Text(key))), Some((_, value))) = (pair.next(), pair.next()) else { return Err(Refused::Malformed(name)) };
+            Ok((key, value))
+        }))
+    }
+
+    // A struct of floats alone, such as a vector or a colour.
+    fn floats<const N: usize>(&self, name: &'static str) -> Result<[f32; N], Refused> {
+        struct_of_floats(&self.part(name)?).ok_or(Refused::Malformed(name))
+    }
+
     // The elements of an array that are each stored in `N` bytes.
     fn packed<const N: usize>(&self, name: &'static str) -> Result<&'v [[u8; N]], Refused> {
         let array = self.array(name)?;
@@ -82,6 +96,35 @@ impl<'v> Needs<'v> for Struct<'v> {
     fn need(&self, name: &'static str) -> Result<Value<'v>, Refused> {
         self.get(name).ok_or(Refused::Malformed(name))
     }
+}
+
+// All fields of a struct, found in one pass. `Struct::get` passes over those before the one it is asked for, which takes long
+// if they are maps.
+pub(crate) struct Found<'v>(Vec<(&'v str, Value<'v>)>);
+
+impl<'v> Found<'v> {
+    pub(crate) fn of(from: &Struct<'v>) -> Found<'v> {
+        Found(from.fields().collect())
+    }
+
+    pub(crate) fn has(&self, name: &str) -> bool {
+        self.0.iter().any(|field| field.0 == name)
+    }
+}
+
+impl<'v> Needs<'v> for Found<'v> {
+    fn need(&self, name: &'static str) -> Result<Value<'v>, Refused> {
+        self.0.iter().find(|field| field.0 == name).map(|field| field.1).ok_or(Refused::Malformed(name))
+    }
+}
+
+pub(crate) fn struct_of_floats<const N: usize>(from: &Struct) -> Option<[f32; N]> {
+    let (mut all, mut values) = ([0.0; N], from.fields());
+    for number in &mut all {
+        let Some((_, Value::Float(value))) = values.next() else { return None };
+        *number = value;
+    }
+    Some(all)
 }
 
 // Names the field `owner` for whatever is malformed in it, as the name of its own field, such as `size`, says too little.

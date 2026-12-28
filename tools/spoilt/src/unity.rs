@@ -6,7 +6,7 @@ use std::sync::LazyLock;
 use urtext_cursor::sealed;
 use urtext_unity::files::{archives, Archive, Contents, Ranges, SerializedFile, Unpacker};
 use urtext_unity::assets::{Attribute, Data};
-use urtext_unity::{Hash128, Indexer, Kind, Mesh, Page, ReadAt, Refused, ScrambleTables, SkinnedRenderer, Struct, Texture, Trees, Value, Wanted, Worker};
+use urtext_unity::{Hash128, Indexer, Kind, Material, Mesh, Page, ReadAt, Refused, ScrambleTables, Shader, SkinnedRenderer, Struct, Texture, Trees, Value, Wanted, Worker};
 use urtext_unity_fixtures::{tables, MODEL};
 
 const MOST: u64 = 1 << 20;
@@ -104,7 +104,7 @@ pub fn skeleton(input: &[u8]) -> bool {
     read
 }
 
-/// Runs the readers of a mesh, a texture and a skinned renderer over an object's bytes, and reads everything in what they give.
+/// Runs the readers of a mesh, a texture, a material, a shader and a skinned renderer over an object's bytes, and reads everything in what they give.
 pub fn model(input: &[u8]) -> bool {
     static TREES: LazyLock<Trees> = LazyLock::new(|| {
         let trees = Trees::default();
@@ -126,7 +126,9 @@ pub fn model(input: &[u8]) -> bool {
         return (0..texture.level_count).all(|n| pixels.level(n, &mut out).is_ok_and(|level| !level.expect("is one of them").bytes.is_empty()));
     }
     let mesh = Mesh::read(&object);
-    let Ok(Some(mesh)) = mesh else { return matches!(SkinnedRenderer::read(&object), Ok(Some(_))) };
+    let Ok(Some(mesh)) = mesh else {
+        return matches!(SkinnedRenderer::read(&object), Ok(Some(_))) || matches!(Material::read(&object), Ok(Some(_))) || matches!(Shader::read(&object), Ok(Some(_)));
+    };
     mesh.sections.iter().filter_map(|section| mesh.indices(section).ok()).for_each(|indices| assert_eq!(indices.len(), indices.count()));
     mesh.shapes.iter().flat_map(|shape| &shape.frames).for_each(|frame| assert_eq!(frame.len(), frame.iter().count()));
     let held = if let Data::Held(bytes) = mesh.data { bytes } else { bytes };

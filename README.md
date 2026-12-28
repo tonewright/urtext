@@ -163,8 +163,8 @@ the fallback mesh. [Not read](docs/CHECKED.md#not-read) lists the rest.
 or containers, use [repak](https://github.com/trumank/repak) or [retoc](https://github.com/trumank/retoc).
 
 **Unity** has begun on `main`, and is in no release yet. [`urtext-unity`](crates/unity/unity) opens the archives of Unity
-5.3 to 6.6, indexes a game's assets, and reads objects of 5.5 to 6.4, and meshes and textures of 2019 on (tried on 2019.4).
-You supply the tables of an archive that a game scrambled (`mhy1`), and the layout of a class without a type tree.
+5.3 to 6.6, indexes a game's assets, and reads objects of 5.5 to 6.4, and meshes, textures and materials of 2019 on
+(tried on 2019.4). You supply the tables of a scrambled archive (`mhy1`), and the layout of a class without a type tree.
 
 ## Performance
 

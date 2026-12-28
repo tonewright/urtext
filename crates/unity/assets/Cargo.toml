@@ -2,7 +2,7 @@
 name = "urtext-assets"
 version.workspace = true
 edition.workspace = true
-description = "Unity's assets read from their fields: meshes, the renderers that draw them, and textures"
+description = "Unity's assets read from their fields: meshes, the renderers that draw them, materials and textures"
 license.workspace = true
 repository.workspace = true
 rust-version.workspace = true

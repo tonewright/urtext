@@ -3,7 +3,7 @@
 
 use urtext_unreal_fixtures::{bulk, container, data_table, five_mappings, five_texture, formatted, header_len, inline_maps, listing, morph_target, nameless, object, package, pak, pak_as, pak_deleting, scripts, shader, skeletal_mesh_listing, still_chunks, texture, Bulk, Bundle, Cooked, Engine, Export, File, Filed, FiveBuffers, FiveMesh, FiveCooked, FiveMorph, FiveMoved, FiveSkin, FixtureLod, FixtureSection, FrozenMap, Held, KEY, Layout, Master, Material, Packing, Shelved, Shelving, Shown, StillBuffers, StillMesh, Typed, Usmap, W};
 
-use urtext_unity_fixtures::{scene, skinned_renderer, MadeMesh, MadeTexture, scrambled, Archive, Serialized};
+use urtext_unity_fixtures::{scene, scrambled, skinned_renderer, Archive, MadeMaterial, MadeMesh, MadeTexture, Serialized};
 
 use crunch_fixtures::Packed;
 use kraken_fixtures::{arrays, coded, huffman, quantum, stream, Back, Distances, Leviathan, Lz, Mermaid, Run, Step, Written, KRAKEN};
@@ -52,8 +52,11 @@ pub fn seeds(reader: &str) -> Vec<Vec<u8>> {
                 bind_poses: vec![[1.0; 16]], bones: vec![5], ..MadeMesh::default()
             };
             let texture = |format, levels, data| [vec![28], MadeTexture { size: (12, 8), format, levels, data, ..MadeTexture::default() }.bytes()].concat();
+            let colours = vec![("_Color", [1.0; 4])];
+            let wool = MadeMaterial { keywords: "_RIM _WOOL", queue: -1, textures: vec![("_MainTex", 28, [1.0; 4])], floats: vec![("_Cutoff", 0.5)], integers: vec![("_Layer", 3)], colours };
+            let wool = [vec![21], wool.bytes()].concat();
             let textures = [texture(3, 2, vec![7; 360]), texture(12, 4, vec![7; 160]), texture(29, 2, Packed::patterned(12, 8, true, 2).bytes())];
-            [[vec![43], mesh.bytes()].concat(), [vec![137], skinned_renderer(1, &[2, 3], 2)].concat()].into_iter().chain(textures).collect()
+            [[vec![43], mesh.bytes()].concat(), [vec![137], skinned_renderer(1, &[2, 3], 2)].concat()].into_iter().chain(textures).chain([wool, [vec![48], urtext_unity_fixtures::shader("Felt/Wool")].concat()]).collect()
         }
         "skeleton" => {
             let mut scene = scene(&[(1, "a", 0), (2, "b", 1), (3, "c", 2), (4, "d", 2)]);

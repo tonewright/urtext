@@ -3,8 +3,9 @@
 
 use urtext_unreal_fixtures::{bulk, container, data_table, five_mappings, five_texture, formatted, header_len, inline_maps, listing, morph_target, nameless, object, package, pak, pak_as, pak_deleting, scripts, shader, skeletal_mesh_listing, still_chunks, texture, Bulk, Bundle, Cooked, Engine, Export, File, Filed, FiveBuffers, FiveMesh, FiveCooked, FiveMorph, FiveMoved, FiveSkin, FixtureLod, FixtureSection, FrozenMap, Held, KEY, Layout, Master, Material, Packing, Shelved, Shelving, Shown, StillBuffers, StillMesh, Typed, Usmap, W};
 
-use urtext_unity_fixtures::{scene, skinned_renderer, MadeMesh, scrambled, Archive, Serialized};
+use urtext_unity_fixtures::{scene, skinned_renderer, MadeMesh, MadeTexture, scrambled, Archive, Serialized};
 
+use crunch_fixtures::Packed;
 use kraken_fixtures::{arrays, coded, huffman, quantum, stream, Back, Distances, Leviathan, Lz, Mermaid, Run, Step, Written, KRAKEN};
 
 use urtext_unity::files::SerializedFile;
@@ -21,6 +22,7 @@ pub fn seeds(reader: &str) -> Vec<Vec<u8>> {
         "blocks" => [Packing::Lz4, Packing::Zlib, Packing::Gzip, Packing::Zstd, Packing::Lzma].iter().zip(0..).flat_map(|(packing, codec)| {
             [(0..900u32).map(|n| (n * n / 7 % 40) as u8).collect(), vec![5; 3_000]].map(|data: Vec<u8>| [&[codec][..], &(data.len() as u32).to_le_bytes()[..3], &packing.pack(&data)].concat())
         }).collect(),
+        "crunched" => [false, true].into_iter().flat_map(|alpha| [false, true].map(|skewed| Packed { skewed, ..Packed::patterned(20, 12, alpha, 3) }.bytes())).collect(),
         "bc7" => vec![[&[0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 1][..], &[7; 16], &[9; 16], &[1; 4], &[0x84, 9]].concat()],
         "pak" => paks(),
         "container" => containers(),
@@ -49,7 +51,9 @@ pub fn seeds(reader: &str) -> Vec<Vec<u8>> {
                 moved: vec![([1.0; 9], 0), ([2.0; 9], 2)], frames: vec![(0, 1, 100.0), (1, 1, 100.0)], shapes: vec![("a", 0, 1), ("b", 1, 1)],
                 bind_poses: vec![[1.0; 16]], bones: vec![5], ..MadeMesh::default()
             };
-            vec![[vec![43], mesh.bytes()].concat(), [vec![137], skinned_renderer(1, &[2, 3], 2)].concat()]
+            let texture = |format, levels, data| [vec![28], MadeTexture { size: (12, 8), format, levels, data, ..MadeTexture::default() }.bytes()].concat();
+            let textures = [texture(3, 2, vec![7; 360]), texture(12, 4, vec![7; 160]), texture(29, 2, Packed::patterned(12, 8, true, 2).bytes())];
+            [[vec![43], mesh.bytes()].concat(), [vec![137], skinned_renderer(1, &[2, 3], 2)].concat()].into_iter().chain(textures).collect()
         }
         "skeleton" => {
             let mut scene = scene(&[(1, "a", 0), (2, "b", 1), (3, "c", 2), (4, "d", 2)]);

@@ -154,3 +154,18 @@ pub fn bc7(input: &[u8]) -> bool {
     }
     undone.is_ok()
 }
+
+/// Runs the decoder of textures packed by Crunch over every level.
+pub fn crunched(input: &[u8]) -> bool {
+    let Ok(texture) = crunch::Texture::open(input) else { return false };
+    let (mut first, mut second, mut read) = (Vec::new(), vec![0xa5; 64], true);
+    for n in 0..texture.levels() {
+        let decoded = texture.level(n, &mut first);
+        assert_eq!(decoded, texture.level(n, &mut second));
+        match decoded {
+            Some(Ok(())) => assert!(first == second),
+            _ => read = false,
+        }
+    }
+    read
+}

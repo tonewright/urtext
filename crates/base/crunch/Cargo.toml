@@ -1,0 +1,15 @@
+[package]
+name = "crunch"
+version.workspace = true
+edition.workspace = true
+description = "Decodes textures packed by Crunch, in the form that Unity gave it, to the blocks a graphics card reads"
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dev-dependencies]
+crunch-fixtures.workspace = true
+
+[lints]
+workspace = true

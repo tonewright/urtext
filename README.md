@@ -163,8 +163,8 @@ the fallback mesh. [Not read](docs/CHECKED.md#not-read) lists the rest.
 or containers, use [repak](https://github.com/trumank/repak) or [retoc](https://github.com/trumank/retoc).
 
 **Unity** has begun on `main`, and is in no release yet. [`urtext-unity`](crates/unity/unity) opens the archives of Unity
-5.3 to 6.6, indexes a game's assets, and reads objects of 5.5 to 6.4 by their type trees, and meshes of 2019 on (tried on
-2019.4). You supply the tables of an archive that a game scrambled (`mhy1`), and the layout of a class without a type tree.
+5.3 to 6.6, indexes a game's assets, and reads objects of 5.5 to 6.4, and meshes and textures of 2019 on (tried on 2019.4).
+You supply the tables of an archive that a game scrambled (`mhy1`), and the layout of a class without a type tree.
 
 ## Performance
 
@@ -191,7 +191,7 @@ and the commands to measure a game of yours.
 | [`urtext-unity`](crates/unity/unity) | reads Unity games: archives, an index, and the objects inside, on `main` only |
 | [`urtext`](tools/urtext) | the program for the command line |
 | [`kraken`](crates/base/kraken) | decodes Oodle's Kraken, Mermaid, Selkie and Leviathan |
-| [`bc7prep`](crates/base/bc7prep) | gives back BC7 blocks that Oodle Texture rearranged |
+| [`bc7prep`](crates/base/bc7prep), [`crunch`](crates/base/crunch) | decode textures: BC7 blocks that Oodle Texture rearranged, and those that Crunch packed |
 
 ## Project
 

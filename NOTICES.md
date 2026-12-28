@@ -31,6 +31,10 @@ The readers of these formats were written from what these projects show, and con
   and materials; and the structs the engine writes in a binary format of their own.
 - **CUE4Parse and [retoc](https://github.com/trumank/retoc)** (MIT licence): IoStore tables, the packages and shader
   libraries inside them, and Unreal 5's `.uasset`.
+- **[texture2ddecoder](https://crates.io/crates/texture2ddecoder)** (MIT or Apache-2.0 licence): what
+  [Unity's form of Crunch](https://github.com/Unity-Technologies/crunch/tree/unity) (zlib licence) writes, which
+  [`crates/base/crunch`](crates/base/crunch) decodes. [Crunch](https://github.com/BinomialLLC/crunch) itself is in the
+  public domain.
 - **[AnimeStudio](https://github.com/Escartem/AnimeStudio)** (MIT licence): the archives marked `mhy1`. Its tables are
   not here.
 - **[rabex](https://crates.io/crates/rabex)** (MIT or Apache-2.0 licence): Unity's archives, serialized files and type

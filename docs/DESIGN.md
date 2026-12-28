@@ -139,6 +139,14 @@ joints above, and `Skeleton::joints_of` finds the bones of a mesh among them by 
 joint is the model's root, so it takes the one below which the most bones are found. Many renderers name no mesh, as the
 game sets it while it runs, and the hashes are then the only tie.
 
+**Crunch's two forms are told apart by their tables.** Unity 2017.3 changed what Crunch writes but kept its head. The
+original form codes the selectors with more symbols than Unity's form has, so the decoder refuses it by name, and
+nothing asks which engine packed a texture.
+
+**The large levels of a texture need not be read.** `Texture::without_largest` narrows a texture to its smaller levels,
+and only their bytes are fetched. Crunch packs all levels together over the same palettes, so a packed texture is read
+whole, but only the levels asked for are unpacked.
+
 **A thread keeps the last 16 blocks it decoded a part of**, up to 4 MB or one larger block. The objects of one skeleton
 lie in a few blocks by turns, and decoding a block anew for each took about five times as long. The next block takes the
 place of those whose archive is closed, so a program that reads one archive after another keeps the blocks of one. A

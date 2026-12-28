@@ -142,3 +142,15 @@ each: the sum of each file's fastest pass.
 
 Over twelve rounds, Selkie ranged from level to 1.9 times faster. All 48 files decoded to the originals in both, and in
 [oozextract](https://crates.io/crates/oozextract).
+
+### Crunch, beside texture2ddecoder
+
+[texture2ddecoder](https://crates.io/crates/texture2ddecoder) 0.1.2 decodes packed textures to pixels. Both decoded the
+first level of 80 textures of a Unity 2019.4 game, 44 MB of BC1 and BC3 blocks, on one core. The time it takes for the
+pixels alone, given the blocks, is not counted. The table gives the range over three runs.
+
+| Work | Urtext | texture2ddecoder | Times faster |
+| :--- | ---: | ---: | ---: |
+| Unpack to blocks | 81 to 90 ms | 202 to 212 ms | 2.2 to 2.6 |
+
+Urtext unpacked every level of 120 textures at 0.53 to 0.55 GB of blocks a second.

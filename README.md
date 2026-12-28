@@ -45,7 +45,7 @@ urtext-unreal = { git = "https://github.com/tonewright/urtext", tag = "v0.1.0" }
 ```
 
 Before 1.0 any minor version may change the interface, and the [changelog](CHANGELOG.md) says how to move. Urtext is not
-on crates.io. It needs Rust 1.89, a C compiler and a 64-bit system, and is tested on x86-64 Windows and Linux.
+on crates.io. It needs Rust 1.89 or later, a C compiler and a 64-bit system. It is tested on x86-64 Windows and Linux.
 
 ## Command line
 

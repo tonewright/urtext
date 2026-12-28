@@ -37,8 +37,10 @@ foreach (var (name, wanted) in classes) {
             // With `true` it would look through the game's folder for the parts of split files, and write them there as one.
             // Its last step ties models to their parts, which are not read, and gives up. The objects are loaded by then.
             try { manager.LoadFiles([file], false); } catch (Exception why) when (why.Message.StartsWith("Invalid PPtr")) { }
-            foreach (var asset in manager.assetsFileList.SelectMany(held => held.Objects)) {
-                if (asset.type != wanted) continue;
+            var loaded = manager.assetsFileList.SelectMany(held => held.Objects).Where(asset => asset.type == wanted).ToArray();
+            // It passes over an object that it cannot load, and says so only in its log.
+            Interlocked.Add(ref refused, manager.assetsFileList.Sum(held => held.m_Objects.Count(listed => listed.classID == (int)wanted)) - loaded.Length);
+            foreach (var asset in loaded) {
                 var whole = work == "digest" ? new Crc32() : null;
                 var held = 0L;
                 try {

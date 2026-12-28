@@ -114,8 +114,10 @@ pub fn model(input: &[u8]) -> bool {
     let Some((&class, bytes)) = input.split_first() else { return false };
     let Some(tree) = TREES.get(&Kind::new(class.into(), Hash128([class; 16]))) else { return false };
     let Ok(object) = tree.object(bytes) else { return false };
-    if let Ok(Some(texture)) = Texture::read(&object) {
+    if let Ok(Some(mut texture)) = Texture::read(&object) {
+        // Pixels of another file are taken from the object, which has to hold them all from here on.
         let held = if let Data::Held(held) = texture.data { held } else { bytes };
+        texture.data = Data::Held(held);
         let (Ok(pixels), mut out, mut other) = (texture.pixels(held), Vec::new(), Vec::new()) else { return false };
         let last = texture.level_count.saturating_sub(1);
         let small = texture.clone().without_largest(last).expect("holds all levels");

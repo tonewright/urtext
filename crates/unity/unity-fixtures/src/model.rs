@@ -317,6 +317,8 @@ pub struct MadeTexture {
     pub console: Vec<u8>,
     /// Its pixels.
     pub data: Vec<u8>,
+    /// The offset, the size and the file of the pixels, if they lie elsewhere.
+    pub stream: (u32, u32, &'static str),
 }
 
 /// A material, class 21, of the shader numbered 48.
@@ -394,7 +396,7 @@ impl MadeMesh {
 
 impl Default for MadeTexture {
     fn default() -> Self {
-        MadeTexture { size: (1, 1), format: 4, levels: 1, images: 1, space: 0, console: Vec::new(), data: Vec::new() }
+        MadeTexture { size: (1, 1), format: 4, levels: 1, images: 1, space: 0, console: Vec::new(), data: Vec::new(), stream: (0, 0, "") }
     }
 }
 
@@ -403,7 +405,8 @@ impl MadeTexture {
     pub fn bytes(&self) -> Vec<u8> {
         let mut out = Out::default();
         out.bytes("Felt").word(self.size.0).word(self.size.1).word(self.format).word(self.levels);
-        out.word(self.images).word(self.space).bytes(&self.console).bytes(&self.data).word(0).word(0).bytes("");
+        out.word(self.images).word(self.space).bytes(&self.console).bytes(&self.data);
+        out.word(self.stream.0).word(self.stream.1).bytes(self.stream.2);
         out.0
     }
 }

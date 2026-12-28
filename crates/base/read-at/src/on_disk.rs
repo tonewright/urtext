@@ -46,8 +46,8 @@ impl OnDisk {
         Ok(OnDisk { path, len, handles })
     }
 
-    /// Returns the file at `path`, of `len` bytes, without opening it. A read opens it, unless `handles` has it open already, and
-    /// leaves it open there. Give all files of a game the same `handles`.
+    /// Returns the file at `path`, of `len` bytes, without opening it. A read opens it and leaves it open in `handles`, where only
+    /// this `OnDisk` finds it again, so keep it for the next read. Give all files of a game the same `handles`.
     pub fn closed(path: PathBuf, len: u64, handles: &Arc<Handles>) -> OnDisk {
         OnDisk { path: path.into(), len, handles: handles.clone() }
     }

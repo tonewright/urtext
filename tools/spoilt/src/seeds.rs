@@ -55,7 +55,8 @@ pub fn seeds(reader: &str) -> Vec<Vec<u8>> {
             let colours = vec![("_Color", [1.0; 4])];
             let wool = MadeMaterial { keywords: "_RIM _WOOL", queue: -1, textures: vec![("_MainTex", 28, [1.0; 4])], floats: vec![("_Cutoff", 0.5)], integers: vec![("_Layer", 3)], colours };
             let wool = [vec![21], wool.bytes()].concat();
-            let textures = [texture(3, 2, vec![7; 360]), texture(12, 4, vec![7; 160]), texture(29, 2, Packed::patterned(12, 8, true, 2).bytes())];
+            let apart = MadeTexture { size: (4, 4), format: 1, levels: 2, stream: (0, 20, "archive:/CAB-1/CAB-1.resS"), ..MadeTexture::default() };
+            let textures = [[vec![28], apart.bytes()].concat(), texture(3, 2, vec![7; 360]), texture(12, 4, vec![7; 160]), texture(29, 2, Packed::patterned(12, 8, true, 2).bytes())];
             [[vec![43], mesh.bytes()].concat(), [vec![137], skinned_renderer(1, &[2, 3], 2)].concat()].into_iter().chain(textures).chain([wool, [vec![48], urtext_unity_fixtures::shader("Felt/Wool")].concat()]).collect()
         }
         "skeleton" => {

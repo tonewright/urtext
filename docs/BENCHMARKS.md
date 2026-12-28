@@ -72,8 +72,8 @@ Without arguments, the bench times files it makes in memory. Use that for a befo
 ## Beside AnimeStudio
 
 [AnimeStudio](https://github.com/Escartem/AnimeStudio) reads the assets of Unity games, also of those that scramble
-their archives. Both programs read the same files: one in forty of the archives of Zenless Zone Zero, a Unity 2019.4
-game, with 2,256 materials, 3,476 meshes and 2,431 textures. The table gives the time, and the most memory used.
+their archives. Both programs read the same files: one in forty of those that hold the archives of Zenless Zone Zero, a
+Unity 2019.4 game, with 2,256 materials, 3,476 meshes and 2,431 textures. The columns are as above.
 
 | Work | Threads | Urtext | AnimeStudio | Times faster |
 | :--- | ---: | ---: | ---: | ---: |
@@ -89,9 +89,9 @@ index and blend shape of a mesh as numbers, and every level of a texture as the 
 packed, both unpack the largest level alone. **The output is the same**, by digest, for every material and texture, and
 for the positions and indices of every mesh.
 
-**Where the work differs:** Urtext opens each archive twice, to list its assets and to read them. It shares the work
-among threads by the files inside the archives, and AnimeStudio by archive. AnimeStudio has the game's type trees built
-in. Urtext finds them in the game's files, which was done beforehand and is not in the times.
+**Where the work differs:** Urtext opens each file twice, to list its assets and to read them. Its threads share the
+reading by the files inside the archives, and AnimeStudio's by whole files of the game. AnimeStudio has the game's type
+trees built in. Urtext finds them in the game's files, which was done beforehand and is not in the times.
 
 **How it was measured:** as beside CUE4Parse, on the same PC, but while other programs kept its processor busy.
 
@@ -99,15 +99,15 @@ in. Urtext finds them in the game's files, which was done beforehand and is not 
   every row Urtext's slowest pass was faster than AnimeStudio's fastest.
 - AnimeStudio was at commit `76234e9f`, on .NET 10. Its own program reads on one thread, and the bench calls its library
   from sixteen. There it ran with the server garbage collector. With the default one it took 13 to 18 s.
-- AnimeStudio's memory depends on when .NET collects it. On sixteen threads, its rounds ranged from 1.6 to 14.8 GB. On
-  one thread, one round of the textures reached 12.8 GB.
+- AnimeStudio's memory depends on when .NET collects it. On sixteen threads, its rounds with the server collector ranged
+  from 1.6 to 14.8 GB. On one thread, one round of the textures reached 12.8 GB.
 
-To run it again, build AnimeStudio, and give the bench its folder of libraries:
+To run it again, build AnimeStudio. `DOTNET_gcServer=1` in the environment chooses the server garbage collector.
 
 ```sh
 cargo run --release -p bench -- unity meshes --tables tables.txt --trees trees.bin --under Blocks --every 40 --threads 16 --list list.txt <the game's data folder>
 dotnet build tools/bench/animestudio -c Release -o target/animestudio -p:AnimeStudio=<full path of AnimeStudio's libraries>
-target/animestudio/bench meshes --game ZZZ --threads 16 --list list.txt
+target/animestudio/bench meshes --game ZZZ --threads 16 --passes 3 --list list.txt
 ```
 
 `materials`, `textures` and `digest` take the place of `meshes`. The first run writes the type trees to `trees.bin`. Take
@@ -115,16 +115,16 @@ the memory from the next one, as finding them needs more than the work does.
 
 ## Indexing a Unity game
 
-All of the same game, on sixteen threads of the same PC, with the files in the system's cache. The index
-lists every texture, mesh, material, text, animation, sound, controller and sprite by name.
+All of Zenless Zone Zero, on sixteen threads of the same PC, with the files in the system's cache. The index lists every
+texture, mesh, material, text, animation, sound, avatar, controller and sprite by name.
 
 | Work | Time | Most memory |
 | :--- | ---: | ---: |
-| Read the index from the game's files | 6.3 to 7.7 s | 123 MB |
-| Open it again from its saved form, one thread | 0.12 to 0.15 s | |
-| Open the file that an asset lies in, one thread | 0.3 to 0.4 ms | |
+| Read the index from the game's files | 6.1 to 6.4 s | 137 MB |
+| Open it again from its saved form, one thread | 70 to 73 ms | |
+| Open the file that an asset lies in, one thread | 0.2 ms | |
 
-The times are the medians of three rounds of three passes, with other programs in use.
+The times are the medians of two rounds of three passes, pinned and at high priority as above.
 
 ```sh
 cargo run --release -p bench -- index --tables tables.txt --threads 16 <the game's data folder>

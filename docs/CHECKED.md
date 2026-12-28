@@ -6,8 +6,8 @@
 files are the test files that [retoc](https://github.com/trumank/retoc) and
 [CUE4Parse](https://github.com/FabianFG/CUE4Parse) keep in their repositories: retoc's are of Unreal 4.27, 5.4, 5.5 and
 5.6, and CUE4Parse's of 5.8. Four Unity archives are test files of [UnityPy](https://github.com/K0lb3/UnityPy). The
-[benchmark](BENCHMARKS.md#run-it-again) repeats the comparisons of the game's files, textures and meshes. The other
-programs are not in the repository.
+[benchmarks](BENCHMARKS.md) repeat the comparisons of the game's files, textures and meshes, and in part those of the
+Unity game's materials, meshes and textures. The other programs are not in the repository.
 
 | What | Compared with | Files | Result |
 | :--- | :--- | :--- | :--- |

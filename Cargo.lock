@@ -68,6 +68,11 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ceab37c9e94f42414cccae77e930232c517f1bb190947018cffb0ab41fc40992"
 
 [[package]]
+name = "clips"
+version = "0.1.0"
+source = "git+https://github.com/tonewright/portamento?rev=33f52db42276dc03ac2280a2abd4fd4266ad143d#33f52db42276dc03ac2280a2abd4fd4266ad143d"
+
+[[package]]
 name = "cpubits"
 version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -210,6 +215,11 @@ name = "pkg-config"
 version = "0.3.34"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f6b464fbc74e149a392436b17d523f769e057cb6877f6a5c4618bc6f11800548"
+
+[[package]]
+name = "portamento"
+version = "0.1.0"
+source = "git+https://github.com/tonewright/portamento?rev=33f52db42276dc03ac2280a2abd4fd4266ad143d#33f52db42276dc03ac2280a2abd4fd4266ad143d"
 
 [[package]]
 name = "r-efi"
@@ -387,6 +397,8 @@ name = "urtext-packages"
 version = "0.1.0"
 dependencies = [
  "bc7prep",
+ "clips",
+ "portamento",
  "urtext-cursor",
  "urtext-fields",
  "urtext-ids",
@@ -487,6 +499,7 @@ name = "urtext-unreal-fixtures"
 version = "0.1.0"
 dependencies = [
  "aes",
+ "clips",
  "urtext-block-fixtures",
  "urtext-ids",
  "urtext-packages",

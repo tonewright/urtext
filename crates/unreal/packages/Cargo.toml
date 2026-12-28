@@ -2,7 +2,7 @@
 name = "urtext-packages"
 version.workspace = true
 edition.workspace = true
-description = "Reads Unreal Engine's cooked packages: properties, textures, skeletal and static meshes, and materials"
+description = "Reads Unreal Engine's cooked packages: properties, textures, skeletal and static meshes, animations and materials"
 license.workspace = true
 repository.workspace = true
 rust-version.workspace = true
@@ -11,6 +11,8 @@ publish.workspace = true
 [dependencies]
 # A BC7 level Oodle Texture rearranged, put back.
 bc7prep.workspace = true
+# The movement of an animation, packed by ACL.
+portamento.workspace = true
 # The properties of a game that ships its packages without their names.
 urtext-mappings.workspace = true
 # The number a container's package names another by.
@@ -23,6 +25,8 @@ urtext-cursor.workspace = true
 urtext-fields.workspace = true
 
 [dev-dependencies]
+# What ACL itself decodes from the movement in those packages.
+clips.workspace = true
 # The packages its tests read, made in memory.
 urtext-unreal-fixtures.workspace = true
 

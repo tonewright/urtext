@@ -61,17 +61,7 @@ pub fn skeletal_mesh_holding(morphs: &[i32], lods: &[FixtureLod], departing: boo
         name(&mut w, slot);
         w.i32(0).zeros(4 + 4 + 16);
     }
-    w.i32(3);
-    for (bone, parent) in [("Root", -1), ("Head", 0), ("Tip", 1)] {
-        name(&mut w, bone);
-        w.i32(parent);
-    }
-    w.i32(3);
-    let half = std::f32::consts::FRAC_1_SQRT_2;
-    w.f32(half).f32(0.0).f32(0.0).f32(half).f32(0.0).f32(0.0).f32(0.0).f32(2.0).f32(2.0).f32(2.0);
-    w.f32(0.0).f32(0.0).f32(half).f32(half).f32(0.0).f32(0.0).f32(10.0).f32(1.0).f32(1.0).f32(1.0);
-    w.f32(0.0).f32(0.0).f32(0.0).f32(1.0).f32(10.0).f32(0.0).f32(0.0).f32(1.0).f32(1.0).f32(1.0);
-    w.i32(0).i32(1).zeros(12).i32(0);
+    skeleton(&mut w, &NAMES);
     w.i32(1).i32(lods.len() as i32);
     for lod in lods {
         w.u8(1).u8(0).i32(0).i32(lod.inline as i32).i32(2).u16(0).u16(1).i32(lod.sections.len() as i32);
@@ -152,4 +142,18 @@ fn morph_target_levels(levels: &[Morphed]) -> Vec<u8> {
         w.i32(0);
     }
     w.0
+}
+
+pub(crate) fn skeleton(w: &mut W, names: &[&str]) {
+    w.i32(3);
+    for (bone, parent) in [("Root", -1), ("Head", 0), ("Tip", 1)] {
+        Tagged(names).name(w, bone);
+        w.i32(parent);
+    }
+    w.i32(3);
+    let half = std::f32::consts::FRAC_1_SQRT_2;
+    w.f32(half).f32(0.0).f32(0.0).f32(half).f32(0.0).f32(0.0).f32(0.0).f32(2.0).f32(2.0).f32(2.0);
+    w.f32(0.0).f32(0.0).f32(half).f32(half).f32(0.0).f32(0.0).f32(10.0).f32(1.0).f32(1.0).f32(1.0);
+    w.f32(0.0).f32(0.0).f32(0.0).f32(1.0).f32(10.0).f32(0.0).f32(0.0).f32(1.0).f32(1.0).f32(1.0);
+    w.i32(0).i32(1).zeros(12).i32(0);
 }

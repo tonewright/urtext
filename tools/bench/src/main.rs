@@ -2,11 +2,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! Measures what Urtext's readers cost. Without arguments it reads files made in memory. With folders of paks or
-//! containers it opens them, reads their files, textures or meshes, as `docs/BENCHMARKS.md` describes. With the folder of
-//! a Unity game it reads or indexes the assets.
+//! containers it opens them, or reads their files, textures, meshes or animations, as `docs/BENCHMARKS.md` describes.
+//! With the folder of a Unity game it reads or indexes the assets.
 
 #![allow(unsafe_code)]
 
+mod animations;
 mod asked;
 mod assets;
 mod folder;
@@ -20,7 +21,7 @@ use std::time::Instant;
 use asked::{Asked, Work};
 
 const USAGE: &str = "usage: bench
-       bench open|extract|textures|meshes|digest [options] <folder or @file>...
+       bench open|extract|textures|meshes|animations|digest [options] <folder or @file>...
        bench unity materials|meshes|textures|digest [--tables <file>] [--trees <file>] [--under <text>]
                    [--every <n>] [--list <file>] [--threads <n>] [--passes <n>] <folder of a Unity game>...
        bench index [--tables <file>] [--paths] [--threads <n>] [--passes <n>] <folder of a Unity game>...
@@ -56,7 +57,7 @@ fn unreal(words: Vec<String>) -> Result<(), String> {
     let asked = Asked::of(words)?;
     match asked.work {
         Work::Open => folder::open(&asked),
-        Work::Extract | Work::Textures | Work::Meshes => folder::read(&asked),
+        Work::Extract | Work::Textures | Work::Meshes | Work::Animations => folder::read(&asked),
         Work::Digest => folder::digest(&asked),
     }
 }

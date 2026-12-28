@@ -4,8 +4,9 @@
 use std::time::Instant;
 
 use given::{each, stem};
-use urtext_unreal::{Game, OnDisk, Refused, Texture, Worker};
+use urtext_unreal::{AnimSequence, Game, OnDisk, Refused, Texture, Worker};
 
+use crate::animations::{animation, Stage};
 use crate::asked::{Asked, Work};
 use crate::meshes::{mesh, MESHES};
 use crate::{passed, told};
@@ -39,6 +40,7 @@ pub fn read(asked: &Asked) -> Result<(), String> {
                 let mut size = 0;
                 mesh(&game, worker, path, |vertices| size += vertices.size()).is_ok_and(|held| held).then_some(size)
             }),
+            Work::Animations => each(&packages, threads, |stage: &mut Stage, path| animation(&game, stage, path).ok().flatten()),
             _ => each(&files, threads, |(worker, out): &mut (Worker, Vec<u8>), file| (game.files().read(file, &mut worker.reader, out) == Ok(true)).then_some(out.len() as u64)),
         };
         times.push(passed(from));
@@ -47,6 +49,7 @@ pub fn read(asked: &Asked) -> Result<(), String> {
     let work = match asked.work {
         Work::Textures => "textures",
         Work::Meshes => "meshes",
+        Work::Animations => "animations",
         _ => "extract",
     };
     told(&format!("{work}, {threads} threads"), times, &held);
@@ -99,6 +102,7 @@ fn packages(asked: &Asked, game: &Game<OnDisk>) -> Result<Vec<String>, String> {
     let classes = match asked.work {
         Work::Textures => Some(Texture::CLASSES),
         Work::Meshes => Some(MESHES),
+        Work::Animations => Some(AnimSequence::CLASSES),
         _ => None,
     };
     if let Some(classes) = classes {

@@ -18,6 +18,7 @@ mod mesh;
 mod moved;
 mod package;
 mod pak;
+mod played;
 mod shelf;
 mod still;
 mod table;
@@ -38,6 +39,7 @@ pub use mesh::{morph_target, morph_target_moving, morph_target_of, skeletal_mesh
 pub use package::{bulk, formatted, header_len, name, named, numbered, object, package, package_of, texture, without_longer_sections, Bulk, Export, Import, BULK_START, CLASSES, IMPORTS, LONGER_SECTIONS, MATERIAL, NAMES};
 pub use urtext_block_fixtures::{patterned, Packing};
 pub use pak::{pak, pak_as, pak_deleting, Built, File, Layout, KEY, OTHER};
+pub use played::{montage, skeleton_alone, Played};
 pub use table::{data_table, importing};
 pub use shelf::{shown, still_chunks, still_package, STILL_CLASS, STILL_MATERIAL};
 pub use still::{StillBuffers, StillMesh, STILL_DEPARTS};

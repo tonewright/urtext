@@ -52,7 +52,8 @@ which run every reader on damaged files; and `checks`.
 - **Fix the cause where it is.** If a change only hides a problem, say so.
 - **Few dependencies**, each named once in the root manifest. A commit that adds one says what it saves.
 - **Comments document the public API**: what an item does and when it fails, never its signature again. Private code and
-  tests have none, except for a hazard or a fact of the file format that the code cannot show.
+  tests have none, except for a hazard, a fact of the file format that the code cannot show, or
+  [what a number means](AGENTS.md#numbers-in-code).
 - **Never run `cargo fmt`.** The code is formatted by hand.
 
 **Tests**

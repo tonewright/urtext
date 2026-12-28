@@ -14,7 +14,8 @@ const KEPT: usize = 16;
 /// The buffers and decoders one thread reads a [`Game`](crate::Game) with. Keep one per thread.
 ///
 /// It also keeps what the last 16 files and archives it opened hold, but not their objects, so that a file which many
-/// references lead to is read once. It lets go of them when it is given to another game.
+/// references lead to is read once. It lets go of them when it is given to another game. Of the packed blocks it decoded, it
+/// keeps what an [`Unpacker`](crate::files::Unpacker) does: 4 MB, or one larger block.
 #[derive(Default)]
 pub struct Worker {
     pub(crate) unpacker: Unpacker,

@@ -7,6 +7,7 @@ use std::sync::Arc;
 
 use read_at::ReadAt;
 use urtext_archive::{Archive, Contents};
+use urtext_assets::Data;
 use urtext_cursor::{Ranges, Refused};
 use urtext_scrambled::ScrambleTables;
 use urtext_serialized::SerializedFile;
@@ -30,6 +31,20 @@ pub struct Game<S> {
     trees: Trees,
     // Tells the game apart from every other.
     token: Arc<()>,
+}
+
+// The files of one name that are open, in the order that a reference tries them.
+#[derive(Default)]
+pub(crate) struct Copies {
+    opened: Vec<Opened>,
+    // Whether no other has that name.
+    all: bool,
+}
+
+impl Copies {
+    pub(crate) fn len(&self) -> usize {
+        self.opened.len()
+    }
 }
 
 /// What a [`Reference`] refers to.
@@ -103,15 +118,9 @@ impl<S: ReadAt> Game<S> {
     /// has the name it states, or none of that name holds the object.
     pub fn follow(&self, from: &Opened, to: Reference, worker: &mut Worker) -> Result<Target, Refused> {
         self.holds(from)?;
-        let found = |file: Opened, name| Target { file, id: to.id, copies: self.catalogue.files_named(name).len() };
-        if to.file == 0 {
-            return if from.file.find(to.id).is_some() { Ok(found(from.clone(), from.name())) } else { Err(missing(to.id, from.name())) };
-        }
-        let name = from.file.external(to.file).ok_or(Refused::Malformed("the file of a reference"))?;
-        self.first_named(from, name, worker, |at, worker| {
-            let file = self.opened(at, worker)?;
-            Ok(file.file.find(to.id).is_some().then(|| found(file, name)))
-        })?.ok_or_else(|| missing(to.id, name))
+        let name = from.names(to)?;
+        let file = self.holding(from, to, &mut Copies::default(), worker)?.ok_or_else(|| missing(to.id, name))?;
+        Ok(Target { file, id: to.id, copies: self.catalogue.files_named(name).len() })
     }
 
     /// Reads a `range` of the file named `path` into `out`. An object of `from` names such a file for its large data: a
@@ -126,7 +135,46 @@ impl<S: ReadAt> Game<S> {
         self.ranges(&at, worker, |source| source.range(range.start, len, out))
     }
 
-    fn holds(&self, file: &Opened) -> Result<(), Refused> {
+    /// Returns the bytes of an asset's `data`: those held in the object itself, or those of the file that it names, read into
+    /// `out`. `from` is the file that holds the asset. Fails as [`Game::stream`] does.
+    pub fn fetch<'b>(&self, from: &Opened, data: &Data<'b>, worker: &mut Worker, out: &'b mut Vec<u8>) -> Result<&'b [u8], Refused> {
+        match data {
+            Data::Held(bytes) => Ok(bytes),
+            Data::Streamed { path, range } => {
+                self.stream(from, path, range.clone(), worker, out)?;
+                Ok(out)
+            }
+        }
+    }
+
+    // Returns the file that holds the object that `to` refers to. `copies` are those of its file that were opened for others,
+    // and only as many more are opened as it takes.
+    pub(crate) fn holding(&self, from: &Opened, to: Reference, copies: &mut Copies, worker: &mut Worker) -> Result<Option<Opened>, Refused> {
+        let holds = |file: &Opened| file.file.find(to.id).is_some();
+        if to.file == 0 {
+            return Ok(Some(from.clone()).filter(holds));
+        }
+        if let Some(file) = copies.opened.iter().find(|file| holds(file)) {
+            return Ok(Some(file.clone()));
+        }
+        if copies.all {
+            return Ok(None);
+        }
+        let mut seen = 0;
+        let found = self.first_named(from, from.names(to)?, worker, |at, worker| {
+            seen += 1;
+            if seen <= copies.opened.len() {
+                return Ok(None);
+            }
+            let file = self.opened(at, worker)?;
+            copies.opened.push(file.clone());
+            Ok(Some(file).filter(holds))
+        })?;
+        copies.all = found.is_none();
+        Ok(found)
+    }
+
+    pub(crate) fn holds(&self, file: &Opened) -> Result<(), Refused> {
         if Arc::ptr_eq(&file.game, &self.token) { Ok(()) } else { Err(Refused::Missing("the game that opened this file".into())) }
     }
 

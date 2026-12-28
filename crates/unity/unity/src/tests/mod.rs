@@ -3,6 +3,7 @@
 
 mod game;
 mod index;
+mod joints;
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 

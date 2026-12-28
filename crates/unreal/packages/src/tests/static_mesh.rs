@@ -3,10 +3,10 @@
 
 use std::borrow::Cow;
 
+use urtext_cursor::half;
 use urtext_unreal_fixtures::{five_mappings, scripts, Bundle, Engine, StillBuffers, StillMesh, STILL_DEPARTS};
 
 use crate::static_mesh::settled;
-use crate::vertices::half;
 use super::held;
 use crate::{Departures, Lod, Mappings, Header, Package, Payloads, Place, Refused, Scripts, Section, Shared, SkeletalMesh, Slot, StaticMesh};
 
@@ -87,7 +87,7 @@ fn level_reads(lod: &Lod, place: StillBuffers, whole: bool, payloads: &Payloads)
     let (each, least) = if whole { (2, 32767.0) } else { (1, 127.0) };
     let turned = |from: usize| -> [f32; 4] { std::array::from_fn(|n| if whole { f32::from(i16::from_le_bytes([(from + 2 * n) as u8, (from + 2 * n + 1) as u8])) } else { (from + n) as f32 } / least) };
     assert_eq!((read.tangent(1), read.normal(1), read.normal(3)), (turned(1 + 8 * each).first_chunk().copied(), Some(turned(1 + 12 * each)), None));
-    let texture = if whole { [f32::from_le_bytes([125, 126, 127, 128]), f32::from_le_bytes([129, 130, 131, 132])] } else { [half([105, 106]), half([107, 108])] };
+    let texture = if whole { [f32::from_le_bytes([125, 126, 127, 128]), f32::from_le_bytes([129, 130, 131, 132])] } else { [half(105 | 106 << 8), half(107 | 108 << 8)] };
     assert_eq!((read.uv(1, u32::from(whole)), read.uv(1, 2), read.uv(3, 0)), (Some(texture), None, None));
     assert_eq!(read.colour(2), whole.then_some([211, 210, 209, 212]));
 }

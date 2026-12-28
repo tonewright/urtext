@@ -39,6 +39,7 @@ lz4-block = { path = "crates/base/lz4-block" }
 read-at = { path = "crates/base/read-at" }
 given = { path = "tools/given" }
 urtext-archive = { path = "crates/unity/archive" }
+urtext-assets = { path = "crates/unity/assets" }
 urtext-block-fixtures = { path = "crates/reading/block-fixtures" }
 urtext-blocks = { path = "crates/reading/blocks" }
 urtext-cursor = { path = "crates/reading/cursor" }

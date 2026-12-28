@@ -3,7 +3,7 @@
 
 use urtext_unreal_fixtures::{bulk, container, data_table, five_mappings, five_texture, formatted, header_len, inline_maps, listing, morph_target, nameless, object, package, pak, pak_as, pak_deleting, scripts, shader, skeletal_mesh_listing, still_chunks, texture, Bulk, Bundle, Cooked, Engine, Export, File, Filed, FiveBuffers, FiveMesh, FiveCooked, FiveMorph, FiveMoved, FiveSkin, FixtureLod, FixtureSection, FrozenMap, Held, KEY, Layout, Master, Material, Packing, Shelved, Shelving, Shown, StillBuffers, StillMesh, Typed, Usmap, W};
 
-use urtext_unity_fixtures::{scrambled, Archive, Serialized};
+use urtext_unity_fixtures::{scene, skinned_renderer, MadeMesh, scrambled, Archive, Serialized};
 
 use kraken_fixtures::{arrays, coded, huffman, quantum, stream, Back, Distances, Leviathan, Lz, Mermaid, Run, Step, Written, KRAKEN};
 
@@ -41,6 +41,20 @@ pub fn seeds(reader: &str) -> Vec<Vec<u8>> {
             let trees = Trees::default();
             SerializedFile::read(&mut &hats()[..], &trees).expect("reads");
             vec![trees.bytes()]
+        }
+        "model" => {
+            let channels = vec![[0, 0, 0, 3], [1, 0, 1, 52], [0; 4], [1, 8, 2, 4], [0; 4], [0; 4], [0; 4], [0; 4], [0; 4], [0; 4], [0; 4], [0; 4], [0, 12, 4, 2], [0, 16, 8, 2]];
+            let mesh = MadeMesh {
+                sections: vec![[0, 3, 0, 0, 0, 3], [6, 3, 0, 1, 0, 3]], indices: vec![0; 12], vertices: 3, channels, data: vec![1; 64 + 36],
+                moved: vec![([1.0; 9], 0), ([2.0; 9], 2)], frames: vec![(0, 1, 100.0), (1, 1, 100.0)], shapes: vec![("a", 0, 1), ("b", 1, 1)],
+                bind_poses: vec![[1.0; 16]], bones: vec![5], ..MadeMesh::default()
+            };
+            vec![[vec![43], mesh.bytes()].concat(), [vec![137], skinned_renderer(1, &[2, 3], 2)].concat()]
+        }
+        "skeleton" => {
+            let mut scene = scene(&[(1, "a", 0), (2, "b", 1), (3, "c", 2), (4, "d", 2)]);
+            scene.objects.push((9, 2, skinned_renderer(0, &[3, 4, 1, 0], 2)));
+            vec![scene.bytes(), Archive { block: 300, ..Archive::of(vec![("CAB-1", scene.bytes())]) }.bytes()]
         }
         "layouts" => {
             let trees = Trees::default();

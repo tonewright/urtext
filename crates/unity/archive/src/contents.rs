@@ -3,27 +3,34 @@
 
 use std::fmt;
 use std::ops::Range;
-use std::sync::Arc;
 
 use read_at::ReadAt;
 use urtext_blocks::{room, Blocks};
 use urtext_cursor::{Ranges, Refused};
 
+use crate::kept::Kept;
 use crate::{Archive, Entry};
 
 // The most packed bytes that are read at once, unless one block has more.
 const MOST_READ: u64 = 4 << 20;
 
 /// The buffers and decoders that read an archive. Keep one per thread, and lend it to [`Archive::read`] and the
-/// [`Contents`] of one archive after another. It keeps the last block it had to decode for a part of it, as the next part asked for is often in the same
-/// block.
+/// [`Contents`] of one archive after another. It keeps the last blocks of which it decoded a part, as the next part asked for
+/// is often in one of them: at most 16 of open archives, of 4 MB together unless one alone is larger.
 #[derive(Default)]
 pub struct Unpacker {
     pub(crate) blocks: Blocks,
     stored: Vec<u8>,
-    decoded: Vec<u8>,
-    // Which block is in `decoded`: the token of its archive, and its index there.
-    held: Option<(Arc<()>, usize)>,
+    kept: Kept,
+    decoded: u64,
+}
+
+impl Unpacker {
+    /// The number of bytes in all the blocks it has decoded, each time it decoded them. A program that reads parts of files by
+    /// turns can bound its work by it, as a file of a few KB can hold a block of many MB.
+    pub fn decoded(&self) -> u64 {
+        self.decoded
+    }
 }
 
 /// Reads the files in an archive.
@@ -90,37 +97,43 @@ impl<'a> Contents<'a> {
     }
 
     // Puts what `run`, which are packed blocks, holds of `content` in its place in `out`.
-    fn unpack(&mut self, run: Range<usize>, content: &Range<u64>, out: &mut [u8]) -> Result<(), Refused> {
-        let (blocks, unpacker) = (&self.archive.blocks, &mut *self.unpacker);
-        let mut held = unpacker.held.as_ref().filter(|(token, _)| Arc::ptr_eq(token, &self.archive.token)).map(|&(_, index)| index);
-        let from = blocks[run.start + usize::from(held == Some(run.start))].stored;
-        let len = (blocks[run.end].stored - from) as usize;
-        room(&mut unpacker.stored, len)?;
-        if len > 0 {
-            self.source.read_at(from, &mut unpacker.stored[..len])?;
+    fn unpack(&mut self, mut run: Range<usize>, content: &Range<u64>, out: &mut [u8]) -> Result<(), Refused> {
+        let (blocks, token) = (&self.archive.blocks, &self.archive.token);
+        let Unpacker { blocks: decoder, stored, kept, decoded: total } = &mut *self.unpacker;
+        let put = |out: &mut [u8], index: usize, decoded: &[u8]| {
+            let (at, part) = (blocks[index].at, content.start.max(blocks[index].at)..content.end.min(blocks[index + 1].at));
+            out[(part.start - content.start) as usize..(part.end - content.start) as usize].copy_from_slice(&decoded[(part.start - at) as usize..(part.end - at) as usize]);
+        };
+        while let Some(decoded) = kept.find(token, run.start).filter(|_| !run.is_empty()) {
+            put(out, run.start, decoded);
+            run.start += 1;
         }
+        if run.is_empty() {
+            return Ok(());
+        }
+        let from = blocks[run.start].stored;
+        let len = (blocks[run.end].stored - from) as usize;
+        room(stored, len)?;
+        self.source.read_at(from, &mut stored[..len])?;
         for index in run {
-            let (block, end) = (&blocks[index], blocks[index + 1].at);
-            let part = content.start.max(block.at)..content.end.min(end);
-            let to = &mut out[(part.start - content.start) as usize..(part.end - content.start) as usize];
-            if held != Some(index) {
-                let codec = block.codec.expect("is packed");
-                let stored = &mut unpacker.stored[(block.stored - from) as usize..(blocks[index + 1].stored - from) as usize];
-                let packed = match &self.archive.scramble {
-                    Some(scramble) => scramble.unscramble(stored)?,
-                    None => stored,
-                };
-                if part == (block.at..end) {
-                    unpacker.blocks.decode(codec, packed, to)?;
-                    continue;
-                }
-                let size = (end - block.at) as usize;
-                unpacker.held = None;
-                room(&mut unpacker.decoded, size)?;
-                unpacker.blocks.decode(codec, packed, &mut unpacker.decoded[..size])?;
-                (held, unpacker.held) = (Some(index), Some((self.archive.token.clone(), index)));
+            if let Some(decoded) = kept.find(token, index) {
+                put(out, index, decoded);
+                continue;
             }
-            to.copy_from_slice(&unpacker.decoded[(part.start - block.at) as usize..(part.end - block.at) as usize]);
+            let (block, end) = (&blocks[index], blocks[index + 1].at);
+            *total += end - block.at;
+            let codec = block.codec.expect("is packed");
+            let stored = &mut stored[(block.stored - from) as usize..(blocks[index + 1].stored - from) as usize];
+            let packed = match &self.archive.scramble {
+                Some(scramble) => scramble.unscramble(stored)?,
+                None => stored,
+            };
+            if content.start <= block.at && end <= content.end {
+                decoder.decode(codec, packed, &mut out[(block.at - content.start) as usize..(end - content.start) as usize])?;
+            } else {
+                let decoded = kept.keep(token, index, (end - block.at) as usize, |whole| decoder.decode(codec, packed, whole))?;
+                put(out, index, decoded);
+            }
         }
         Ok(())
     }

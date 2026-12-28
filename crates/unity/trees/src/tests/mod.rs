@@ -63,6 +63,18 @@ fn every_field_is_read_by_its_type_and_found_by_its_name() {
 }
 
 #[test]
+fn a_struct_states_the_version_of_its_type() {
+    for (format, size) in [(17, 24), (21, 32)] {
+        let mut bytes = tree(format, &OBJECT);
+        bytes[8..].chunks_exact_mut(size).take(OBJECT.len()).enumerate().for_each(|(n, node)| node[0] = n as u8);
+        let hat = Trees::default().read(&KIND, &mut Cursor::new(&bytes), format).expect("reads");
+        let object = object(b"Fedora");
+        let Some(Value::Struct(tip)) = hat.object(&object).expect("reads").get("tip") else { panic!("tip is no struct") };
+        assert_eq!(OBJECT[usize::from(tip.version())].name, "tip", "{format}");
+    }
+}
+
+#[test]
 fn a_string_that_is_not_text_is_given_as_bytes() {
     let (hat, bytes) = (read(&OBJECT).expect("reads"), object(&[0xff, 0xfe, 1]));
     let held = hat.object(&bytes).expect("reads");

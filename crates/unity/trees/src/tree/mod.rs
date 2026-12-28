@@ -167,6 +167,11 @@ impl Tree {
         self.spelled(self.nodes[node].name)
     }
 
+    pub(crate) fn version_of(&self, node: usize) -> u16 {
+        let stored = self.stored();
+        Raw::read(&self.held[node * stored.width()..]).version
+    }
+
     pub(crate) fn node(&self, node: usize) -> &Node {
         &self.nodes[node]
     }
@@ -216,6 +221,19 @@ impl Tree {
 }
 
 impl Raw {
+    fn read(node: &[u8]) -> Raw {
+        let word = |at: usize| u32::from_le_bytes(*node[at..].first_chunk().expect("lies in the node"));
+        Raw {
+            version: word(0) as u16,
+            level: node[2],
+            array: node[3] & ARRAY != 0,
+            of: word(4),
+            name: word(8),
+            size: word(12) as i32,
+            aligned: word(20) & ALIGNED != 0,
+        }
+    }
+
     pub(crate) fn bytes(&self) -> [u8; NODE] {
         let mut bytes = [0; NODE];
         bytes[..2].copy_from_slice(&self.version.to_le_bytes());
@@ -237,21 +255,13 @@ impl<'a> Stored<'a> {
         Ok(Stored { count, nodes: c.take(count.checked_mul(width).ok_or(Refused::Short)?)?, names: c.take(names)? })
     }
 
-    pub(crate) fn raw(&self) -> impl Iterator<Item = Raw> + 'a {
-        // Later formats add 8 bytes to each.
-        let nodes: &'a [u8] = self.nodes;
-        nodes.chunks_exact((nodes.len() / self.count.max(1)).max(1)).map(|node| {
-            let word = |at: usize| u32::from_le_bytes(*node[at..].first_chunk().expect("lies in the node"));
-            Raw {
-                version: word(0) as u16,
-                level: node[2],
-                array: node[3] & ARRAY != 0,
-                of: word(4),
-                name: word(8),
-                size: word(12) as i32,
-                aligned: word(20) & ALIGNED != 0,
-            }
-        })
+    pub(crate) fn raw(&self) -> impl Iterator<Item = Raw> + use<'a> {
+        self.nodes.chunks_exact(self.width()).map(Raw::read)
+    }
+
+    // Later formats add 8 bytes to each node.
+    fn width(&self) -> usize {
+        (self.nodes.len() / self.count.max(1)).max(1)
     }
 
     // Reads what `write` added.

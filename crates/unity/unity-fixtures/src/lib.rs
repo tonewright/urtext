@@ -8,6 +8,7 @@
 
 mod archive;
 mod bundle;
+mod model;
 mod object;
 mod scrambled;
 mod serialized;
@@ -15,6 +16,7 @@ mod tree;
 
 pub use archive::Archive;
 pub use bundle::{bundle, BUNDLE};
+pub use model::{game_object, scene, skinned_renderer, transform, MadeMesh, MODEL};
 pub use object::{object, OBJECT};
 pub use scrambled::{scrambled, tables};
 pub use serialized::{Serialized, Typed};

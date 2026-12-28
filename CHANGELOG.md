@@ -10,6 +10,11 @@ that has a type tree. `Indexer` lists the assets of a whole game by class, name 
 `Game` opens them, and follows a reference from one file to another. Each thread has a `Worker`, which keeps the last
 files.
 
+`Mesh` reads a mesh of Unity 2019 or later, tried on 2019.4: its sections, vertices, bone hashes and blend shapes.
+`SkinnedRenderer` ties it to its materials and bones, and `Game::skeleton` reads those bones with every joint above
+them. `Transform` and `GameObject` read the objects of a scene. `Game::fetch` reads the vertices, which often lie in a
+file of their own.
+
 `OnDisk::closed` reads a file without keeping it open, for games of many thousand files. `read_at::Ahead` reads a source
 in windows, for a reader that takes many small steps.
 

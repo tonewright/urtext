@@ -6,7 +6,7 @@ use std::sync::LazyLock;
 
 use urtext_iostore::Header as Listing;
 use urtext_packages::{
-    find_value, texture_parameter_of, Buffers, DataTable, Departures, Frozen, Header, InlineMap, Lod, Mappings, Material, Package, PackageId, Payloads, Refused, Scripts, Shared, SkeletalMesh, StaticMesh,
+    find_value, texture_parameter_of, AnimMontage, AnimSequence, At, Buffers, DataTable, Departures, Frozen, Header, InlineMap, Lod, Mappings, Material, Package, PackageId, Payloads, Player, Pose, Refused, Scripts, Shared, SkeletalMesh, Skeleton, StaticMesh,
     Texture, Unprep,
 };
 use urtext_shaders::{texture_binds, ChunkId, Ranges, ShaderCode, ShaderLibrary};
@@ -97,6 +97,10 @@ pub(crate) fn objects(package: &Package) {
         if let Ok(Some(mesh)) = StaticMesh::read(object) {
             mesh.lods.iter().for_each(|lod| _ = buffers(lod, &payloads));
         }
+        _ = (Skeleton::read(object).map(|read| read.is_some()), AnimMontage::read(object).map(|read| read.is_some()));
+        if let Ok(Some(sequence)) = AnimSequence::read(object) {
+            played(&sequence, &payloads);
+        }
     }
 }
 
@@ -107,6 +111,16 @@ fn texture(texture: &Texture, payloads: &Payloads) {
         if let Ok(Some(bytes)) = payloads.at(level.place) {
             _ = level.pixels(bytes, &mut unprep);
         }
+    }
+}
+
+fn played(sequence: &AnimSequence, payloads: &Payloads) {
+    let Ok(Some(bytes)) = payloads.at(sequence.place) else { return };
+    let Ok(clip) = sequence.clip(bytes) else { return };
+    let (mut player, mut pose) = (Player::default(), [Pose { rotation: [0.0; 4], translation: [0.0; 3], scale: [0.0; 3] }; 4]);
+    for at in [At::Sample(0), At::Seconds(clip.duration() / 2.0), At::Sample(clip.samples()), At::Seconds(f32::NAN), At::Seconds(f32::INFINITY)] {
+        player.pose(&clip, at, &mut pose);
+        assert_eq!(player.curves(&clip, at).len(), sequence.curves.len(), "each curve has a value");
     }
 }
 

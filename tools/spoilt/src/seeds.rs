@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use urtext_unreal_fixtures::{bulk, container, data_table, five_mappings, five_texture, formatted, header_len, inline_maps, listing, morph_target, nameless, object, package, pak, pak_as, pak_deleting, scripts, shader, skeletal_mesh_listing, still_chunks, texture, Bulk, Bundle, Cooked, Engine, Export, File, Filed, FiveBuffers, FiveMesh, FiveCooked, FiveMorph, FiveMoved, FiveSkin, FixtureLod, FixtureSection, FrozenMap, Held, KEY, Layout, Master, Material, Packing, Shelved, Shelving, Shown, StillBuffers, StillMesh, Typed, Usmap, W};
+use urtext_unreal_fixtures::{bulk, container, data_table, five_mappings, five_texture, formatted, header_len, inline_maps, listing, montage, morph_target, nameless, object, package, pak, pak_as, pak_deleting, scripts, shader, skeletal_mesh_listing, skeleton_alone, still_chunks, texture, Bulk, Bundle, Cooked, Engine, Export, File, Filed, FiveBuffers, FiveMesh, FiveCooked, FiveMorph, FiveMoved, FiveSkin, FixtureLod, FixtureSection, FrozenMap, Held, KEY, Layout, Master, Material, Packing, Played, Shelved, Shelving, Shown, StillBuffers, StillMesh, Typed, Usmap, W};
 
 use urtext_unity_fixtures::{scene, scrambled, skinned_renderer, Archive, MadeMaterial, MadeMesh, MadeTexture, Serialized};
 
@@ -160,7 +160,9 @@ fn packages() -> Vec<Vec<u8>> {
     let instance = Material { class: "MaterialInstanceConstant", parent: -2, textures: vec![("BaseColor", -4)], switches: vec![("NormalMap", true, true)], maps: inline_maps(&[map]), ..Material::default() };
     let master = Material { class: "Material", cached: Some((vec!["Roughness"], vec![("BaseColor", -4)])), ..Material::default() };
     let made = [package(&mesh, 2, 0, None), package(&[Export { class: -1, outer: 0, name: "T_Skin", flags: 0, data: levels }], 1, 0, None), package(&provided, 2, 0, None), instance.package(), master.package(), data_table("Hat", &[("101", "/Game/A.A")])];
-    let four = made.iter().map(|(uasset, uexp)| joined(0, uasset, uexp));
+    let nod = |bones| Played { additive: Some("AAT_LocalSpaceBase"), ..Played::of(bones) }.package();
+    let animated = [nod("one segment"), nod("wraps, samples left out"), montage(false, "EAnimLinkMethod::Proportional"), montage(true, "EAnimLinkMethod::Relative"), skeleton_alone()];
+    let four = made.iter().chain(&animated).map(|(uasset, uexp)| joined(0, uasset, uexp));
     // Unreal 5: each release with a header of its own, read with mappings, and two packages that name their properties.
     let filed = |of: &Bundle, version| of.filed(&Filed { placed: version == 1018, celled: version == 1018, ..Filed::of(version) });
     let named = Bundle { exports: vec![Shown { name: "Root", outer: Held::Nothing, class: Held::Script("/Script/Engine/Texture2D"), public: None, flags: 0, data: vec![0; 40] }], stated: Some(1012), ..Bundle::default() };

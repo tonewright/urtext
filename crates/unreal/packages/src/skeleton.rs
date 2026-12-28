@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use crate::Header;
+use crate::{property, Header, Object};
 use urtext_cursor::{Cursor, Refused};
 
 /// A bone's rest transform, relative to its parent. The numbers are `f32` even if the engine stores them as doubles.
@@ -25,6 +25,29 @@ pub struct Bone {
     pub parent: Option<u16>,
     /// The bone's rest transform.
     pub pose: Pose,
+}
+
+/// A cooked `USkeleton`: the bones that animations made for it move.
+#[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
+pub struct Skeleton {
+    /// The bones, parents before children. A mesh made for the skeleton has some of them, in an order of its own.
+    pub bones: Vec<Bone>,
+}
+
+impl Skeleton {
+    /// The classes that [`Skeleton::read`] reads.
+    pub const CLASSES: &[&str] = &["Skeleton"];
+
+    /// Reads `object` as a skeleton. Returns `None` if it is of another class.
+    pub fn read(object: Object) -> Result<Option<Skeleton>, Refused> {
+        if !object.is_a(Skeleton::CLASSES) {
+            return Ok(None);
+        }
+        let (package, mut c) = (object.header(), Cursor::new(object.data()?));
+        property::object(&mut c, package, object.export())?;
+        Ok(Some(Skeleton { bones: read(&mut c, package)? }))
+    }
 }
 
 pub(crate) fn read(c: &mut Cursor, package: &Header) -> Result<Vec<Bone>, Refused> {

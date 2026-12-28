@@ -4,7 +4,7 @@
 use std::fmt;
 use read_at::ReadAt;
 use urtext_mounted::{Mounted, Reader, Refused};
-use urtext_packages::{Buffers, Header, Level, Lod, Package, Place, Unprep};
+use urtext_packages::{AnimSequence, Buffers, Clip, Header, Level, Lod, Package, Place, Unprep};
 
 use crate::apart::{beside, part, Apart};
 use crate::Game;
@@ -39,7 +39,7 @@ pub(crate) struct Work<'w> {
 pub struct Loaded<'w, S> {
     /// The package, whose objects can now be read.
     pub package: Package<'w>,
-    /// Reads the pixels and vertices of its textures and meshes.
+    /// Reads the pixels of its textures, the vertices of its meshes and the movement of its animations.
     pub streams: Streams<'w, S>,
 }
 
@@ -49,8 +49,8 @@ impl<S> fmt::Debug for Loaded<'_, S> {
     }
 }
 
-/// Reads a package's bulk data: the pixels and vertices stored apart from its objects. Data in another file is read
-/// when it is asked for, over the data read before it.
+/// Reads a package's bulk data: the pixels, vertices and movement stored apart from its objects. Data in another file is
+/// read when it is asked for, over the data read before it.
 pub struct Streams<'w, S> {
     objects: &'w [u8],
     files: &'w Mounted<S>,
@@ -111,6 +111,12 @@ impl<S: ReadAt> Streams<'_, S> {
     /// Returns `None` in the same cases as [`Streams::at`].
     pub fn buffers(&mut self, lod: &Lod) -> Result<Option<Buffers<'_>>, Refused> {
         self.at(lod.place)?.map(|bytes| lod.buffers(bytes)).transpose()
+    }
+
+    /// Opens the movement of `sequence`, one of the package's animations, as [`AnimSequence::clip`] does. Returns `None`
+    /// in the same cases as [`Streams::at`].
+    pub fn clip<'a>(&'a mut self, sequence: &'a AnimSequence) -> Result<Option<Clip<'a>>, Refused> {
+        self.at(sequence.place)?.map(|bytes| sequence.clip(bytes)).transpose()
     }
 
     fn with(&mut self, place: Place) -> Result<(Option<&[u8]>, &mut Unprep), Refused> {

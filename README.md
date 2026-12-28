@@ -18,10 +18,10 @@
   <a href="docs/DESIGN.md">Design</a>
 </p>
 
-Open paks and IoStore containers, and read the textures, meshes, materials and properties inside.
+Open paks and IoStore containers, and read the textures, meshes, animations, materials and properties inside.
 Urtext is a library for tools that work with a game's files, and a program for the command line.
 
-- **Fast.** On one thread it read one Unreal game [1.7 to 4.8 times as fast](#performance) as CUE4Parse, and one Unity
+- **Fast.** On one thread it read one Unreal game [1.7 to 21 times as fast](#performance) as CUE4Parse, and one Unity
   game 2.9 to 9.1 times as fast as AnimeStudio, in less than a third of the memory.
 - **Exact.** A version or format it does not know gives an error that names it, never a guess.
 - **Safe with untrusted files.** A damaged file gives an error that says what is wrong. Every reader is fuzzed.
@@ -59,7 +59,7 @@ urtext show --under /Characters/ --mappings game.usmap --keys keys.txt Game/Cont
 | :--- | :--- |
 | `list` | prints the path of every file |
 | `extract` | writes the files into a folder |
-| `show` | prints a line of JSON for each package: its imports, objects and properties, and a summary of each texture, material and mesh |
+| `show` | prints a line of JSON for each package: its imports, objects and properties, and a summary of each texture, material, mesh, animation and montage |
 
 Name every folder that holds paks, as folders inside it are not searched. `urtext help` lists all the options. Git Bash
 rewrites an argument that begins with `/`: write `Characters/` there, or set `MSYS_NO_PATHCONV=1`.
@@ -118,12 +118,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 | List the files, or read one as it is | `Game::files`, then `Mounted::paths` or `Mounted::read` |
 | Read a texture | `Texture::read`, `Streams::pixels` |
 | Read a mesh | `SkeletalMesh::read` or `StaticMesh::read`, then `Streams::buffers` |
+| Play an animation, or see what a montage plays | `AnimSequence::read`, `Streams::clip`, `animation::Player`; `AnimMontage::read` |
 | Read a material | `Material::read` |
-| Read any object's properties | `Object::properties`, `find_value` |
-| Read a data table | `DataTable::read` |
+| Read any object's properties, or a data table | `Object::properties`, `find_value`; `DataTable::read` |
 | Read a package without property names | `Mappings::read`, `Game::with_mappings` |
-| Read packages that state no engine version | `Departures::unstated` |
-| Read a game with a modified engine | `PakDepartures`, `Departures` |
+| Read a game with a modified engine, or packages that state no version | `PakDepartures`, `Departures` |
 
 Any number of threads can read one `Game`, each with its own `Worker`. Pixels come as the game stores them, and
 [Tessitura](https://github.com/tonewright/tessitura) decodes them. For the full API, run
@@ -146,6 +145,7 @@ If your tool is built for size, or runs in debug, set `opt-level = 3` under `[pr
 | 2D textures, every mip | 4.20 to 4.27 | 5.0 to 5.8 | 4.26, 5.4 to 5.6, 5.8 |
 | Skeletal meshes, skeletons, morph targets | 4.26, 4.27 | 5.0 to 5.8 | 4.26, 5.8 |
 | Static meshes | 4.26, 4.27 | 5.0 to 5.8 | 4.26, 5.5, 5.6, 5.8 |
+| Animations packed by [ACL](https://github.com/nfrechette/acl), and montages | 4.26, 4.27 | | 4.26 |
 | Materials: parents, textures, switches | 4.26, 4.27 | 5.0 to 5.8 | 4.26, 5.6, 5.8 |
 | Shader libraries | 4.26, 4.27 | 5.0 to 5.8 | 4.26, and the lists alone of 5.4 |
 
@@ -153,8 +153,7 @@ Other versions are tested only on files that the tests make. [CHECKED](docs/CHEC
 with. Packages in a container are read from 4.26 on. Files can be compressed with Oodle (Kraken, Mermaid, Selkie,
 Leviathan), LZ4, Zlib, Gzip or Zstandard.
 
-Urtext does not read animations, sounds, virtual textures, or cube, array and volume textures. Of a Nanite mesh it reads
-the fallback mesh. [Not read](docs/CHECKED.md#not-read) lists the rest.
+Urtext does not read sounds, and [other things](docs/CHECKED.md#not-read).
 [CUE4Parse](https://github.com/FabianFG/CUE4Parse) reads more kinds of asset, and has a permissive licence. To write paks
 or containers, use [repak](https://github.com/trumank/repak) or [retoc](https://github.com/trumank/retoc).
 
@@ -172,6 +171,7 @@ or containers, use [repak](https://github.com/trumank/repak) or [retoc](https://
 | Extract the packages | 407 ms, 309 MB | 1.1 s, 2,653 MB |
 | Read every mip of the textures | 449 ms, 407 MB | 1.8 s, 7,233 MB |
 | Decode every vertex of the meshes | 103 ms, 278 MB | 2.6 s, 3,887 MB |
+| Decode every sample of the animations | 48 ms, 150 MB | 2.3 s, 3,359 MB |
 
 | Work on 16 threads | Urtext | AnimeStudio |
 | :--- | ---: | ---: |

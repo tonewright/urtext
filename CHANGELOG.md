@@ -17,6 +17,11 @@ unpacked if Crunch packed it. `Material` gives the textures, numbers and colours
 refers to its `Shader`, whose name is read but not its programs. `Transform` and `GameObject` read the objects of a
 scene. `Game::fetch` reads the vertices or pixels, which often lie in a file of their own.
 
+`urtext-unreal` reads the animations of Unreal 4.26 and 4.27, as `AnimSequence` and `AnimMontage`, and a `Skeleton` on its
+own. `Streams::clip` opens the movement of an animation, and an `animation::Player` gives the pose of each bone and the
+value of each curve at any time. A montage states which animations it plays and when, and both state their events. It
+links the crate `portamento`.
+
 `OnDisk::closed` reads one of many thousand files without opening them all: they share a few `Handles`, which stay open
 between reads. `read_at::Ahead` reads a source in windows, for a reader that takes many small steps.
 

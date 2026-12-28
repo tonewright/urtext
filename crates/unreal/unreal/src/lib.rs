@@ -10,8 +10,9 @@
 //!    read it, each with its own [`Worker`].
 //! 3. [`Game::package`] reads a package's [header](Header), and [`Opened::load`] the rest.
 //! 4. Each [`Object`] of a [`Package`] gives its [properties](Object::properties). [`Texture::read`],
-//!    [`Material::read`], [`SkeletalMesh::read`] and [`StaticMesh::read`] each read an object of their class.
-//! 5. [`Streams`] reads pixels and vertices when they are asked for, as they mostly lie in other files.
+//!    [`Material::read`], [`SkeletalMesh::read`], [`StaticMesh::read`], [`Skeleton::read`], [`AnimSequence::read`] and
+//!    [`AnimMontage::read`] each read an object of their class.
+//! 5. [`Streams`] reads pixels, vertices and movement when they are asked for, as they mostly lie in other files.
 //!
 //! Whatever cannot be read fails with [`Refused`], which says why. Nothing is guessed.
 
@@ -28,7 +29,7 @@ pub use opened::{Loaded, Opened, Streams};
 pub use read_at::{Handles, OnDisk, ReadAt};
 pub use urtext_mounted::{archives, is_archive, All, Archive, Key, Keys, Mounted, NotAKey, PakDepartures, Refused};
 pub use urtext_packages::{
-    find_value, DataTable, Departures, Export, Guid, Header, Mappings, Material, Name, Numbers, Object, Package, Property, Reference, Row, SkeletalMesh, StaticMesh, Texture, Value,
+    find_value, AnimMontage, AnimSequence, DataTable, Departures, Export, Guid, Header, Mappings, Material, Name, Numbers, Object, Package, Property, Reference, Row, SkeletalMesh, Skeleton, StaticMesh, Texture, Value,
 };
 pub use worker::Worker;
 
@@ -43,6 +44,11 @@ pub mod assets {
         dxgi, find_value_by, texture_parameter_of, Bone, Buffers, Frozen, Influence, InlineMap, Level, Lod, MorphTarget, Morphs, Moved, Movement, Payloads, Place, Pose, Scripts, Section, Shared, Slot, Switch,
         TextureParameter, Unprep,
     };
+}
+
+/// The parts of an [`AnimSequence`] and an [`AnimMontage`], and what plays them.
+pub mod animation {
+    pub use urtext_packages::{Additive, At, Clip, Event, MontageSection, MontageTrack, Player, Segment};
 }
 
 /// Shader libraries, and the textures a shader binds.

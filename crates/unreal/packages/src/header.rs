@@ -340,6 +340,11 @@ impl<'a> Header<'a> {
     pub(crate) fn four(&self) -> Result<(), Refused> {
         if self.versions.five() { Err(Refused::Version(self.versions.oldest().unsigned_abs())) } else { Ok(()) }
     }
+
+    // An animation is stored in another way in each of the releases around 4.26 and 4.27.
+    pub(crate) fn last_four(&self) -> Result<(), Refused> {
+        if self.versions == Versions::LAST_FOUR { Ok(()) } else { Err(Refused::Version(self.versions.oldest().unsigned_abs())) }
+    }
 }
 
 pub(crate) fn place(index: i32) -> Option<usize> {

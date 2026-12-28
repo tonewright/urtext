@@ -145,6 +145,20 @@ joints above, and `Skeleton::joints_of` finds the bones of a mesh among them by 
 joint is the model's root, so it takes the one below which the most bones are found. Many renderers name no mesh, as the
 game sets it while it runs, and the hashes are then the only tie.
 
+**One file knows how an animation is packed.** `animation/clip.rs` in [`urtext-packages`](../crates/unreal/packages)
+opens a clip with [Portamento](https://github.com/tonewright/portamento) and plays it, and no type of Portamento's is in
+the interface. A second codec, or another decoder of this one, changes that file alone.
+
+**A bone that a clip leaves out is at zero, not at its place in the skeleton.** A clip states whether what it leaves out
+is zero or what the skeleton has. Every clip of whole poses in the game says zero. They also store the place of nearly
+every bone that is as in the skeleton, which would be needless otherwise. A clip that says the other is refused. An
+additive clip leaves out what adds nothing.
+
+**A pose is written by the skeleton's bones.** A clip moves some of them and not the others, so the caller starts with the
+skeleton's own pose, or for an additive clip with what adds nothing, and `Player::pose` writes over it. A loop is stored
+without its last sample, as it is the first again. `Clip::samples` counts it, so that bones and curves have the same
+number.
+
 **Crunch's two forms are told apart by their tables.** Unity 2017.3 changed what Crunch writes but kept its head. The
 original form codes the selectors with more symbols than Unity's form has, so the decoder refuses it by name, and
 nothing asks which engine packed a texture.

@@ -4,9 +4,10 @@
 use std::io::Write;
 
 use given::{in_turn, stem};
+use urtext_unreal::animation::{Event, MontageTrack};
 use urtext_unreal::assets::{Lod, Place, Slot};
 use urtext_unreal::names::game_path;
-use urtext_unreal::{DataTable, Game, Header, Material, Object, Package, Property, ReadAt, Reference, Refused, SkeletalMesh, StaticMesh, Texture, Value, Worker};
+use urtext_unreal::{AnimMontage, AnimSequence, DataTable, Game, Header, Material, Object, Package, Property, ReadAt, Reference, Refused, SkeletalMesh, Skeleton, StaticMesh, Texture, Value, Worker};
 
 use crate::json::Json;
 use crate::Done;
@@ -101,7 +102,70 @@ fn asset(json: &mut Json, object: Object) -> bool {
         json.name("nanite").plain(mesh.nanite);
         levels(json, &mesh.lods);
     });
+    refused |= seen(json, "skeleton", Skeleton::read(object), |json, skeleton| {
+        json.name("bones").array(|json| skeleton.bones.iter().for_each(|bone| json.text(&bone.name)));
+    });
+    refused |= seen(json, "animation", AnimSequence::read(object), |json, sequence| {
+        json.name("bones").array(|json| sequence.bones.iter().for_each(|bone| json.plain(bone)));
+        json.name("curves").array(|json| sequence.curves.iter().for_each(|curve| json.text(curve)));
+        place(json, sequence.place);
+        events(json, header, &sequence.events);
+    });
+    refused |= seen(json, "montage", AnimMontage::read(object), |json, montage| {
+        json.name("tracks").array(|json| montage.tracks.iter().for_each(|held| track(json, header, held)));
+        json.name("sections").array(|json| {
+            for section in &montage.sections {
+                json.object(|json| {
+                    json.name("name").text(&section.name);
+                    json.name("at").number(section.at);
+                    if let Some(next) = &section.next {
+                        json.name("next").text(next);
+                    }
+                });
+            }
+        });
+        events(json, header, &montage.events);
+    });
     refused
+}
+
+fn track(json: &mut Json, header: &Header, track: &MontageTrack) {
+    json.object(|json| {
+        if let Some(slot) = &track.slot {
+            json.name("slot").text(slot);
+        }
+        json.name("segments").array(|json| {
+            for segment in &track.segments {
+                json.object(|json| {
+                    if let Some(animation) = &segment.animation {
+                        reference(json.name("animation"), header, animation);
+                    }
+                    json.name("at").number(segment.at);
+                    json.name("from").number(segment.from);
+                    json.name("to").number(segment.to);
+                    json.name("rate").number(segment.rate);
+                    json.name("times").plain(segment.times);
+                });
+            }
+        });
+    });
+}
+
+fn events(json: &mut Json, header: &Header, events: &[Event]) {
+    json.name("events").array(|json| {
+        for event in events {
+            json.object(|json| {
+                json.name("name").text(&event.name);
+                json.name("at").number(event.at);
+                if let Some(lasting) = event.lasting {
+                    json.name("lasting").number(lasting);
+                }
+                if let Some(object) = &event.object {
+                    reference(json.name("object"), header, object);
+                }
+            });
+        }
+    });
 }
 
 fn told(json: &mut Json, why: &Refused) -> bool {

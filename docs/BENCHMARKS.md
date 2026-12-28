@@ -17,6 +17,8 @@ game. The table gives the time, and the most memory used.
 | Textures | 16 | 449 ms, 407 MB | 1.8 s, 7,233 MB | 4.1 |
 | Meshes | 1 | 684 ms, 117 MB | 3.3 s, 1,979 MB | 4.8 |
 | Meshes | 16 | 103 ms, 278 MB | 2.6 s, 3,887 MB | 25 |
+| Animations | 1 | 374 ms, 88 MB | 7.9 s, 2,954 MB | 21 |
+| Animations | 16 | 48 ms, 150 MB | 2.3 s, 3,359 MB | 47 |
 
 | Work | What it includes |
 | :--- | :--- |
@@ -24,15 +26,17 @@ game. The table gives the time, and the most memory used.
 | Extract | the `.uasset`, `.uexp` and `.ubulk` of each package |
 | Textures | each package that holds a texture, and every mip of it |
 | Meshes | each package that holds a skeletal or static mesh, and the positions, texture coordinates, bone weights and indices of every LOD as numbers |
+| Animations | each package that holds an animation packed by ACL, and every bone and curve at every sample as numbers |
 
 **The output is the same**, by digest, for every extracted file and for the positions, texture coordinates and indices
 of every mesh. The textures differ through a fault of CUE4Parse's: a missing cast in its BC7Prep decoder damages some
-mips of about a third of the textures. With the cast added, the digests match.
+mips of about a third of the textures. With the cast added, the digests match. [CHECKED](CHECKED.md) has the animations.
 
 **Where the work differs:**
 
 - For a mesh, Urtext also decodes tangents and normals, which CUE4Parse keeps packed. CUE4Parse also reads vertex
   colours, more index buffers and the tables that pick random triangles.
+- CUE4Parse decodes animations with ACL's own C++, and reads the packages that name the codec again for each one.
 - Except for *open*, Urtext kept only the character files' paths in memory, and CUE4Parse kept every path. With every
   path, Urtext would need about as much more as *open* shows.
 
@@ -44,8 +48,9 @@ mips of about a third of the textures. With the cast added, the digests match.
   Urtext's slowest round was faster than CUE4Parse's fastest.
 - Urtext was built with Rust 1.95. CUE4Parse was at commit `158f7469`, on .NET 10, with its setting for this game,
   `GAME_WutheringWaves`, its managed Oodle decoder and .NET's default garbage collector. In one round with the server
-  garbage collector, on sixteen threads, extracting took 1.6 s and 2,215 MB, the textures 1.5 s and 4,290 MB, and the
-  meshes 1.0 s and 2,620 MB.
+  garbage collector, on sixteen threads, extracting took 1.6 s and 2,215 MB, the textures 1.5 s and 4,290 MB, the meshes
+  1.0 s and 2,620 MB, and the animations 1.0 s and 3,871 MB.
+- The animations were timed later, in five passes for Urtext and three for CUE4Parse, whose native part had ACL 2.1.0.
 
 **Not measured:** Oodle's own decoder, which CUE4Parse can use and which would make it faster; an empty disk cache;
 another game or machine; Linux; and materials, of which CUE4Parse reads more than Urtext does.
@@ -61,11 +66,11 @@ dotnet build tools/bench/cue4parse -c Release -o target/cue4parse -p:Cue4Parse=<
 target/cue4parse/bench extract --game GAME_UE4_26 --keys keys.txt --threads 16 --list list.txt <folder of paks>
 ```
 
-`open`, `textures` and `meshes` take the place of `extract`; each of the last two writes a list of its own. Give
-`--game` the setting that CUE4Parse has for your game. Run both with `digest` first. Compare times only if the digests
-match, or if you know why they differ, as for the textures above. If the game changed the engine's formats, add the
-options that `cargo run -p bench -- help` lists, or keep them in a file and give it as `@game.txt`. The game measured
-here needs all of the options for a modified engine; their values are not in the repository.
+`open`, `textures`, `meshes` and `animations` take the place of `extract`; each of the last three writes a list of its
+own, and `animations` needs CUE4Parse's native part, built with ACL. Give `--game` the setting that CUE4Parse has for your
+game. Run both with `digest` first. Compare times only if the digests match, or if you know why they differ. If the game
+changed the engine's formats, add the options that `cargo run -p bench -- help` lists, or keep them in a file and give it
+as `@game.txt`. The game measured here needs all of the options for a modified engine; their values are not here.
 
 Without arguments, the bench times files it makes in memory. Use that for a before and after when you have no game.
 
@@ -99,8 +104,7 @@ trees built in. Urtext finds them in the game's files, which was done beforehand
   every row Urtext's slowest pass was faster than AnimeStudio's fastest.
 - AnimeStudio was at commit `76234e9f`, on .NET 10. Its own program reads on one thread, and the bench calls its library
   from sixteen. There it ran with the server garbage collector. With the default one it took 13 to 18 s.
-- AnimeStudio's memory depends on when .NET collects it. On sixteen threads, its rounds with the server collector ranged
-  from 1.6 to 14.8 GB. On one thread, one round of the textures reached 12.8 GB.
+- AnimeStudio's memory depends on when .NET collects it: its rounds on sixteen threads took from 1.6 to 14.8 GB.
 
 To run it again, build AnimeStudio. `DOTNET_gcServer=1` in the environment chooses the server garbage collector.
 
@@ -124,13 +128,11 @@ texture, mesh, material, text, animation, sound, avatar, controller and sprite b
 | Open it again from its saved form, one thread | 70 to 73 ms | |
 | Open the file that an asset lies in, one thread | 0.2 ms | |
 
-The times are the medians of two rounds of three passes, pinned and at high priority as above.
+The times are the medians of two rounds of three passes, pinned as above. Only a scrambled game needs `--tables`.
 
 ```sh
 cargo run --release -p bench -- index --tables tables.txt --threads 16 <the game's data folder>
 ```
-
-Only a game that scrambled its archives needs `--tables`. No other tool was measured.
 
 ## Beside other libraries
 
@@ -196,5 +198,3 @@ pixels alone, given the blocks, is not counted. The table gives the range over t
 | Work | Urtext | texture2ddecoder | Times faster |
 | :--- | ---: | ---: | ---: |
 | Unpack to blocks | 81 to 90 ms | 202 to 212 ms | 2.2 to 2.6 |
-
-Urtext unpacked every level of 120 textures at 0.53 to 0.55 GB of blocks a second.

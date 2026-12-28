@@ -19,6 +19,9 @@ Unity game's materials, meshes and textures. The other programs are not in the r
 | Skeletal meshes | CUE4Parse | one character package in twelve of the game | the same positions, texture coordinates and indices; tangents and weights not compared |
 | Skeletal mesh, skeleton, morph target | CUE4Parse | one of 5.8 | the same |
 | Static meshes | CUE4Parse | one in four of the game's, 5.5, 5.6, 5.8 | the same, but CUE4Parse removes spaces around a slot's name |
+| Skeletons, and the bones, curves, events and length of animations | CUE4Parse | one package in forty of the game, 1,568 animations and 5,799 events | the same, except seven packages of which the game holds two versions, and the two programs took different ones |
+| What montages play: slots, segments and sections | CUE4Parse | the same packages, 592 montages | the same, but CUE4Parse removes spaces around a section's name |
+| Poses and curves, at every sample | CUE4Parse, with ACL 2.1.0 | those animations, 214 million numbers of poses and 2.1 million of curves | the same bits or the same rotation, except where a clip leaves a bone at zero. [CUE4Parse puts it at the skeleton's pose](DESIGN.md#reading) |
 | Materials | the same material in its other form | one of 5.6, in a pak and in a container; two of 5.8, with property names and without | the same |
 | Shader libraries | the same library in a pak and in a container | 5.4, the lists only | the same |
 | Unity's serialized files: every value of every object | [rabex](https://crates.io/crates/rabex) 0.3.4 | five files of the Unity game that hold their type trees | the same |
@@ -48,6 +51,7 @@ The game's morph targets, materials and shader libraries were read, but not comp
 - Packages of 5.8 in paks, and Unreal 5 packages in paks with property names.
 - Textures, skeletal meshes, materials and shader libraries of 4.27, static meshes of 4.27 and 5.4, skeletal meshes of
   5.4 to 5.6, materials of 5.4 and 5.5, and an Unreal 5 static mesh with a LOD in a separate file.
+- Animations of 4.27, and one whose bones lie in a file of their own.
 - Shader libraries of 5.5 to 5.8, and the shaders inside any Unreal 5 library.
 - Morph targets packed for the GPU: one of two vertices, of 5.8, was the only one available. A target that packs its own
   movement, as 5.7 can, was not.
@@ -62,7 +66,10 @@ The game's morph targets, materials and shader libraries were read, but not comp
 
 ## Not read
 
-- Animations, sounds, virtual textures, and cube, array and volume textures.
+- Sounds, virtual textures, and cube, array and volume textures.
+- Animations of Unreal 5 and of 4.25 and before, and those that the engine's own codecs packed. The game has a few hundred
+  of these among tens of thousands.
+- Of an animation, the pose that an additive one was made against, and its sync markers. `Object::properties` has both.
 - Unity's meshes before 2019, compressed meshes, and the fifth and later bones of a vertex.
 - Of a Unity material, its tags, the passes it turns off and its lightmap flags; of a shader, its properties and
   programs.

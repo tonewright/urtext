@@ -10,6 +10,7 @@ pub enum Work {
     Extract,
     Textures,
     Meshes,
+    Animations,
     Digest,
 }
 
@@ -29,8 +30,9 @@ impl Asked {
             Some("extract") => Work::Extract,
             Some("textures") => Work::Textures,
             Some("meshes") => Work::Meshes,
+            Some("animations") => Work::Animations,
             Some("digest") => Work::Digest,
-            _ => return Err("give a command: open, extract, textures, meshes or digest".into()),
+            _ => return Err("give a command: open, extract, textures, meshes, animations or digest".into()),
         };
         let mut asked = Asked { work, given: Given::default(), every: 1, passes: 5, list: None };
         asked.given.threads = 1;

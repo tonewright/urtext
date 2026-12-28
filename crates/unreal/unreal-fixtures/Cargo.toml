@@ -11,6 +11,8 @@ publish.workspace = true
 [dependencies]
 # Encrypts indexes and files.
 aes.workspace = true
+# The movement of an animation, packed by ACL.
+clips.workspace = true
 # Packs blocks.
 urtext-block-fixtures.workspace = true
 # Hashes the paths by which a container's package names others.

@@ -57,13 +57,19 @@ the same archive has one, and says how many there were.
 materials, and those to a few textures. Reading a file again for each would cost its size times the number of
 references. It keeps 16 of each, and those of one game only: two versions of a game can number their files alike.
 
+**The files of a game share a few open handles.** A system limits how many files a program may hold open, and a game can
+have more. To open a file for each read took a third of the time to read a small asset. A host that must leave the files
+closed between reads asks for none.
+
 **A reader takes an `Object`**, a reference to one object of a package, and returns `None` if it is of another class.
 Taking a header and bytes separately would let a host pair one package with another's bytes.
 
-**Properties borrow their names from the package; assets own theirs.** One object can hold hundreds of thousands of
-names, and a string for each took half the time of reading it. A material or a skeleton is small, and is often kept
-after its package is closed. A Unity mesh borrows its names, indices and blend shapes from the object's bytes, as they
-are most of it.
+**Unreal's properties borrow their names from the package, and its assets own theirs.** One object can hold hundreds of
+thousands of names, and a string for each took half the time of reading it. A material or a skeleton is small, and is
+often kept after its package is closed.
+
+**Unity's assets borrow from the object's bytes.** The names, indices and blend shapes of a mesh are most of it, and a
+material has a few hundred names. A program that keeps an asset keeps the `Loaded` object it was read from.
 
 **Types that a reader returns can gain fields**, so they are `#[non_exhaustive]`. `Departures`, which a host fills in,
 is not: a new field then shows up in every host that lists them all.

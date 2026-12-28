@@ -22,7 +22,7 @@ fn made() -> MadeMaterial {
 }
 
 fn read<R>(made: &MadeMaterial, changed: [&str; 2], read: impl FnOnce(Result<Material, Refused>) -> R) -> R {
-    with(21, &made.bytes(), changed, |object| read(Material::read(object).map(|material| material.expect("is a material"))))
+    with(Material::CLASSES[0], &made.bytes(), changed, |object| read(Material::read(object).map(|material| material.expect("is a material"))))
 }
 
 #[test]
@@ -55,16 +55,33 @@ fn engines_store_keywords_and_whole_numbers_in_their_own_ways() {
     let at = bytes.windows(4).position(|word| word == b"_RIM").expect("is there");
     bytes[at - 8] = 1;
     with(21, &bytes, [text, array], |object| assert_eq!(Material::read(object).expect("reads").expect("is a material").keywords, ["_RIM"]));
+    let other = array.replace("data: string", "data: vector");
+    with(21, &bytes, [text, &other], |object| assert_eq!(Material::read(object).err(), Some(Refused::Malformed("m_ValidKeywords"))));
+    let bytes = text.replace("string", "vector").replace("char", "UInt8");
+    for (wrong, field) in [(bytes, "m_ShaderKeywords"), (text.replace("m_ShaderKeywords", "m_Words"), "m_ValidKeywords")] {
+        assert_eq!(read(&one, [text, &wrong], |wool| wool.err()), Some(Refused::Malformed(field)));
+    }
 }
 
 #[test]
 fn a_property_of_another_type_is_refused_by_the_name_of_its_map() {
-    for (from, to, map) in [("second: float", "second: int", "m_Floats"), ("second: int", "second: float", "m_Ints"), ("a: float", "a: int", "m_Colors"), ("m_Scale", "m_Size", "m_TexEnvs")] {
+    let changes = [
+        ("second: float", "second: int", "m_Floats"),
+        ("second: int", "second: float", "m_Ints"),
+        ("a: float", "a: int", "m_Colors"),
+        ("r: float", "x: float", "m_Colors"),
+        ("m_Scale", "m_Size", "m_TexEnvs"),
+        ("first: string", "first: vector", "m_TexEnvs"),
+    ];
+    for (from, to, map) in changes {
         assert_eq!(read(&made(), [from, to], |wool| wool.err()), Some(Refused::Malformed(map)), "{from}");
     }
 }
 
 #[test]
-fn a_shader_has_the_name_its_author_gave_it() {
-    with(48, &shader("Felt/Wool"), NOTHING, |object| assert_eq!(Shader::read(object), Ok(Some(Shader { name: "Felt/Wool" }))));
+fn a_shader_has_the_name_its_author_gave_it_and_another_class_is_neither() {
+    let bytes = shader("Felt/Wool");
+    with(Shader::CLASSES[0], &bytes, NOTHING, |object| assert_eq!(Shader::read(object), Ok(Some(Shader { name: "Felt/Wool" }))));
+    with(48, &bytes, ["Shader\n", "Hat\n"], |object| assert_eq!(Shader::read(object), Ok(None)));
+    with(21, &made().bytes(), ["Material\n", "Hat\n"], |object| assert_eq!(Material::read(object), Ok(None)));
 }

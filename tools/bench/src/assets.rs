@@ -8,13 +8,15 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Instant;
 
 use given::number;
-use urtext_unity::{Game, Indexer, OnDisk, Page, ReadAt, Refused, ScrambleTables, Trees, Wanted, Worker};
+use urtext_unity::{Game, Handles, Indexer, OnDisk, Page, ReadAt, Refused, ScrambleTables, Trees, Wanted, Worker};
 
 use crate::{passed, told};
 
 // Textures, meshes, materials, text, clips, sounds, controllers and sprites.
 const CLASSES: [i32; 9] = [21, 28, 43, 49, 74, 83, 90, 91, 213];
 const OPENED: usize = 2000;
+// Two for each of 32 threads.
+const HANDLES: usize = 64;
 
 struct Asked {
     folders: Vec<PathBuf>,
@@ -33,7 +35,7 @@ pub fn index(words: impl Iterator<Item = String>) -> Result<(), String> {
         walk(folder, &mut files).map_err(|why| format!("{}: {why}", folder.display()))?;
     }
     let wanted = || if asked.paths { Wanted::new(CLASSES).with_paths() } else { Wanted::new(CLASSES) };
-    let indexer = || asked.tables.iter().fold(Indexer::new(wanted()), |indexer, tables| indexer.with_tables(tables.clone()));
+    let indexer = || indexer(wanted(), asked.tables.as_ref());
     let (mut times, mut held) = (Vec::new(), None);
     for _ in 0..asked.passes {
         // The last one is gone before another is made, so that the peak is of one.
@@ -50,8 +52,8 @@ pub fn index(words: impl Iterator<Item = String>) -> Result<(), String> {
     let (trees, mut times) = (game.trees().bytes(), Vec::new());
     for _ in 0..asked.passes {
         let from = Instant::now();
-        let pages = pages.iter().zip(&names).map(|(&page, &file)| Ok((closed(&files[file]), Page::saved(page)?))).collect::<Result<_, Refused>>();
-        let again = pages.and_then(|pages| indexer().with_trees(Trees::saved(&trees)?).game(pages)).map_err(|why| why.to_string())?;
+        let pages = names.iter().zip(&pages).map(|(&file, &page)| Ok((file, Page::saved(page)?))).collect::<Result<_, Refused>>();
+        let again = pages.and_then(|pages| indexer().with_trees(Trees::saved(&trees)?).game(closed(&files, pages))).map_err(|why| why.to_string())?;
         times.push(passed(from));
         assert_eq!(again.catalogue().len(), game.catalogue().len());
     }
@@ -75,10 +77,7 @@ fn asked(mut words: impl Iterator<Item = String>) -> Result<Asked, String> {
     while let Some(word) = words.next() {
         let mut value = || words.next().ok_or_else(|| format!("{word} takes a value"));
         match &*word {
-            "--tables" => {
-                let text = std::fs::read_to_string(value()?).map_err(|why| format!("the tables: {why}"))?;
-                asked.tables = Some(text.parse().map_err(|why| format!("the tables: {why}"))?);
-            }
+            "--tables" => asked.tables = Some(tables(&value()?)?),
             "--paths" => asked.paths = true,
             "--threads" => asked.threads = number(&value()?)?,
             "--passes" => asked.passes = number(&value()?)?,
@@ -89,7 +88,18 @@ fn asked(mut words: impl Iterator<Item = String>) -> Result<Asked, String> {
     if asked.folders.is_empty() { Err("name the folders of a Unity game".into()) } else { Ok(asked) }
 }
 
-fn walk(folder: &Path, out: &mut Vec<(PathBuf, u64)>) -> std::io::Result<()> {
+/// Reads the tables in the file at `path`.
+pub fn tables(path: &str) -> Result<ScrambleTables, String> {
+    let text = std::fs::read_to_string(path).map_err(|why| format!("the tables: {why}"))?;
+    text.parse().map_err(|why| format!("the tables: {why}"))
+}
+
+pub fn indexer(wanted: Wanted, tables: Option<&ScrambleTables>) -> Indexer {
+    let indexer = Indexer::new(wanted);
+    if let Some(tables) = tables { indexer.with_tables(tables.clone()) } else { indexer }
+}
+
+pub fn walk(folder: &Path, out: &mut Vec<(PathBuf, u64)>) -> std::io::Result<()> {
     for entry in std::fs::read_dir(folder)? {
         let (entry, held) = entry.and_then(|entry| Ok((entry.path(), entry.metadata()?)))?;
         if held.is_dir() { walk(&entry, out)? } else { out.push((entry, held.len())) }
@@ -97,12 +107,14 @@ fn walk(folder: &Path, out: &mut Vec<(PathBuf, u64)>) -> std::io::Result<()> {
     Ok(())
 }
 
-fn closed((path, len): &(PathBuf, u64)) -> OnDisk {
-    OnDisk::closed(path.clone(), *len)
+/// Returns the files whose pages are given, each unopened.
+pub fn closed<P>(files: &[(PathBuf, u64)], pages: Vec<(usize, P)>) -> Vec<(OnDisk, P)> {
+    let handles = Handles::at_most(HANDLES);
+    pages.into_iter().map(|(file, page)| (OnDisk::closed(files[file].0.clone(), files[file].1, &handles), page)).collect()
 }
 
 // The numbers are those of the files whose pages the game holds.
-fn read(indexer: Indexer, files: &[(PathBuf, u64)], threads: usize) -> Result<(Vec<usize>, Game<OnDisk>), String> {
+pub fn read(indexer: Indexer, files: &[(PathBuf, u64)], threads: usize) -> Result<(Vec<usize>, Game<OnDisk>), String> {
     let kind = |file: &usize| files[*file].0.extension().map(OsString::from);
     let mut kinds = HashMap::new();
     (0..files.len()).for_each(|file| *kinds.entry(kind(&file)).or_insert(0) += 1);
@@ -114,11 +126,11 @@ fn read(indexer: Indexer, files: &[(PathBuf, u64)], threads: usize) -> Result<(V
     pages.extend(self::pages(&indexer, files, &stale, threads)?);
     pages.sort_by_key(|&(file, _)| file);
     let names = pages.iter().map(|&(file, _)| file).collect();
-    let game = indexer.game(pages.into_iter().map(|(file, page)| (closed(&files[file]), page)).collect());
+    let game = indexer.game(closed(files, pages));
     Ok((names, game.map_err(|why| why.to_string())?))
 }
 
-fn pages(indexer: &Indexer, files: &[(PathBuf, u64)], order: &[usize], threads: usize) -> Result<Vec<(usize, Page)>, String> {
+pub fn pages(indexer: &Indexer, files: &[(PathBuf, u64)], order: &[usize], threads: usize) -> Result<Vec<(usize, Page)>, String> {
     let next = AtomicUsize::new(0);
     let work = || {
         let (mut worker, mut pages) = (Worker::default(), Vec::new());

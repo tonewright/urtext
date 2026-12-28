@@ -11,7 +11,7 @@ use crate::{Data, Level, PixelFormat, Texture};
 const NOTHING: [&str; 2] = ["Texture2D", "Texture2D"];
 
 fn read<R>(made: &MadeTexture, changed: [&str; 2], read: impl FnOnce(Result<Option<Texture>, Refused>) -> R) -> R {
-    with(28, &made.bytes(), changed, |object| read(Texture::read(object)))
+    with(Texture::CLASSES[0], &made.bytes(), changed, |object| read(Texture::read(object)))
 }
 
 fn refused(made: &MadeTexture) -> Refused {

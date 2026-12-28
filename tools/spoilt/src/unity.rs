@@ -134,13 +134,14 @@ pub fn model(input: &[u8]) -> bool {
     let held = if let Data::Held(bytes) = mesh.data { bytes } else { bytes };
     let Ok(vertices) = mesh.vertices(held) else { return false };
     let count = vertices.count();
-    for n in (0..count.min(1000)).chain([count, u32::MAX]) {
-        let attributes = [Attribute::Position, Attribute::Tangent, Attribute::Colour, Attribute::Uv(7), Attribute::Weights, Attribute::Bones];
-        for channel in attributes.into_iter().filter_map(|attribute| vertices.channel(attribute)) {
-            assert_eq!(channel.floats(n).is_some(), n < count);
-        }
-        assert!(vertices.influences(n).count() <= 4);
+    let some = || (0..count.min(1000)).chain([count, u32::MAX]);
+    let mut all = vec![[0.0; 4]; count.min(1000) as usize];
+    let attributes = [Attribute::Position, Attribute::Tangent, Attribute::Colour, Attribute::Uv(7), Attribute::Weights, Attribute::Bones];
+    for channel in attributes.into_iter().filter_map(|attribute| vertices.channel(attribute)) {
+        assert!(channel.fill(0, &mut all));
+        assert!(some().all(|n| channel.floats(n).is_some() == (n < count)));
     }
+    assert!(some().all(|n| vertices.influences(n).count() <= 4));
     true
 }
 

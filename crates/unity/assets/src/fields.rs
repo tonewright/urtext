@@ -69,18 +69,22 @@ pub(crate) trait Needs<'v> {
         Ok(self.array(name)?.iter().map(move |value| if let Value::Struct(part) = value { Ok(part) } else { Err(Refused::Malformed(name)) }))
     }
 
-    // The elements of a map, whose keys are texts.
-    fn entries(&self, name: &'static str) -> Result<impl Iterator<Item = Result<(&'v str, Value<'v>), Refused>>, Refused> {
-        Ok(self.parts(name)?.map(move |pair| {
-            let mut pair = pair?.fields();
+    // What `read` makes of each key and value of a map, whose keys are texts.
+    fn entries<T>(&self, name: &'static str, read: impl Fn(&'v str, Value<'v>) -> Option<T>) -> Result<Vec<T>, Refused> {
+        let pairs = self.array(name)?;
+        // Not for as many as it states: each can be of one byte in the file, and far larger here.
+        let mut all = Vec::new();
+        for pair in pairs {
+            let Value::Struct(pair) = pair else { return Err(Refused::Malformed(name)) };
+            let mut pair = pair.fields();
             let (Some((_, Value::Text(key))), Some((_, value))) = (pair.next(), pair.next()) else { return Err(Refused::Malformed(name)) };
-            Ok((key, value))
-        }))
+            all.push(read(key, value).ok_or(Refused::Malformed(name))?);
+        }
+        Ok(all)
     }
 
-    // A struct of floats alone, such as a vector or a colour.
-    fn floats<const N: usize>(&self, name: &'static str) -> Result<[f32; N], Refused> {
-        struct_of_floats(&self.part(name)?).ok_or(Refused::Malformed(name))
+    fn vector<const N: usize>(&self, name: &'static str, of: [&str; N]) -> Result<[f32; N], Refused> {
+        vector(self.need(name)?, of).ok_or(Refused::Malformed(name))
     }
 
     // The elements of an array that are each stored in `N` bytes.
@@ -98,8 +102,8 @@ impl<'v> Needs<'v> for Struct<'v> {
     }
 }
 
-// All fields of a struct, found in one pass. `Struct::get` passes over those before the one it is asked for, which takes long
-// if they are maps.
+// All fields of a struct, found in one pass. `Struct::get` passes over those before the one it is asked for, which takes a
+// while if several long maps lie behind each other.
 pub(crate) struct Found<'v>(Vec<(&'v str, Value<'v>)>);
 
 impl<'v> Found<'v> {
@@ -118,13 +122,18 @@ impl<'v> Needs<'v> for Found<'v> {
     }
 }
 
-pub(crate) fn struct_of_floats<const N: usize>(from: &Struct) -> Option<[f32; N]> {
-    let (mut all, mut values) = ([0.0; N], from.fields());
-    for number in &mut all {
-        let Some((_, Value::Float(value))) = values.next() else { return None };
+// The numbers of a struct that has these alone.
+pub(crate) fn vector<const N: usize>(value: Value, of: [&str; N]) -> Option<[f32; N]> {
+    let Value::Struct(value) = value else { return None };
+    let (mut all, mut fields) = ([0.0; N], value.fields());
+    for (number, wanted) in all.iter_mut().zip(of) {
+        let Some((name, Value::Float(value))) = fields.next() else { return None };
         *number = value;
+        if name != wanted {
+            return None;
+        }
     }
-    Some(all)
+    fields.next().is_none().then_some(all)
 }
 
 // Names the field `owner` for whatever is malformed in it, as the name of its own field, such as `size`, says too little.

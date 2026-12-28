@@ -38,7 +38,7 @@ impl Transform {
         if !matches!(object.type_name(), "Transform" | "RectTransform") {
             return Ok(None);
         }
-        let pose = Pose { rotation: object.floats("m_LocalRotation")?, translation: object.floats("m_LocalPosition")?, scale: object.floats("m_LocalScale")? };
+        let pose = Pose { rotation: object.vector("m_LocalRotation", ["x", "y", "z", "w"])?, translation: object.vector("m_LocalPosition", ["x", "y", "z"])?, scale: object.vector("m_LocalScale", ["x", "y", "z"])? };
         Ok(Some(Transform { object: object.reference("m_GameObject")?, parent: object.reference("m_Father")?, pose }))
     }
 }

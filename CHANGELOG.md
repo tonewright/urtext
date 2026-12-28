@@ -13,12 +13,12 @@ files.
 `Mesh` reads a mesh of Unity 2019 or later, tried on 2019.4: its sections, vertices, bone hashes and blend shapes.
 `SkinnedRenderer` ties it to its materials and bones, and `Game::skeleton` reads those bones with every joint above
 them. `Texture` reads a texture of one image, whole or without its largest levels, and `Pixels` gives each level,
-unpacked if Crunch packed it. `Material` gives the textures, numbers and colours that a surface sets by name, and its
-`Shader`, whose name is read but not its programs. `Transform` and `GameObject` read the objects of a scene.
-`Game::fetch` reads the vertices or pixels, which often lie in a file of their own.
+unpacked if Crunch packed it. `Material` gives the textures, numbers and colours that a surface sets by name, and
+refers to its `Shader`, whose name is read but not its programs. `Transform` and `GameObject` read the objects of a
+scene. `Game::fetch` reads the vertices or pixels, which often lie in a file of their own.
 
-`OnDisk::closed` reads a file without keeping it open, for games of many thousand files. `read_at::Ahead` reads a source
-in windows, for a reader that takes many small steps.
+`OnDisk::closed` reads one of many thousand files without opening them all: they share a few `Handles`, which stay open
+between reads. `read_at::Ahead` reads a source in windows, for a reader that takes many small steps.
 
 `Codec::Lzma` is new, and links the crate `lzma-rust2`.
 

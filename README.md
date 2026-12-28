@@ -21,8 +21,8 @@
 Open paks and IoStore containers, and read the textures, meshes, materials and properties inside.
 Urtext is a library for tools that work with a game's files, and a program for the command line.
 
-- **Fast.** It read one game's files [1.7 to 4.8 times as fast](#performance) as CUE4Parse on one thread, in less than a
-  third of the memory.
+- **Fast.** On one thread it read one Unreal game [1.7 to 4.8 times as fast](#performance) as CUE4Parse, and one Unity
+  game 2.9 to 9.1 times as fast as AnimeStudio, in less than a third of the memory.
 - **Exact.** A version or format it does not know gives an error that names it, never a guess.
 - **Safe with untrusted files.** A damaged file gives an error that says what is wrong. Every reader is fuzzed.
 - **Ready for modified engines.** Where a game changed a format, you set a field that says how.
@@ -44,9 +44,8 @@ To use the library, add this to your `Cargo.toml`:
 urtext-unreal = { git = "https://github.com/tonewright/urtext", tag = "v0.1.0" }
 ```
 
-Before 1.0 the interface may change in any minor version, and the [changelog](CHANGELOG.md) says how to move. Urtext is
-not on crates.io. It needs Rust 1.89 or later, a C compiler, which builds Zstandard, and a 64-bit system. Every change is
-tested on Windows and Linux, on x86-64.
+Before 1.0 any minor version may change the interface, and the [changelog](CHANGELOG.md) says how to move. Urtext is not
+on crates.io. It needs Rust 1.89, a C compiler and a 64-bit system, and is tested on x86-64 Windows and Linux.
 
 ## Command line
 
@@ -114,8 +113,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 ```
 
-Any number of threads can read one `Game`, each with its own `Worker`.
-
 | Task | Start with |
 | :--- | :--- |
 | List the files, or read one as it is | `Game::files`, then `Mounted::paths` or `Mounted::read` |
@@ -128,14 +125,13 @@ Any number of threads can read one `Game`, each with its own `Worker`.
 | Read packages that state no engine version | `Departures::unstated` |
 | Read a game with a modified engine | `PakDepartures`, `Departures` |
 
-Pixels come as the game stores them. [Tessitura](https://github.com/tonewright/tessitura) decodes them. Run
-`cargo doc --open -p urtext-unreal --no-deps` in a checkout for the full API.
+Any number of threads can read one `Game`, each with its own `Worker`. Pixels come as the game stores them, and
+[Tessitura](https://github.com/tonewright/tessitura) decodes them. For the full API, run
+`cargo doc --open -p urtext-unreal --no-deps` in a checkout.
 
-Three programs show more: [`texture`](crates/unreal/unreal/examples/texture.rs) writes a DDS file,
-[`mesh`](crates/unreal/unreal/examples/mesh.rs) an OBJ file, and
-[`properties`](crates/unreal/unreal/examples/properties.rs) reads objects on every core. Each file begins with the
-command that runs it. `URTEXT_KEYS` holds the game's keys, separated by spaces, and `URTEXT_USMAP` the path of its
-`.usmap` file.
+Three [examples](crates/unreal/unreal/examples) show more: `texture` writes a DDS file, `mesh` an OBJ file, and
+`properties` reads objects on every core. Each begins with the command that runs it. Set `URTEXT_KEYS` to the game's
+keys, separated by spaces, and `URTEXT_USMAP` to the path of its `.usmap` file.
 
 If your tool is built for size, or runs in debug, set `opt-level = 3` under `[profile.release.package."*"]` or
 `[profile.dev.package."*"]`. Cargo takes this from your workspace alone.
@@ -177,11 +173,15 @@ or containers, use [repak](https://github.com/trumank/repak) or [retoc](https://
 | Read every mip of the textures | 449 ms, 407 MB | 1.8 s, 7,233 MB |
 | Decode every vertex of the meshes | 103 ms, 278 MB | 2.6 s, 3,887 MB |
 
-Both programs read one Unreal 4.26 game on the same PC: every pak's index, and the same twelfth of its character
-packages. The table gives the time and the most memory used. Except when opening, Urtext kept only these files' paths in
-memory, and CUE4Parse kept every path. With .NET's server garbage collector, CUE4Parse decoded the meshes in 1.0 s. It
-used its managed Oodle decoder, not Oodle's own library. [Benchmarks](docs/BENCHMARKS.md) has the method, other libraries,
-and the commands to measure a game of yours.
+| Work on 16 threads | Urtext | AnimeStudio |
+| :--- | ---: | ---: |
+| Read the materials | 179 ms, 58 MB | 4.5 s, 12,531 MB |
+| Decode every vertex of the meshes | 216 ms, 113 MB | 2.8 s, 1,620 MB |
+| Read the textures | 594 ms, 620 MB | 3.1 s, 12,543 MB |
+
+Each figure is the time and the most memory used, for part of an Unreal 4.26 or a Unity 2019.4 game. AnimeStudio ran
+with .NET's server garbage collector, and CUE4Parse with the default. [Benchmarks](docs/BENCHMARKS.md) says how the work
+differs, how it was measured, and how to measure a game of yours.
 
 ## Crates
 

@@ -12,7 +12,7 @@ use urtext_unity::{Game, Handles, Indexer, OnDisk, Page, ReadAt, Refused, Scramb
 
 use crate::{passed, told};
 
-// Textures, meshes, materials, text, clips, sounds, controllers and sprites.
+// Materials, textures, meshes, text, animations, sounds, avatars, controllers and sprites.
 const CLASSES: [i32; 9] = [21, 28, 43, 49, 74, 83, 90, 91, 213];
 const OPENED: usize = 2000;
 // Two for each of 32 threads.

@@ -39,7 +39,7 @@ pub use shape::{Frame, Moved, Shape};
 pub use skeleton::{Joint, Skeleton};
 pub use texture::{Level, Pixels, Texture};
 pub use transform::{Pose, Transform};
-pub use vertices::{Attribute, Influence, Vertices};
+pub use vertices::{Attribute, Influence, Stream, Vertices};
 
 #[cfg(test)]
 mod tests;

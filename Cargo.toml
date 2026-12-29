@@ -28,7 +28,7 @@ aes = "0.9"
 cityhasher = { version = "0.1", default-features = false }
 crc32fast = "1"
 hashbrown = { version = "0.17", default-features = false, features = ["default-hasher", "inline-more"] }
-lzma-rust2 = { version = "0.25", default-features = false, features = ["std"] }
+lzma-rust2 = { version = "0.27", default-features = false, features = ["std"] }
 portamento = { git = "https://github.com/tonewright/portamento", tag = "v0.1.0" }
 # Of the same tag as Portamento.
 clips = { git = "https://github.com/tonewright/portamento", tag = "v0.1.0" }

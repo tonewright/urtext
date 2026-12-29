@@ -47,11 +47,26 @@ pub fn skeletal_mesh_listing(morphs: &[i32], lods: &[FixtureLod], departing: boo
 
 /// Returns a [`skeletal_mesh_listing`] whose levels hold `indices` and a vertex at each of `positions`.
 pub fn skeletal_mesh_holding(morphs: &[i32], lods: &[FixtureLod], departing: bool, indices: &[u16], positions: &[[f32; 3]]) -> Vec<u8> {
+    cooked(morphs, lods, departing, indices, positions, &[])
+}
+
+/// Returns a [`skeletal_mesh_holding`] without morph targets that says it has vertex colours, and whose levels hold
+/// `colours`, blue first, after their skin weights.
+pub fn skeletal_mesh_coloured(lods: &[FixtureLod], indices: &[u16], positions: &[[f32; 3]], colours: &[[u8; 4]]) -> Vec<u8> {
+    cooked(&[], lods, false, indices, positions, colours)
+}
+
+fn cooked(morphs: &[i32], lods: &[FixtureLod], departing: bool, indices: &[u16], positions: &[[f32; 3]], colours: &[[u8; 4]]) -> Vec<u8> {
     let mut w = W::default();
-    match morphs {
-        [] => object(&mut w),
+    match (morphs, colours) {
+        ([], []) => object(&mut w),
         _ => {
-            Tagged(&NAMES).array(&mut w, "MorphTargets", "ObjectProperty", morphs.len(), &morphs.iter().flat_map(|morph| morph.to_le_bytes()).collect::<Vec<_>>());
+            if !colours.is_empty() {
+                Tagged(&NAMES).boolean(&mut w, "bHasVertexColors", true);
+            }
+            if !morphs.is_empty() {
+                Tagged(&NAMES).array(&mut w, "MorphTargets", "ObjectProperty", morphs.len(), &morphs.iter().flat_map(|morph| morph.to_le_bytes()).collect::<Vec<_>>());
+            }
             name(&mut w, "None");
             w.i32(0);
         }
@@ -79,7 +94,7 @@ pub fn skeletal_mesh_holding(morphs: &[i32], lods: &[FixtureLod], departing: boo
             w.u32(s.vertices).i32(1).zeros(2).zeros(16).i32(-1).i32(1).u32(9).i32(1).zeros(8).i32(0);
         }
         w.i32(1).u16(0);
-        let buffers = buffers(indices, positions);
+        let buffers = buffers(indices, positions, colours);
         w.u32(buffers.len() as u32);
         if lod.inline {
             w.0.extend(buffers);
@@ -88,7 +103,7 @@ pub fn skeletal_mesh_holding(morphs: &[i32], lods: &[FixtureLod], departing: boo
     w.0
 }
 
-fn buffers(indices: &[u16], positions: &[[f32; 3]]) -> Vec<u8> {
+fn buffers(indices: &[u16], positions: &[[f32; 3]], colours: &[[u8; 4]]) -> Vec<u8> {
     let (mut w, vertices) = (W::default(), positions.len() as u32);
     w.u8(1).u8(0).u8(2).i32(2).u32(indices.len() as u32);
     for &index in indices {
@@ -103,6 +118,13 @@ fn buffers(indices: &[u16], positions: &[[f32; 3]]) -> Vec<u8> {
     w.u8(1).u8(0).i32(0).u32(1).u32(vertices).u32(vertices).i32(0).i32(1).u32(2 * vertices);
     for k in 0..vertices {
         w.u8((k % 2) as u8).u8(255);
+    }
+    if !colours.is_empty() {
+        w.u8(1).u8(0).u32(0).i32(4).u32(0);
+        w.u8(1).u8(0).u32(4).u32(colours.len() as u32).i32(4).u32(colours.len() as u32);
+        for colour in colours {
+            w.0.extend(colour);
+        }
     }
     w.0
 }

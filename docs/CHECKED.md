@@ -1,6 +1,6 @@
 # What was checked on real files
 
-**Status:** record, 2026-12-28. What each reader was compared with on real files, what only files made by the tests have tested, and what is not read.
+**Status:** record, 2026-12-29. What each reader was compared with on real files, what only files made by the tests have tested, and what is not read.
 
 *The game* is Wuthering Waves, an Unreal 4.26 game. *The Unity game* is Zenless Zone Zero, of Unity 2019.4. The other
 files are the test files that [retoc](https://github.com/trumank/retoc) and
@@ -46,7 +46,8 @@ Unity game's materials, meshes, textures and animations. The other programs are 
 | Where the streams of a mesh's vertices lie | the size of the vertices | every mesh of that game | exact, but for one compressed mesh, which is refused |
 | The bones found by their paths | the bones that the renderer names | the skinned renderers of that game that name a mesh, one in ten | the same for 98 in 100. The others lack bones in the scene, or have two of one path |
 
-The game's morph targets, materials and shader libraries were read, but not compared with another tool.
+The game's morph targets, materials and shader libraries, and the vertex colours of its skeletal meshes, were read, but not
+compared with another tool.
 
 ## Not tested on a real file
 
@@ -86,7 +87,7 @@ The game's morph targets, materials and shader libraries were read, but not comp
 - Unity's textures in the formats of phones (ETC, ASTC, PVRTC).
 - Crunch's original form. That it is refused by name follows from how its decoders read it, and no real file was tried.
 - Nanite's own geometry: a Nanite mesh is marked as one and gives its fallback mesh.
-- Static meshes that the wind moves (SpeedTree), and the vertex colours of skeletal meshes.
+- Static meshes that the wind moves (SpeedTree).
 - The shader maps inside an Unreal 5 material.
 - An encrypted IoStore container that lists no paths.
 - In a package without property names, an object whose class was made in the game's editor, or one that holds a struct

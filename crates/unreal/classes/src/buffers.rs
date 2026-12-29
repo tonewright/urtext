@@ -126,8 +126,7 @@ impl<'a> Buffers<'a> {
         if self.vertices.whole { 8 } else { 4 }
     }
 
-    /// Returns the vertex colours of a static mesh, one byte each of blue, green, red and alpha. Empty if the mesh has
-    /// none, and for a skeletal mesh, whose colours are not read.
+    /// Returns the vertex colours, one byte each of blue, green, red and alpha. Empty if the mesh has none.
     pub fn colours(&self) -> &'a [u8] {
         self.colours
     }
@@ -179,13 +178,6 @@ impl<'a> Buffers<'a> {
     pub(crate) fn packed(&self, targets: usize) -> Result<Option<Packed<'a>>, Refused> {
         let Some((rest, tail)) = self.rest else { return Ok(None) };
         let mut c = Cursor::new(rest);
-        if self.skin.looked.is_none() {
-            c.skip(stripped::SIZE + 4)?;
-            vertices::array(&mut c, 4)?;
-        }
-        if tail.coloured {
-            vertices::colours(&mut c, self.vertices.count())?;
-        }
         if tail.cloth {
             c.skip(stripped::SIZE)?;
             vertices::array(&mut c, 0)?;
@@ -235,7 +227,7 @@ impl Lod {
         let mut c = Cursor::new(bytes);
         c.skip(stripped::SIZE)?;
         let read = match self.layout {
-            Layout::Skeletal { level, finer, tail } => {
+            Layout::Skeletal { level, finer, coloured, tail } => {
                 let index = c.u8()?;
                 let indices = vertices::array(&mut c, usize::from(index))?;
                 let vertices = vertices::read(&mut c)?;
@@ -244,7 +236,13 @@ impl Lod {
                 if skinned as usize != vertices.count() || !skin.fits(vertices.count()) {
                     return Err(Refused::Malformed("a level's skin"));
                 }
-                Buffers { index, indices, vertices, colours: &[], skin, level: Some(level), rest: tail.zip(c.take(c.left()).ok()).map(|(tail, rest)| (rest, tail)) }
+                // A skin of one size per vertex is still followed by a lookup buffer, an empty one.
+                if skin.looked.is_none() && (coloured || tail.is_some()) {
+                    c.skip(stripped::SIZE + 4)?;
+                    vertices::array(&mut c, 4)?;
+                }
+                let colours = if coloured { vertices::colours(&mut c, vertices.count())? } else { &[][..] };
+                Buffers { index, indices, vertices, colours, skin, level: Some(level), rest: tail.zip(c.take(c.left()).ok()).map(|(tail, rest)| (rest, tail)) }
             }
             Layout::Static => {
                 let vertices = vertices::read(&mut c)?;

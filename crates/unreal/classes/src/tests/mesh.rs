@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use urtext_unreal_fixtures::{morph_target, morph_target_moving, morph_target_of, named, package, package_of, skeletal_mesh, skeletal_mesh_listing, without_longer_sections, Export, FixtureLod, FixtureSection, Import};
+use urtext_unreal_fixtures::{morph_target, morph_target_moving, morph_target_of, named, package, package_of, skeletal_mesh, skeletal_mesh_coloured, skeletal_mesh_listing, without_longer_sections, Export, FixtureLod, FixtureSection, Import};
 use super::DEPARTING;
 use super::held;
 use crate::{MorphTarget, Moved, Refused, Section, SkeletalMesh, Skeleton};
@@ -51,6 +51,18 @@ fn a_mesh_and_a_skeleton_of_an_engine_before_the_last_two_of_unreal_4_are_refuse
         let read = package.find(|object| if class == "Skeleton" { Ok(Skeleton::read(object)?.map(drop)) } else { Ok(SkeletalMesh::read(object)?.map(drop)) });
         assert_eq!(read, Err(Refused::Version(518)), "{class}");
     }
+}
+
+#[test]
+fn a_skeletal_mesh_that_says_it_has_vertex_colours_gives_them_red_first() {
+    let lods = [FixtureLod { sections: sections(1), inline: true }];
+    let data = skeletal_mesh_coloured(&lods, &[0, 1, 2, 0, 1, 2, 3, 4, 3], &[[0.0; 3]; 5], &[[1, 2, 3, 4]; 5]);
+    let (mut uasset, uexp) = package(&[Export { class: -3, outer: 0, name: "SkeletalMesh", flags: 0, data }], 1, 0, None);
+    without_longer_sections(&mut uasset);
+    let package = Package::new(Header::read(&uasset, &DEPARTING).expect("reads"), &uexp);
+    let mesh = package.find(SkeletalMesh::read).expect("reads").expect("a mesh");
+    let buffers = held(&mesh.lods[0], &Payloads { uexp: &uexp, ubulk: None, uptnl: None }).expect("reads").expect("inline");
+    assert_eq!((buffers.colour(4), buffers.colour(5), buffers.colours().len()), (Some([3, 2, 1, 4]), None, 20));
 }
 
 #[test]

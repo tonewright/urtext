@@ -2,7 +2,7 @@
 name = "urtext-unreal"
 version.workspace = true
 edition.workspace = true
-description = "Reads the files of games made with Unreal Engine 4.20 to 5.8: paks, IoStore containers, textures, meshes, materials and properties"
+description = "Reads the files of games made with Unreal Engine 4.20 to 5.8: paks, IoStore containers, textures, meshes, animations, materials and properties"
 license.workspace = true
 repository.workspace = true
 readme = "../../../README.md"

@@ -148,6 +148,7 @@ pub fn model(input: &[u8]) -> bool {
         assert!(some().all(|n| channel.floats(n).is_some() == (n < count)));
     }
     assert!(some().all(|n| vertices.influences(n).count() <= 4));
+    assert!(vertices.streams().all(|stream| !stream.attributes.is_empty() && stream.bytes.len() % count.max(1) as usize == 0));
     true
 }
 

@@ -61,6 +61,7 @@ pub struct Channel<'b> {
     pub(crate) bytes: &'b [u8],
     pub(crate) stride: usize,
     pub(crate) vertices: u32,
+    pub(crate) stream: usize,
 }
 
 impl Channel<'_> {

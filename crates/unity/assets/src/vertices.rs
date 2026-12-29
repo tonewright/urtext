@@ -35,6 +35,12 @@ pub enum Attribute {
 }
 
 impl Attribute {
+    // In the order in which a mesh lists its channels.
+    fn all() -> impl Iterator<Item = Attribute> {
+        let first = [Attribute::Position, Attribute::Normal, Attribute::Tangent, Attribute::Colour];
+        first.into_iter().chain((0..8).map(Attribute::Uv)).chain([Attribute::Weights, Attribute::Bones])
+    }
+
     fn index(self) -> Option<usize> {
         match self {
             Attribute::Position => Some(0),
@@ -56,6 +62,16 @@ pub struct Influence {
     pub bone: u32,
     /// The weight, from 0 to 1.
     pub weight: f32,
+}
+
+/// A part of the bytes of a mesh's vertices, which the engine gives the graphics card as a buffer of its own.
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct Stream<'b> {
+    /// What it holds of every vertex, at least one. They are in the order of [`Attribute`], which may not be that of their bytes.
+    pub attributes: Vec<Attribute>,
+    /// Its bytes, with the padding after each vertex, but not that between two streams.
+    pub bytes: &'b [u8],
 }
 
 /// How a mesh stores its vertices.
@@ -110,20 +126,21 @@ impl Layout {
     }
 
     pub(crate) fn vertices<'b>(&self, bytes: &'b [u8]) -> Result<Vertices<'b>, Refused> {
-        let (mut streams, mut end) = ([(0, 0); STREAMS], 0_usize);
+        let (mut streams, mut end) = ([(&[][..], 0); STREAMS], 0_usize);
         for (n, stream) in streams.iter_mut().enumerate() {
             // The engine pads each vertex to four bytes.
             let stride = self.channels.iter().flatten().filter(|laid| laid.stream == n).map(Laid::end).max().unwrap_or(0).next_multiple_of(4);
             if stride > 0 {
-                *stream = (end.next_multiple_of(ALIGNED), stride);
-                end = (self.count as usize).checked_mul(stride).and_then(|size| size.checked_add(stream.0)).filter(|&end| end <= bytes.len()).ok_or(Refused::Malformed("m_VertexData"))?;
+                let start = end.next_multiple_of(ALIGNED);
+                end = (self.count as usize).checked_mul(stride).and_then(|size| size.checked_add(start)).ok_or(Refused::Malformed("m_VertexData"))?;
+                *stream = (bytes.get(start..end).ok_or(Refused::Malformed("m_VertexData"))?, stride);
             }
         }
         let channel = |laid: Laid| {
-            let (at, stride) = streams[laid.stream];
-            Channel { format: laid.format, components: laid.components, bytes: bytes.get(at + laid.offset..).unwrap_or_default(), stride, vertices: self.count }
+            let (bytes, stride) = streams[laid.stream];
+            Channel { format: laid.format, components: laid.components, bytes: bytes.get(laid.offset..).unwrap_or_default(), stride, vertices: self.count, stream: laid.stream }
         };
-        Ok(Vertices { count: self.count, channels: self.channels.map(|laid| laid.map(channel)) })
+        Ok(Vertices { count: self.count, channels: self.channels.map(|laid| laid.map(channel)), streams: streams.map(|(bytes, _)| bytes) })
     }
 }
 
@@ -132,12 +149,22 @@ impl Layout {
 pub struct Vertices<'b> {
     count: u32,
     channels: [Option<Channel<'b>>; CHANNELS],
+    streams: [&'b [u8]; STREAMS],
 }
 
 impl<'b> Vertices<'b> {
     /// The number of vertices.
     pub fn count(&self) -> u32 {
         self.count
+    }
+
+    /// Returns the streams that the vertices lie in, in the order of their bytes.
+    pub fn streams(&self) -> impl Iterator<Item = Stream<'b>> + use<'_, 'b> {
+        self.streams.iter().enumerate().filter_map(|(n, &bytes)| {
+            let within = |&attribute: &Attribute| self.channel(attribute).is_some_and(|channel| channel.stream == n);
+            let attributes: Vec<_> = Attribute::all().filter(within).collect();
+            (!attributes.is_empty()).then_some(Stream { attributes, bytes })
+        })
     }
 
     /// Returns the numbers that every vertex has for `attribute`, if they have any.

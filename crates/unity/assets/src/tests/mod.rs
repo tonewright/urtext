@@ -9,7 +9,7 @@ use urtext_cursor::Refused;
 use urtext_trees::{Struct, Tree, Trees};
 use urtext_unity_fixtures::{clip_layout, game_object, skinned_renderer, transform, MadeMesh, MODEL};
 
-use crate::{Attribute, Data, GameObject, Influence, Mesh, NumberFormat, Pose, Skeleton, SkinnedRenderer, Topology, Transform, Vertices};
+use crate::{Attribute, Data, GameObject, Influence, Mesh, NumberFormat, Pose, Skeleton, SkinnedRenderer, Stream, Topology, Transform, Vertices};
 
 // Reads what `read` makes of an object of `class`, stored as the fixtures make it once `from` in the layout is `to`.
 fn with<R>(class: i32, bytes: &[u8], [from, to]: [&str; 2], read: impl FnOnce(&Struct) -> R) -> R {
@@ -64,6 +64,22 @@ fn a_vertex_is_read_from_the_streams_its_numbers_lie_in() {
         assert_eq!([influences(0), influences(1), influences(2)], [vec![influence(5, 1.0)], vec![influence(1, 0.2), influence(0, 0.8)], vec![]]);
         assert!(vertices.channel(Attribute::Tangent).is_none() && vertices.channel(Attribute::Uv(8)).is_none());
         assert_eq!(hat.vertices(&bytes[..bytes.len() - 1]).err(), Some(Refused::Malformed("m_VertexData")));
+    });
+}
+
+#[test]
+fn a_stream_has_the_bytes_of_every_vertex_and_says_what_they_are() {
+    // Three bytes a vertex, padded to four. The second stream is not used, and the bones of the third lie before its coordinates.
+    let mut channels = vec![[0; 4]; 14];
+    (channels[0], channels[4], channels[11], channels[13]) = ([0, 0, 6, 3], [2, 4, 1, 2], [3, 0, 6, 1], [2, 0, 6, 4]);
+    let made = MadeMesh { vertices: 3, channels, data: (0..76).collect(), ..MadeMesh::default() };
+    let stream = |attributes: &[Attribute], bytes| Stream { attributes: attributes.to_vec(), bytes };
+    mesh(&made, |mesh| {
+        let mesh = mesh.expect("reads");
+        let streams: Vec<_> = mesh.vertices(&made.data).expect("are enough").streams().collect();
+        let (places, bones, last) = (&made.data[..12], &made.data[16..40], &made.data[48..60]);
+        assert_eq!(streams, [stream(&[Attribute::Position], places), stream(&[Attribute::Uv(0), Attribute::Bones], bones), stream(&[Attribute::Uv(7)], last)]);
+        assert_eq!(mesh.vertices(&made.data[..59]).err(), Some(Refused::Malformed("m_VertexData")));
     });
 }
 

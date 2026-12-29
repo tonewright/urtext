@@ -61,7 +61,7 @@ pub mod animation {
 
 /// The parts of a [`Mesh`], a [`Skeleton`], a [`Texture`] and a [`Material`].
 pub mod assets {
-    pub use urtext_assets::{Attribute, Channel, Data, Frame, Influence, Joint, Level, Moved, NumberFormat, PixelFormat, Pixels, Pose, Section, Shape, TextureProperty, Topology, Vertices};
+    pub use urtext_assets::{Attribute, Channel, Data, Frame, Influence, Joint, Level, Moved, NumberFormat, PixelFormat, Pixels, Pose, Section, Shape, Stream, TextureProperty, Topology, Vertices};
 }
 
 #[cfg(test)]

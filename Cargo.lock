@@ -15,11 +15,11 @@ dependencies = [
 
 [[package]]
 name = "bc7prep"
-version = "0.2.0"
+version = "0.2.1"
 
 [[package]]
 name = "bench"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "bc7prep",
  "crc32fast",
@@ -97,14 +97,14 @@ dependencies = [
 
 [[package]]
 name = "crunch"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "crunch-fixtures",
 ]
 
 [[package]]
 name = "crunch-fixtures"
-version = "0.2.0"
+version = "0.2.1"
 
 [[package]]
 name = "crypto-common"
@@ -140,7 +140,7 @@ dependencies = [
 
 [[package]]
 name = "given"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "urtext-unreal",
 ]
@@ -184,14 +184,14 @@ dependencies = [
 
 [[package]]
 name = "kraken"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "kraken-fixtures",
 ]
 
 [[package]]
 name = "kraken-fixtures"
-version = "0.2.0"
+version = "0.2.1"
 
 [[package]]
 name = "libc"
@@ -201,7 +201,7 @@ checksum = "8cccbe505377e09edd634cc071be482879f2a2c6e8503a71693da34dba924308"
 
 [[package]]
 name = "lz4-block"
-version = "0.2.0"
+version = "0.2.1"
 
 [[package]]
 name = "lzma-rust2"
@@ -228,7 +228,7 @@ checksum = "985ede7b27e96936c369ba18787c9178af0ef38d130792fc88e936242a7071c4"
 
 [[package]]
 name = "read-at"
-version = "0.2.0"
+version = "0.2.1"
 
 [[package]]
 name = "shlex"
@@ -238,7 +238,7 @@ checksum = "f8fadd59c855ef2080decdef8ff161eb6661b86933c9d82e5ba29dc602a55aba"
 
 [[package]]
 name = "spoilt"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "bc7prep",
  "crunch",
@@ -264,7 +264,7 @@ checksum = "b6f5e870be6c3b371b77fe0ee0bafb859fa4964b4404c27de1d380043c4dda20"
 
 [[package]]
 name = "urtext"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "given",
  "urtext-unreal",
@@ -273,7 +273,7 @@ dependencies = [
 
 [[package]]
 name = "urtext-archive"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "read-at",
  "urtext-blocks",
@@ -283,7 +283,7 @@ dependencies = [
 
 [[package]]
 name = "urtext-assets"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "crc32fast",
  "crunch",
@@ -296,7 +296,7 @@ dependencies = [
 
 [[package]]
 name = "urtext-blocks"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "kraken",
  "lz4-block",
@@ -309,7 +309,7 @@ dependencies = [
 
 [[package]]
 name = "urtext-classes"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "bc7prep",
  "urtext-cursor",
@@ -322,21 +322,21 @@ dependencies = [
 
 [[package]]
 name = "urtext-cursor"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "read-at",
 ]
 
 [[package]]
 name = "urtext-fields"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "urtext-cursor",
 ]
 
 [[package]]
 name = "urtext-fixtures"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "clips",
  "lzma-rust2",
@@ -347,14 +347,14 @@ dependencies = [
 
 [[package]]
 name = "urtext-ids"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "cityhasher",
 ]
 
 [[package]]
 name = "urtext-index"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "aes",
  "read-at",
@@ -365,7 +365,7 @@ dependencies = [
 
 [[package]]
 name = "urtext-iostore"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "read-at",
  "urtext-blocks",
@@ -378,7 +378,7 @@ dependencies = [
 
 [[package]]
 name = "urtext-mappings"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "urtext-blocks",
  "urtext-cursor",
@@ -389,7 +389,7 @@ dependencies = [
 
 [[package]]
 name = "urtext-motion"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "portamento",
  "urtext-cursor",
@@ -398,7 +398,7 @@ dependencies = [
 
 [[package]]
 name = "urtext-mounted"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "hashbrown",
  "read-at",
@@ -413,11 +413,11 @@ dependencies = [
 
 [[package]]
 name = "urtext-names"
-version = "0.2.0"
+version = "0.2.1"
 
 [[package]]
 name = "urtext-packages"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "urtext-cursor",
  "urtext-fields",
@@ -429,7 +429,7 @@ dependencies = [
 
 [[package]]
 name = "urtext-pak"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "read-at",
  "urtext-blocks",
@@ -441,7 +441,7 @@ dependencies = [
 
 [[package]]
 name = "urtext-scrambled"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "aes",
  "read-at",
@@ -453,7 +453,7 @@ dependencies = [
 
 [[package]]
 name = "urtext-sealed"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "crc32fast",
  "urtext-cursor",
@@ -461,7 +461,7 @@ dependencies = [
 
 [[package]]
 name = "urtext-serialized"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "urtext-cursor",
  "urtext-trees",
@@ -470,7 +470,7 @@ dependencies = [
 
 [[package]]
 name = "urtext-shaders"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "read-at",
  "urtext-blocks",
@@ -482,7 +482,7 @@ dependencies = [
 
 [[package]]
 name = "urtext-trees"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "urtext-cursor",
  "urtext-sealed",
@@ -491,7 +491,7 @@ dependencies = [
 
 [[package]]
 name = "urtext-unity"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "cityhasher",
  "read-at",
@@ -507,7 +507,7 @@ dependencies = [
 
 [[package]]
 name = "urtext-unity-fixtures"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "aes",
  "urtext-fixtures",
@@ -515,7 +515,7 @@ dependencies = [
 
 [[package]]
 name = "urtext-unreal"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "read-at",
  "urtext-classes",
@@ -530,7 +530,7 @@ dependencies = [
 
 [[package]]
 name = "urtext-unreal-fixtures"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "aes",
  "urtext-classes",

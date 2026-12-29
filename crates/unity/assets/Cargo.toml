@@ -15,10 +15,14 @@ crc32fast.workspace = true
 crunch.workspace = true
 # Says why an asset is refused.
 urtext-cursor.workspace = true
+# The movement of an animation, packed by ACL.
+urtext-motion.workspace = true
 # The fields of an object, each with its name.
 urtext-trees.workspace = true
 
 [dev-dependencies]
+# Clips that ACL packed, and what it decodes from them.
+clips.workspace = true
 # Packs the textures that its tests unpack.
 crunch-fixtures.workspace = true
 # Makes the objects its tests read.

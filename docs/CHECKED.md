@@ -1,13 +1,13 @@
 # What was checked on real files
 
-**Status:** record, 2026-12-27. What each reader was compared with on real files, what only files made by the tests have tested, and what is not read.
+**Status:** record, 2026-12-28. What each reader was compared with on real files, what only files made by the tests have tested, and what is not read.
 
 *The game* is Wuthering Waves, an Unreal 4.26 game. *The Unity game* is Zenless Zone Zero, of Unity 2019.4. The other
 files are the test files that [retoc](https://github.com/trumank/retoc) and
 [CUE4Parse](https://github.com/FabianFG/CUE4Parse) keep in their repositories: retoc's are of Unreal 4.27, 5.4, 5.5 and
 5.6, and CUE4Parse's of 5.8. Four Unity archives are test files of [UnityPy](https://github.com/K0lb3/UnityPy). The
 [benchmarks](BENCHMARKS.md) repeat the comparisons of the game's files, textures and meshes, and in part those of the
-Unity game's materials, meshes and textures. The other programs are not in the repository.
+Unity game's materials, meshes, textures and animations. The other programs are not in the repository.
 
 | What | Compared with | Files | Result |
 | :--- | :--- | :--- | :--- |
@@ -37,6 +37,10 @@ Unity game's materials, meshes and textures. The other programs are not in the r
 | Unity's meshes: vertices, indices, weights, bind poses, bones and blend shapes | AnimeStudio | 2,808 of that game, among them its characters | the same |
 | Unity's textures: each level, its size and whether it is sRGB | AnimeStudio | 7,527 levels of the characters of that game | the same |
 | Unity's materials: the shader, each texture with its scale and offset, each float and colour | AnimeStudio | 2,586 materials in 24 archives of that game, 633,436 properties | the same bits; it does not read the keywords or the queue |
+| Unity's animations: every number at the start and the end | what the engine stores of both beside each clip | every clip of that game that the engine built and Urtext reads, 17 million tracks | the same bits |
+| Unity's animations: moments between, of bones and curves | ACL 2.1.0 with the game's changes | 1,382 clips, 15.2 million numbers | the same bits, except the curves of ACL's first version 2.1 in five clips, which [that decoder reads wrongly](https://github.com/tonewright/portamento/blob/main/docs/DESIGN.md) |
+| Unity's animations: the bones at every sample | AnimeStudio | 2,983 clips; of those with samples in another file, which it leaves out, the first sample | the same bits |
+| What Unity's animations move | the names of that game's blend shapes, the paths of its models, and rotations of the same bones | one clip in eleven; 60 clips; the clips of one character's face | 998 in 1,000 shapes have a name; 48 clips find every bone, and 9 more than nine in ten; 73 in 100 angles, applied X, Y, Z as stated, are a rotation that the bone has in another clip, against 16 for the next best order |
 | Textures packed by Crunch | texture2ddecoder, given each lower level as a file of its own | every level of one packed texture in eight of that game, 32,954 in all | the same pixels |
 | Where the levels of a texture lie | the size of its pixels | every texture of that game | exact |
 | Where the streams of a mesh's vertices lie | the size of the vertices | every mesh of that game | exact, but for one compressed mesh, which is refused |
@@ -61,6 +65,8 @@ The game's morph targets, materials and shader libraries were read, but not comp
   whole numbers of 2021, and a mesh with normals, tangents or colours in signed or integer formats.
 - Textures in the formats `Rg8`, `Rg16`, `Rgb16`, `Bgra8`, `Abgr4`, `B5g6r5`, `Rgb9e5`, `R16Float`, `Rg16Float`,
   `Rg32Float`, `Rgba32Float` and `Bc5`, which that game has none of.
+- Animation clips of Unity 2018 and of 2020 and later, and rotations in degrees in the orders XZY, YZX, YXZ and ZYX.
+- Between its keys, a legacy clip of Unity, and a clip's streamed and dense numbers: no other tool at hand plays them.
 - Unity's archives of versions 7 and 8 that the engine itself wrote.
 - Unity's serialized files of formats 18 to 20 and 22 that the engine wrote.
 
@@ -71,6 +77,10 @@ The game's morph targets, materials and shader libraries were read, but not comp
   of these among tens of thousands.
 - Of an animation, the pose that an additive one was made against, and its sync markers. `Object::properties` has both.
 - Unity's meshes before 2019, compressed meshes, and the fifth and later bones of a vertex.
+- Unity's animations that ACL 1.1 packed, or that ACL packed without what is as in the skeleton; those with curves of whole
+  numbers (2022.1 on); and legacy ones with compressed rotations or a curve that goes back and forth. That game has a few of
+  the first kind and of compressed rotations, and none of the others.
+- What the engine makes of a humanoid's muscles. Their numbers are read.
 - Of a Unity material, its tags, the passes it turns off and its lightmap flags; of a shader, its properties and
   programs.
 - Unity's textures in the formats of phones (ETC, ASTC, PVRTC).

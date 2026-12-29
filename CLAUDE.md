@@ -17,7 +17,7 @@ on another engine's; a dev-dependency may also use a later layer.
 | Layer | Holds |
 | :--- | :--- |
 | `base` | the codecs, and `read-at`, the source of bytes. A crate here has a plain name (`kraken`) and depends on no other |
-| `reading` | what the readers of every engine share: a cursor over bytes, the reasons a file is not read, and one entry to the codecs. A crate here or in an engine's layer is named `urtext-<folder>` |
+| `reading` | what the readers of every engine share: a cursor over bytes, the reasons a file is not read, one entry to the codecs, and one to the decoder of animations. A crate here or in an engine's layer is named `urtext-<folder>` |
 | `unreal` | Unreal Engine: names, numbers and strings, paks, IoStore containers, mounting, cooked packages, the fixtures that make each for tests, and `urtext-unreal`, the one crate a host depends on |
 | `unity` | Unity: archives, scrambled ones too, type trees, serialized files, assets read from their fields, the fixtures that make each for tests, and `urtext-unity`, the index of a game and the one crate a host depends on |
 

@@ -1,6 +1,6 @@
 # Design
 
-**Status:** built, 2026-12-27. What Urtext leaves to the program that uses it, and the choices behind its interface and its readers.
+**Status:** built, 2026-12-28. What Urtext leaves to the program that uses it, and the choices behind its interface and its readers.
 
 The name is a musical one: an urtext edition gives a score as its composer wrote it.
 
@@ -145,16 +145,21 @@ joints above, and `Skeleton::joints_of` finds the bones of a mesh among them by 
 joint is the model's root, so it takes the one below which the most bones are found. Many renderers name no mesh, as the
 game sets it while it runs, and the hashes are then the only tie.
 
-**One file knows how an animation is packed.** `animation/clip.rs` in [`urtext-packages`](../crates/unreal/packages)
-opens a clip with [Portamento](https://github.com/tonewright/portamento) and plays it, and no type of Portamento's is in
-the interface. A second codec, or another decoder of this one, changes that file alone.
+**One crate knows how ACL packs an animation.** Games of both engines use it, so [`urtext-motion`](../crates/reading/motion)
+opens and plays its clips for the readers of both. It calls [Portamento](https://github.com/tonewright/portamento), and
+another decoder would change that crate alone. The readers know only what each number moves.
+
+**A Unity clip gives its numbers in the order of its tracks.** The engine splits them by how they are packed: by ACL,
+where a game added it, then as cubics, as samples, and those that never change. `Player` puts them together, so that a
+caller never learns which is which. A legacy clip, which has the author's own curves, gives its numbers in the same way.
 
 **A bone that a clip leaves out is at zero, not at its place in the skeleton.** A clip states whether what it leaves out
 is zero or what the skeleton has. Every clip of whole poses in the game says zero. They also store the place of nearly
 every bone that is as in the skeleton, which would be needless otherwise. A clip that says the other is refused. An
 additive clip leaves out what adds nothing.
 
-**A pose is written by the skeleton's bones.** A clip moves some of them and not the others, so the caller starts with the
+**A pose is written by the skeleton's bones.** Unreal's clip numbers them, and Unity's has the hash of each path, as a mesh
+does. A clip moves some of them and not the others, so the caller starts with the
 skeleton's own pose, or for an additive clip with what adds nothing, and `Player::pose` writes over it. A loop is stored
 without its last sample, as it is the first again. `Clip::samples` counts it, so that bones and curves have the same
 number.

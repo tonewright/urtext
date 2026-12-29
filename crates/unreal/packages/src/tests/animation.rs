@@ -3,7 +3,7 @@
 
 use urtext_unreal_fixtures::{montage, skeleton_alone, Bulk, Played};
 use super::DEPARTING;
-use crate::{Additive, AnimMontage, AnimSequence, At, Clip, Departures, Header, Object, Package, Payloads, Place, Player, Pose, Reference, Refused, Skeleton};
+use crate::{Additive, AnimMontage, AnimSequence, At, Departures, Header, Object, Package, Payloads, Place, Player, Pose, Reference, Refused, Skeleton};
 
 fn read<T>((uasset, uexp): &(Vec<u8>, Vec<u8>), read: impl Fn(Object) -> Result<Option<T>, Refused>) -> Result<Option<T>, Refused> {
     Package::new(Header::read(uasset, &DEPARTING).expect("reads"), uexp).find(read)
@@ -15,10 +15,6 @@ const ELSEWHERE: Pose = Pose { rotation: [9.0; 4], translation: [9.0; 3], scale:
 fn decoded(clip: &str) -> Vec<Vec<f32>> {
     let at = clips::clips(clips::MADE).iter().position(|held| held.name == clip).expect("made");
     clips::poses(clips::MADE_POSES).nth(at).expect("as many poses as clips")
-}
-
-fn clip_of(name: &str) -> clips::Clip<'static> {
-    clips::clips(clips::MADE).into_iter().find(|held| held.name == name).expect("made")
 }
 
 #[test]
@@ -40,13 +36,6 @@ fn a_sequence_plays_its_bones_and_curves_as_acl_does() {
         for want in &curved {
             assert_eq!(player.curves(&clip, At::Seconds(want[0])), &want[1..], "{moved} at {}", want[0]);
         }
-    }
-    let clip = Clip::open([&[], clip_of("one float").floats], ["ACL"; 2], &[], curved[0].len() - 1, false).expect("opens");
-    let (rate, mut player) = (clip.sample_rate(), Player::default());
-    let on_a_sample: Vec<_> = curved.iter().filter(|want| (0.0..=clip.duration()).contains(&want[0]) && (want[0] * rate).fract() == 0.0).collect();
-    assert!(on_a_sample.len() > 1);
-    for want in on_a_sample {
-        assert_eq!(player.curves(&clip, At::Sample((want[0] * rate) as usize)), &want[1..], "sample at {}", want[0]);
     }
 }
 
@@ -144,16 +133,6 @@ fn a_montage_states_what_it_plays_and_when() {
     }
     let sideways = read(&montage(false, "EAnimLinkMethod::Sideways"), |object| Ok(AnimMontage::read(object)?.map(|_| ())));
     assert_eq!(sideways, Err(Refused::Malformed("an animation's properties")));
-}
-
-#[test]
-fn a_clip_of_more_samples_than_an_animation_has_is_refused_though_none_is_stored() {
-    let mut bytes = clip_of("one segment").transforms.to_vec();
-    // No tracks, and as many samples as the header can state.
-    bytes[16..20].fill(0);
-    bytes[20..24].fill(0xFF);
-    let opened = Clip::open([&bytes, &[]], ["ACL"; 2], &[], 0, false).map(|_| ());
-    assert_eq!(opened, Err(Refused::Malformed("an animation's samples")));
 }
 
 #[test]

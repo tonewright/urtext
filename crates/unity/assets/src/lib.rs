@@ -8,6 +8,7 @@
 
 #![warn(missing_debug_implementations)]
 
+mod animation;
 mod channel;
 mod data;
 mod fields;
@@ -23,6 +24,7 @@ mod texture;
 mod transform;
 mod vertices;
 
+pub use animation::{AnimationClip, At, Clip, EulerOrder, Event, Moves, Player, Property, Track};
 pub use channel::{Channel, NumberFormat};
 pub use data::Data;
 pub use material::{Material, TextureProperty};

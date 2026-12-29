@@ -8,6 +8,7 @@
 
 mod archive;
 mod bundle;
+mod clip;
 mod model;
 mod object;
 mod scrambled;
@@ -16,6 +17,7 @@ mod tree;
 
 pub use archive::Archive;
 pub use bundle::{bundle, BUNDLE};
+pub use clip::{clip_layout, MadeClip, MadeCurve, MadeFrame};
 pub use model::{game_object, scene, shader, skinned_renderer, transform, MadeMaterial, MadeMesh, MadeTexture, MODEL};
 pub use object::{object, OBJECT};
 pub use scrambled::{scrambled, tables};

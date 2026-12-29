@@ -5,8 +5,9 @@ use std::path::PathBuf;
 use std::time::Instant;
 
 use given::{each, number};
-use urtext_unity::assets::Attribute;
-use urtext_unity::{FileId, Game, Indexer, Loaded, Material, Mesh, OnDisk, Opened, Refused, ScrambleTables, Texture, Trees, Wanted, Worker};
+use urtext_unity::animation::{At, Moves, Player};
+use urtext_unity::assets::{Attribute, Data};
+use urtext_unity::{AnimationClip, FileId, Game, Indexer, Loaded, Material, Mesh, OnDisk, Opened, Refused, ScrambleTables, Struct, Texture, Trees, Value, Wanted, Worker};
 
 use crate::assets::{closed, indexer, pages, read, tables, walk};
 use crate::{passed, told};
@@ -16,9 +17,10 @@ enum Work {
     Materials,
     Meshes,
     Textures,
+    Animations,
 }
 
-const ALL: [(&str, Work); 3] = [("materials", Work::Materials), ("meshes", Work::Meshes), ("textures", Work::Textures)];
+const ALL: [(&str, Work); 4] = [("animations", Work::Animations), ("materials", Work::Materials), ("meshes", Work::Meshes), ("textures", Work::Textures)];
 
 struct Asked {
     folders: Vec<PathBuf>,
@@ -31,13 +33,13 @@ struct Asked {
     passes: usize,
 }
 
-/// Times reading every material, mesh or texture that some files of a Unity game hold, from opening the files on, or prints a
+/// Times reading every material, mesh, texture or animation that some files of a Unity game hold, from opening the files on, or prints a
 /// digest of each.
 pub fn read_assets(mut words: impl Iterator<Item = String>) -> Result<(), String> {
     let work = words.next().unwrap_or_default();
     let works: Vec<(&str, Work)> = ALL.into_iter().filter(|(name, _)| work == *name || work == "digest").collect();
     if works.is_empty() {
-        return Err("give what to read: materials, meshes, textures or digest".into());
+        return Err("give what to read: materials, meshes, textures, animations or digest".into());
     }
     let asked = asked(words)?;
     let mut files = Vec::new();
@@ -95,6 +97,7 @@ struct Reader {
     worker: Worker,
     streamed: Vec<u8>,
     unpacked: Vec<u8>,
+    player: Player,
 }
 
 fn pass(work: Work, indexer: Indexer, files: &[(PathBuf, u64)], threads: usize, digest: bool) -> Result<Held, String> {
@@ -141,6 +144,7 @@ impl Work {
             Work::Materials => Material::CLASSES,
             Work::Meshes => Mesh::CLASSES,
             Work::Textures => Texture::CLASSES,
+            Work::Animations => AnimationClip::CLASSES,
         }
     }
 
@@ -162,6 +166,11 @@ impl Work {
                 for n in 0..levels {
                     pixels.level(n, &mut reader.unpacked)?.iter().for_each(|level| take(level.bytes));
                 }
+            }
+            Work::Animations => {
+                let clip = AnimationClip::read(&object)?.ok_or(other)?;
+                let bytes = game.fetch(from, &clip.data, &mut reader.worker, &mut reader.streamed)?;
+                animation(&clip, bytes, packed_by_acl(&object), &mut reader.player, take)?;
             }
         }
         Ok(())
@@ -205,6 +214,31 @@ fn vertices(mesh: &Mesh, bytes: &[u8], take: &mut dyn FnMut(&[u8])) -> Result<()
         indices.iter().for_each(|index| take(&index.to_le_bytes()));
     }
     Ok(())
+}
+
+// Plays every sample. What is taken is what AnimeStudio decodes as well: the transforms that ACL packed, and of a clip whose
+// samples lie in another file only the first sample, as AnimeStudio leaves those out.
+fn animation(clip: &AnimationClip, bytes: &[u8], packed: usize, player: &mut Player, take: &mut dyn FnMut(&[u8])) -> Result<(), Refused> {
+    let (opened, apart) = (clip.clip(bytes)?, matches!(clip.data, Data::Streamed { .. }));
+    let transforms = clip.tracks.iter().take_while(|track| matches!(track.moves, Moves::Rotation | Moves::Translation | Moves::Scale)).map(|track| track.width());
+    // It multiplies where a division would give another time in the last bit.
+    let (packed, step) = (packed.min(transforms.sum()), 1.0 / clip.sample_rate);
+    for n in 0..clip.samples() {
+        let values = std::hint::black_box(player.values(&opened, At::Seconds(n as f32 * step)));
+        if n == 0 || !apart {
+            values[..packed].iter().for_each(|value| take(&value.to_le_bytes()));
+        }
+    }
+    Ok(())
+}
+
+fn packed_by_acl(clip: &Struct) -> usize {
+    let mut at = *clip;
+    for name in ["m_MuscleClip", "m_Clip", "data", "m_aclClip"] {
+        let Some(Value::Struct(part)) = at.get(name) else { return 0 };
+        at = part;
+    }
+    if let Some(Value::Unsigned(count)) = at.get("m_CurveCount") { count as usize } else { 0 }
 }
 
 fn asked(mut words: impl Iterator<Item = String>) -> Result<Asked, String> {

@@ -17,6 +17,13 @@ pub(crate) trait Needs<'v> {
         .ok_or(Refused::Malformed(name))
     }
 
+    fn float(&self, name: &'static str) -> Result<f32, Refused> {
+        match self.need(name)? {
+            Value::Float(float) => Ok(float),
+            _ => Err(Refused::Malformed(name)),
+        }
+    }
+
     fn flag(&self, name: &'static str) -> Result<bool, Refused> {
         match self.need(name)? {
             Value::Bool(flag) => Ok(flag),

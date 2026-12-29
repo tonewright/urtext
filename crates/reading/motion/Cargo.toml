@@ -1,0 +1,22 @@
+[package]
+name = "urtext-motion"
+version.workspace = true
+edition.workspace = true
+description = "The movement that engines pack with ACL, opened and played"
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+# Decodes it.
+portamento.workspace = true
+# Why a clip is not read.
+urtext-cursor.workspace = true
+
+[dev-dependencies]
+# Clips that ACL packed, and what it decodes from them.
+clips.workspace = true
+
+[lints]
+workspace = true

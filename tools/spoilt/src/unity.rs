@@ -5,9 +5,10 @@ use std::sync::LazyLock;
 
 use urtext_cursor::sealed;
 use urtext_unity::files::{archives, Archive, Contents, Ranges, SerializedFile, Unpacker};
-use urtext_unity::assets::{Attribute, Data};
-use urtext_unity::{Hash128, Indexer, Kind, Material, Mesh, Page, ReadAt, Refused, ScrambleTables, Shader, SkinnedRenderer, Struct, Texture, Trees, Value, Wanted, Worker};
-use urtext_unity_fixtures::{tables, MODEL};
+use urtext_unity::assets::{Attribute, Data, Pose};
+use urtext_unity::animation::{At, Player};
+use urtext_unity::{AnimationClip, Hash128, Indexer, Kind, Material, Mesh, Page, ReadAt, Refused, ScrambleTables, Shader, SkinnedRenderer, Struct, Texture, Trees, Value, Wanted, Worker};
+use urtext_unity_fixtures::{clip_layout, tables, MODEL};
 
 const MOST: u64 = 1 << 20;
 
@@ -104,16 +105,19 @@ pub fn skeleton(input: &[u8]) -> bool {
     read
 }
 
-/// Runs the readers of a mesh, a texture, a material, a shader and a skinned renderer over an object's bytes, and reads everything in what they give.
+/// Runs the readers of a mesh, an animation clip, a texture, a material, a shader and a skinned renderer over an object's bytes, and reads everything in what they give.
 pub fn model(input: &[u8]) -> bool {
     static TREES: LazyLock<Trees> = LazyLock::new(|| {
         let trees = Trees::default();
-        trees.supply(MODEL).expect("are layouts");
+        trees.supply(MODEL).and_then(|_| trees.supply(&clip_layout(false))).expect("are layouts");
         trees
     });
     let Some((&class, bytes)) = input.split_first() else { return false };
     let Some(tree) = TREES.get(&Kind::new(class.into(), Hash128([class; 16]))) else { return false };
     let Ok(object) = tree.object(bytes) else { return false };
+    if let Ok(Some(clip)) = AnimationClip::read(&object) {
+        return played(&clip, bytes);
+    }
     if let Ok(Some(mut texture)) = Texture::read(&object) {
         // Pixels of another file are taken from the object, which has to hold them all from here on.
         let held = if let Data::Held(held) = texture.data { held } else { bytes };
@@ -144,6 +148,22 @@ pub fn model(input: &[u8]) -> bool {
         assert!(some().all(|n| channel.floats(n).is_some() == (n < count)));
     }
     assert!(some().all(|n| vertices.influences(n).count() <= 4));
+    true
+}
+
+// Samples of another file are taken from the object.
+fn played(clip: &AnimationClip, bytes: &[u8]) -> bool {
+    let held = match &clip.data {
+        Data::Held(held) => held,
+        Data::Streamed { range, .. } => bytes.get(range.start as usize..range.end as usize).unwrap_or(bytes),
+    };
+    let Ok(opened) = clip.clip(held) else { return false };
+    let (mut player, joints) = (Player::default(), (0..clip.tracks.len() as u32).map(|n| (n % 5 != 0).then_some(n / 3)).collect::<Vec<_>>());
+    let (mut pose, width) = ([Pose { rotation: [0.0; 4], translation: [0.0; 3], scale: [0.0; 3] }; 4], clip.tracks.iter().map(|track| track.width()).sum::<usize>());
+    for at in [At::Sample(0), At::Seconds(clip.stop / 2.0), At::Sample(clip.samples()), At::Sample(1), At::Seconds(f32::NAN), At::Seconds(f32::NEG_INFINITY)] {
+        player.pose(&opened, at, &joints, &mut pose);
+        assert_eq!(player.values(&opened, at).len(), width, "each track has its numbers");
+    }
     true
 }
 

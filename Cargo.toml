@@ -29,9 +29,9 @@ cityhasher = { version = "0.1", default-features = false }
 crc32fast = "1"
 hashbrown = { version = "0.17", default-features = false, features = ["default-hasher", "inline-more"] }
 lzma-rust2 = { version = "0.25", default-features = false, features = ["std"] }
-portamento = { git = "https://github.com/tonewright/portamento", rev = "33f52db42276dc03ac2280a2abd4fd4266ad143d" }
-# Of the same commit as Portamento.
-clips = { git = "https://github.com/tonewright/portamento", rev = "33f52db42276dc03ac2280a2abd4fd4266ad143d" }
+portamento = { git = "https://github.com/tonewright/portamento", tag = "v0.1.0" }
+# Of the same tag as Portamento.
+clips = { git = "https://github.com/tonewright/portamento", tag = "v0.1.0" }
 zlib-rs = "0.6"
 zstd-safe = { version = "8.3", default-features = false }
 
@@ -54,6 +54,7 @@ urtext-index = { path = "crates/unreal/index" }
 urtext-iostore = { path = "crates/unreal/iostore" }
 urtext-mappings = { path = "crates/unreal/mappings" }
 urtext-mounted = { path = "crates/unreal/mounted" }
+urtext-motion = { path = "crates/reading/motion" }
 urtext-names = { path = "crates/unreal/names" }
 urtext-packages = { path = "crates/unreal/packages" }
 urtext-pak = { path = "crates/unreal/pak" }

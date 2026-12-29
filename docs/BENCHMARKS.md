@@ -52,8 +52,8 @@ mips of about a third of the textures. With the cast added, the digests match. [
   1.0 s and 2,620 MB, and the animations 1.0 s and 3,871 MB.
 - The animations were timed later, in five passes for Urtext and three for CUE4Parse, whose native part had ACL 2.1.0.
 
-**Not measured:** Oodle's own decoder, which CUE4Parse can use and which would make it faster; an empty disk cache;
-another game or machine; Linux; and materials, of which CUE4Parse reads more than Urtext does.
+**Not measured:** Oodle's own decoder, which would make CUE4Parse faster; an empty disk cache; another game or machine;
+Linux; and materials, of which CUE4Parse reads more. Without a game, `cargo run --release -p bench` times made files.
 
 ## Run it again
 
@@ -72,13 +72,11 @@ game. Run both with `digest` first. Compare times only if the digests match, or 
 changed the engine's formats, add the options that `cargo run -p bench -- help` lists, or keep them in a file and give it
 as `@game.txt`. The game measured here needs all of the options for a modified engine; their values are not here.
 
-Without arguments, the bench times files it makes in memory. Use that for a before and after when you have no game.
-
 ## Beside AnimeStudio
 
 [AnimeStudio](https://github.com/Escartem/AnimeStudio) reads the assets of Unity games, also of those that scramble
 their archives. Both programs read the same files: one in forty of those that hold the archives of Zenless Zone Zero, a
-Unity 2019.4 game, with 2,256 materials, 3,476 meshes and 2,431 textures. The columns are as above.
+Unity 2019.4 game, with 2,256 materials, 3,476 meshes, 2,431 textures and 2,987 animations. The columns are as above.
 
 | Work | Threads | Urtext | AnimeStudio | Times faster |
 | :--- | ---: | ---: | ---: | ---: |
@@ -88,34 +86,36 @@ Unity 2019.4 game, with 2,256 materials, 3,476 meshes and 2,431 textures. The co
 | Meshes | 16 | 216 ms, 113 MB | 2.8 s, 1,620 MB | 13 |
 | Textures | 1 | 6.4 s, 64 MB | 18.4 s, 578 MB | 2.9 |
 | Textures | 16 | 594 ms, 620 MB | 3.1 s, 12,543 MB | 5.2 |
+| Animations | 1 | 1.4 s, 28 MB | 11.5 s, 431 MB | 8.1 |
+| Animations | 16 | 177 ms, 114 MB | 3.1 s, 14,962 MB | 17 |
 
 Each row opens the archives, finds the assets of its kind and reads them: every property of a material, every vertex,
-index and blend shape of a mesh as numbers, and every level of a texture as the game stores it. Of a texture that Crunch
-packed, both unpack the largest level alone. **The output is the same**, by digest, for every material and texture, and
-for the positions and indices of every mesh.
+index and blend shape of a mesh and every sample of an animation as numbers, and every level of a texture as the game
+stores it, but the largest alone if Crunch packed it. **The output is the same**, by digest, for every material and
+texture, the positions and indices of every mesh, and the bones of every animation whose samples both find.
 
 **Where the work differs:** Urtext opens each file twice, to list its assets and to read them. Its threads share the
 reading by the files inside the archives, and AnimeStudio's by whole files of the game. AnimeStudio has the game's type
-trees built in. Urtext finds them in the game's files, which was done beforehand and is not in the times.
+trees built in. Urtext finds them in the game's files, which was done beforehand and is not in the times. Urtext also
+reads the samples that most animations keep in another file, and all their curves. AnimeStudio leaves both out.
 
 **How it was measured:** as beside CUE4Parse, on the same PC, but while other programs kept its processor busy.
 
-- Each figure is the median of three rounds, and a round the median of five passes, or of three for AnimeStudio. In
-  every row Urtext's slowest pass was faster than AnimeStudio's fastest.
+- Each figure is the median of three rounds, or of seven for animations on sixteen threads, and a round the median of
+  five passes, or of three for AnimeStudio. In every row Urtext's slowest pass was faster than AnimeStudio's fastest.
 - AnimeStudio was at commit `76234e9f`, on .NET 10. Its own program reads on one thread, and the bench calls its library
-  from sixteen. There it ran with the server garbage collector. With the default one it took 13 to 18 s.
-- AnimeStudio's memory depends on when .NET collects it: its rounds on sixteen threads took from 1.6 to 14.8 GB.
+  from sixteen, with the server garbage collector: with the default one it took 13 to 18 s. Its memory depends on when
+  .NET collects it, and was from 1.6 to 15.9 GB.
 
-To run it again, build AnimeStudio. `DOTNET_gcServer=1` in the environment chooses the server garbage collector.
-
+To run it again, build AnimeStudio, and set `DOTNET_gcServer=1` for the server garbage collector:
 ```sh
 cargo run --release -p bench -- unity meshes --tables tables.txt --trees trees.bin --under Blocks --every 40 --threads 16 --list list.txt <the game's data folder>
 dotnet build tools/bench/animestudio -c Release -o target/animestudio -p:AnimeStudio=<full path of AnimeStudio's libraries>
 target/animestudio/bench meshes --game ZZZ --threads 16 --passes 3 --list list.txt
 ```
 
-`materials`, `textures` and `digest` take the place of `meshes`. The first run writes the type trees to `trees.bin`. Take
-the memory from the next one, as finding them needs more than the work does.
+`materials`, `textures`, `animations` and `digest` take the place of `meshes`. The first run finds the type trees, which
+takes more memory, and writes them to `trees.bin`: take the memory from the next.
 
 ## Indexing a Unity game
 

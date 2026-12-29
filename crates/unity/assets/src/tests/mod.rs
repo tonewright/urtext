@@ -1,20 +1,21 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+mod animation;
 mod material;
 mod texture;
 
 use urtext_cursor::Refused;
 use urtext_trees::{Struct, Tree, Trees};
-use urtext_unity_fixtures::{game_object, skinned_renderer, transform, MadeMesh, MODEL};
+use urtext_unity_fixtures::{clip_layout, game_object, skinned_renderer, transform, MadeMesh, MODEL};
 
 use crate::{Attribute, Data, GameObject, Influence, Mesh, NumberFormat, Pose, Skeleton, SkinnedRenderer, Topology, Transform, Vertices};
 
 // Reads what `read` makes of an object of `class`, stored as the fixtures make it once `from` in the layout is `to`.
 fn with<R>(class: i32, bytes: &[u8], [from, to]: [&str; 2], read: impl FnOnce(&Struct) -> R) -> R {
-    let trees = Trees::default();
-    assert!(MODEL.contains(from), "{from}");
-    let kinds = trees.supply(&MODEL.replace(from, to)).expect("are layouts");
+    let (trees, layouts) = (Trees::default(), [MODEL, &clip_layout(false)].concat());
+    assert!(layouts.contains(from), "{from}");
+    let kinds = trees.supply(&layouts.replace(from, to)).expect("are layouts");
     let kind = kinds.iter().find(|supplied| supplied.kind.class == class).expect("is one of them").kind;
     let tree: std::sync::Arc<Tree> = trees.get(&kind).expect("is supplied");
     let object = tree.object(bytes).expect("fits");

@@ -17,6 +17,10 @@ unpacked if Crunch packed it. `Material` gives the textures, numbers and colours
 refers to its `Shader`, whose name is read but not its programs. `Transform` and `GameObject` read the objects of a
 scene. `Game::fetch` reads the vertices or pixels, which often lie in a file of their own.
 
+`AnimationClip` reads an animation of Unity 2018 or later, as the engine builds it or as a legacy clip, also where a game
+packs it with ACL. Its tracks say what it moves: joints, blend shapes and other properties, by the hash of the path that
+`Skeleton::joints_of` finds. An `animation::Player` writes the pose of the joints at any time, or gives every number.
+
 `urtext-unreal` reads the animations of Unreal 4.26 and 4.27, as `AnimSequence` and `AnimMontage`, and a `Skeleton` on its
 own. `Streams::clip` opens the movement of an animation, and an `animation::Player` gives the pose of each bone and the
 value of each curve at any time. A montage states which animations it plays and when, and both state their events. It

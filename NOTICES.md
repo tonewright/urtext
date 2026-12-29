@@ -35,8 +35,8 @@ The readers of these formats were written from what these projects show, and con
   [Unity's form of Crunch](https://github.com/Unity-Technologies/crunch/tree/unity) (zlib licence) writes, which
   [`crates/base/crunch`](crates/base/crunch) decodes. [Crunch](https://github.com/BinomialLLC/crunch) itself is in the
   public domain.
-- **[AnimeStudio](https://github.com/Escartem/AnimeStudio)** (MIT licence): the archives marked `mhy1`. Its tables are
-  not here.
+- **[AnimeStudio](https://github.com/Escartem/AnimeStudio)** (MIT licence): the archives marked `mhy1`, whose tables are
+  not here, and how a game keeps the clips of ACL in Unity's animations.
 - **[rabex](https://crates.io/crates/rabex)** (MIT or Apache-2.0 licence): Unity's archives, serialized files and type
   trees, and the names every engine holds, listed in `src/names.rs` of [`crates/unity/trees`](crates/unity/trees).
 

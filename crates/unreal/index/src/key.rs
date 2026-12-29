@@ -39,8 +39,7 @@ impl FromStr for Key {
     /// Parses a key from 64 hexadecimal digits, with or without `0x` before them.
     fn from_str(text: &str) -> Result<Key, NotAKey> {
         let digits = text.strip_prefix("0x").or(text.strip_prefix("0X")).unwrap_or(text);
-        let key: Option<[u8; 32]> = unhex(digits).and_then(|bytes| bytes.try_into().ok());
-        key.map(Key::new).ok_or(NotAKey)
+        unhex(digits).map(Key::new).ok_or(NotAKey)
     }
 }
 
@@ -91,8 +90,8 @@ impl Keys {
         self.0.is_empty()
     }
 
-    /// Returns the first key that decrypts `first`, the first 16 bytes of an index, to the start of a mount point.
-    pub fn opening(&self, first: &[u8; 16]) -> Option<&Key> {
+    // Returns the first key that decrypts `first`, the first bytes of an index, to the start of a mount point.
+    pub(crate) fn opening(&self, first: &[u8; 16]) -> Option<&Key> {
         self.0.iter().find(|key| {
             let mut block = *first;
             key.decrypt(&mut block);

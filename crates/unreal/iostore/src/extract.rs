@@ -3,8 +3,8 @@
 
 use std::fmt;
 use read_at::ReadAt;
-use urtext_blocks::{room, Blocks};
-use urtext_cursor::Refused;
+use urtext_blocks::Blocks;
+use urtext_cursor::{reserve, room, Refused};
 use urtext_index::CIPHER_BLOCK;
 
 use crate::table::{Block, Table};
@@ -54,7 +54,7 @@ impl Extractor {
         let (start, end) = (start + from, start + from + len);
         let (first, last) = (start / table.block_size, (end - 1) / table.block_size);
         checked(table, parts, first, last, end)?;
-        out.try_reserve_exact((len as usize).saturating_sub(out.len())).map_err(|_| Refused::Malformed("a chunk's size"))?;
+        reserve(out, len as usize)?;
 
         let (mut n, mut made) = (first, 0);
         while n <= last {

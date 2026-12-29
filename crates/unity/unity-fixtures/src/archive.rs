@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use urtext_block_fixtures::Packing;
+use urtext_fixtures::Packing;
 
 use crate::Serialized;
 

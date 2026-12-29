@@ -5,8 +5,11 @@ use std::fmt;
 use std::ops::Range;
 use std::sync::Arc;
 
+use read_at::ReadAt;
 use urtext_blocks::Codec;
 use urtext_cursor::Refused;
+
+use crate::{Member, Unpacker};
 
 /// Restores the stored bytes of a block that a game scrambled after packing it.
 pub trait Unscramble: Send + Sync {
@@ -14,15 +17,15 @@ pub trait Unscramble: Send + Sync {
     fn unscramble<'b>(&self, block: &'b mut [u8]) -> Result<&'b [u8], Refused>;
 }
 
-/// An opened archive: the files in it by name, without their bytes. [`Contents`](crate::Contents) reads those.
+/// An opened archive: the files in it by name, without their bytes. [`Entry::open`] reads those.
 pub struct Archive {
     pub(crate) engine: String,
-    pub(crate) at: u64,
+    pub(crate) place: Range<u64>,
     pub(crate) files: Vec<File>,
     // In order. The last is empty, and starts where the content ends.
     pub(crate) blocks: Vec<Block>,
     pub(crate) scramble: Option<Arc<dyn Unscramble>>,
-    // Tells this archive from every other, for a block of it that outlives a `Contents`.
+    // Tells this archive from every other, for a block of it that is still kept.
     pub(crate) token: Arc<()>,
 }
 
@@ -71,6 +74,13 @@ impl<'a> Entry<'a> {
         self.file.size
     }
 
+    /// Returns the file to read by range from `source`, which holds the archive.
+    ///
+    /// An archive packed with LZMA can be one block, which every thread that reads it then decodes and keeps whole.
+    pub fn open(self, source: &'a dyn ReadAt, unpacker: &'a mut Unpacker) -> Member<'a> {
+        Member { entry: self, source, unpacker }
+    }
+
     /// Whether it is a serialized file, and not the bytes of textures, meshes or sounds.
     pub fn is_serialized(&self) -> bool {
         self.file.serialized
@@ -86,7 +96,7 @@ impl Archive {
 
     /// The offsets in the source where the archive begins and ends. A source may hold many archives.
     pub fn place(&self) -> Range<u64> {
-        self.at..self.blocks[self.blocks.len() - 1].stored
+        self.place.clone()
     }
 
     /// The files, in the order they are stored.

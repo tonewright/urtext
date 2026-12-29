@@ -5,9 +5,10 @@ use urtext_cursor::Refused;
 use urtext_trees::{Reference, Struct, Value};
 
 use super::built::WHOLE_NUMBERS;
+use crate::{SkinnedRenderer, Transform};
 
-const TRANSFORM: i32 = 4;
-const SKINNED_RENDERER: i32 = 137;
+const TRANSFORM: i32 = Transform::CLASSES[0];
+const SKINNED_RENDERER: i32 = SkinnedRenderer::CLASSES[0];
 
 /// What some numbers of an [`AnimationClip`](crate::AnimationClip) move.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -34,7 +35,7 @@ pub enum Moves<'v> {
     Scale,
     /// The object's rotation, as angles in degrees around X, Y and Z.
     Euler(EulerOrder),
-    /// The weight of a blend shape, by the CRC-32 of its [name](crate::Shape::name).
+    /// The weight of a blend shape, by its [hash](crate::Shape::hash).
     Shape(u32),
     /// One number of something else.
     Property(Property<'v>),
@@ -109,7 +110,8 @@ impl<'v> Track<'v> {
                 ("isIntCurve", _) if number()? != 0 => return Err(WHOLE_NUMBERS),
                 // The second says that the property lies in an object that a script holds.
                 ("isIntCurve" | "isSerializeReferenceCurve", _) => {}
-                _ => return Err(REFUSED),
+                ("script" | "typeID", _) => return Err(REFUSED),
+                (name, _) => return Err(Refused::Unsupported(format!("an animation whose bindings have a field {name}").into())),
             }
         }
         let moves = match (property.class, property.id, property.kind) {

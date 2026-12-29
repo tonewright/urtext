@@ -4,7 +4,6 @@
 use std::ops::Range;
 
 use urtext_cursor::Refused;
-use urtext_trees::{Struct, Value};
 
 use crate::fields::{within, Needs};
 
@@ -24,14 +23,14 @@ pub enum Data<'v> {
 
 impl<'v> Data<'v> {
     // `held` are the bytes in the object, which are empty if its `m_StreamData` names a file.
-    pub(crate) fn of(object: &Struct<'v>, held: &'v [u8]) -> Result<Data<'v>, Refused> {
+    pub(crate) fn of(object: &impl Needs<'v>, held: &'v [u8]) -> Result<Data<'v>, Refused> {
         const STREAM: &str = "m_StreamData";
         let stream = object.part(STREAM)?;
         let size = within(STREAM, stream.number("size"))?;
         if size == 0 {
             return Ok(Data::Held(held));
         }
-        let Some(Value::Unsigned(at)) = stream.get("offset") else { return Err(Refused::Malformed(STREAM)) };
+        let at: u64 = within(STREAM, stream.whole("offset"))?;
         let end = at.checked_add(size.into()).filter(|_| held.is_empty()).ok_or(Refused::Malformed(STREAM))?;
         Ok(Data::Streamed { path: within(STREAM, stream.text("path"))?, range: at..end })
     }

@@ -3,8 +3,7 @@
 
 use std::sync::{Arc, Weak};
 
-use urtext_blocks::room;
-use urtext_cursor::Refused;
+use urtext_cursor::{room, Refused};
 
 // Objects that refer to each other, such as the joints of a skeleton, often lie in a few blocks by turns.
 const MOST: usize = 16;

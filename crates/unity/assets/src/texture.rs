@@ -187,7 +187,7 @@ impl<'b> Pixels<'b> {
         let bytes = match &self.held {
             Held::Plain(bytes) => &bytes[self.sizes[..n].iter().map(size).sum()..][..size(&(width, height))],
             Held::Crunched(packed, left_out) => {
-                packed.level(left_out + n, out).expect("has as many levels").map_err(refused)?;
+                packed.level(left_out + n, out).map_err(refused)?;
                 out
             }
         };

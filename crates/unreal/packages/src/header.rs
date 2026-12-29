@@ -1,39 +1,20 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+use std::borrow::Cow;
 use std::fmt;
+
 use crate::linked::Links;
+use crate::reference::{Name, Reference, DEEPEST};
 use crate::versions::Versions;
 use crate::Departures;
-use std::borrow::Cow;
-use std::sync::OnceLock;
 use urtext_cursor::{Cursor, Refused};
 use urtext_mappings::Mappings;
 use urtext_ids::PackageId;
-use urtext_names::one_name;
+use urtext_names::{numbered, one_name};
 
 pub(crate) const UNVERSIONED: u32 = 0x2000;
 const CLASS_DEFAULT: u32 = 0x10;
-
-/// A name as a package stores it: an index in its name map, and a number. The number is 0 if the name has none, and
-/// otherwise one more than the number shown.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Name {
-    pub(crate) index: u32,
-    pub(crate) number: u32,
-}
-
-impl Name {
-    /// Returns the name's index in the package's name map.
-    pub fn index(self) -> usize {
-        self.index as usize
-    }
-
-    /// Returns whether the name has a number, as `Hat_2` does.
-    pub fn numbered(self) -> bool {
-        self.number != 0
-    }
-}
 
 /// An object that a package holds: its class, its name, and where its serialized bytes lie.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -65,42 +46,6 @@ pub(crate) enum Import {
     Apart(u64),
 }
 
-/// An object that a package names by index: one that it imports, or one of its own exports.
-#[derive(Clone, Debug, PartialEq, Eq)]
-#[non_exhaustive]
-pub enum Reference<'p> {
-    /// An object of another package.
-    #[non_exhaustive]
-    Imported {
-        /// The name of its class, or `None` if unknown. A container's package gives no class for the engine's own
-        /// objects, except default objects, nor for an object of a package not given to [`Header::link`].
-        class: Option<Cow<'p, str>>,
-        /// The path of the package that holds it (`/Game/…/T_Hair_D`).
-        package: Cow<'p, str>,
-        /// Its name in that package.
-        name: Cow<'p, str>,
-    },
-    /// The package's own export of this index in [`Header::exports`].
-    Exported(usize),
-    /// An import of a container's package, stated only as a hash that nothing resolves. It lies in a package that
-    /// [`Header::unlinked`] lists, or that was linked but does not export it. Or it is one of the engine's own objects,
-    /// and no [`Scripts`](crate::Scripts) that hold it were given. Or [`Material::inherit`](crate::Material::inherit)
-    /// took it from another package.
-    Unlinked,
-}
-
-impl Reference<'_> {
-    /// Converts it to one that borrows nothing, which a caller can keep longer than the package.
-    pub fn into_owned(self) -> Reference<'static> {
-        let owned = |text: Cow<str>| Cow::Owned(text.into_owned());
-        match self {
-            Reference::Imported { class, package, name } => Reference::Imported { class: class.map(owned), package: owned(package), name: owned(name) },
-            Reference::Exported(n) => Reference::Exported(n),
-            Reference::Unlinked => Reference::Unlinked,
-        }
-    }
-}
-
 /// The header of a cooked package: its names, imports and exports. It is a `.uasset`, or the start of a container's
 /// package. Together with the bytes of its objects it makes a [`Package`](crate::Package).
 pub struct Header<'a> {
@@ -118,8 +63,6 @@ pub struct Header<'a> {
     pub(crate) resources: Vec<Resource>,
     pub(crate) departures: &'a Departures,
     pub(crate) mappings: Option<&'a Mappings>,
-    // Whether the name map holds `Departures::longer_sections`.
-    pub(crate) longer: OnceLock<bool>,
 }
 
 impl fmt::Debug for Header<'_> {
@@ -136,10 +79,12 @@ pub(crate) struct Resource {
     pub(crate) file: u8,
 }
 
-// How many outers of an object are followed: a file may make them name each other. Real ones have a few.
-pub(crate) const DEEPEST: usize = 64;
-
 impl<'a> Header<'a> {
+    // A header of no names and objects yet, with the package's `flags`.
+    pub(crate) fn begun(flags: u32, versions: Versions, departures: &'a Departures) -> Header<'a> {
+        Header { path: None, names: Vec::new(), imports: Vec::new(), exports: Vec::new(), header: 0, bulk_start: 0, unversioned: flags & UNVERSIONED != 0, versions, paths_listed: false, links: None, resources: Vec::new(), departures, mappings: None }
+    }
+
     /// Adds the game's mappings, which reading properties needs if the package stores no property names, as in most
     /// games of Unreal 5. Without them, that reading fails with [`Refused::NoLayouts`]. If several engine versions
     /// fit the package, the one the mappings state is taken if it is among them.
@@ -251,7 +196,8 @@ impl<'a> Header<'a> {
     /// package that it does not import from.
     pub fn link(&mut self, id: PackageId, held: &Header) {
         let Some(mut links) = self.links.take() else { return };
-        links.link(id, held, self.hashes());
+        let exports = held.exports.iter().filter(|export| export.public != 0).map(|export| (export.public, export));
+        links.link(id, held.path(), exports, &|export| (held.class(export), held.spelled(export.name)), self.hashes());
         self.links = Some(links);
     }
 
@@ -282,7 +228,7 @@ impl<'a> Header<'a> {
 
     /// Returns `name` as the engine spells it, with its number if it has one (`Hat_2`).
     pub fn spelled(&self, name: Name) -> Cow<'_, str> {
-        spell(self.text(name), name.number)
+        numbered(self.text(name), name.number)
     }
 
     /// Returns whether `name` is `text` without a number, ignoring case as the engine does.
@@ -304,10 +250,6 @@ impl<'a> Header<'a> {
         uexp.get(self.range(export)?).ok_or(Refused::Short)
     }
 
-    pub(crate) fn longer_sections(&self) -> bool {
-        *self.longer.get_or_init(|| self.departures.longer_sections.as_deref().is_some_and(|mark| self.names.iter().any(|name| one_name(name, mark))))
-    }
-
     fn range(&self, export: &Export) -> Result<std::ops::Range<usize>, Refused> {
         let end = export.start.checked_add(export.len).ok_or(Refused::Malformed("an export's place"))?;
         Ok(usize::try_from(export.start).map_err(|_| Refused::Short)?..usize::try_from(end).map_err(|_| Refused::Short)?)
@@ -321,39 +263,13 @@ impl<'a> Header<'a> {
         }
     }
 
-    pub(crate) fn payload(&self, n: i32) -> bool {
-        usize::try_from(n).is_ok_and(|n| n < self.resources.len())
-    }
-
     // Converts an offset in the cooked package to one in the `.uexp`. A container's package, or one whose header lists
     // its payloads, states no such offset.
     pub(crate) fn in_uexp(&self, offset: u64) -> Option<u64> {
         offset.checked_sub(self.header).filter(|_| self.links.is_none() && self.resources.is_empty())
     }
-
-    // Unreal 5 writes a real as eight bytes, and Unreal 4 as four.
-    pub(crate) fn real(&self, c: &mut Cursor) -> Result<f32, Refused> {
-        if self.versions.five() { Ok(f64::from_bits(c.u64()?) as f32) } else { c.f32() }
-    }
-
-    // What follows a material's properties is known for Unreal 4 only.
-    pub(crate) fn four(&self) -> Result<(), Refused> {
-        if self.versions.five() { Err(Refused::Version(self.versions.oldest().unsigned_abs())) } else { Ok(()) }
-    }
-
-    // An animation is stored in another way in each of the releases around 4.26 and 4.27.
-    pub(crate) fn last_four(&self) -> Result<(), Refused> {
-        if self.versions == Versions::LAST_FOUR { Ok(()) } else { Err(Refused::Version(self.versions.oldest().unsigned_abs())) }
-    }
 }
 
 pub(crate) fn place(index: i32) -> Option<usize> {
     usize::try_from(-i64::from(index) - 1).ok()
-}
-
-pub(crate) fn spell(text: &str, number: u32) -> Cow<'_, str> {
-    match number {
-        0 => text.into(),
-        n => [text, "_", &(n - 1).to_string()].concat().into(),
-    }
 }

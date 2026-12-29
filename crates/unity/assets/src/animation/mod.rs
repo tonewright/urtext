@@ -12,12 +12,12 @@ pub use track::{EulerOrder, Moves, Property, Track};
 pub use urtext_motion::At;
 
 use urtext_cursor::Refused;
-use urtext_trees::{Reference, Struct, Value};
+use urtext_trees::{Reference, Struct};
 
 use crate::fields::{Found, Needs};
 use crate::Data;
 use built::Built;
-use keyed::Keyed;
+use keyed::{Keyed, BACK_AND_FORTH};
 
 /// How objects move, and any other property of them changes (`AnimationClip`).
 ///
@@ -42,7 +42,7 @@ pub struct AnimationClip<'v> {
     pub objects: Vec<Option<Reference>>,
     /// The numbers that an additive clip was made against, one for each of its own. The engine adds the difference to another
     /// clip. Empty if it is not additive.
-    pub reference: Vec<f32>,
+    pub additive_base: Vec<f32>,
     /// Its events, in the order it lists them.
     pub events: Vec<Event<'v>>,
     /// The samples that lie apart, held and empty for most clips.
@@ -68,6 +68,17 @@ pub struct Event<'v> {
     pub integer: i32,
 }
 
+// What a clip moves, and when, however it stores it.
+struct Moving<'v> {
+    span: [f32; 2],
+    repeats: bool,
+    tracks: Vec<Track<'v>>,
+    objects: Vec<Option<Reference>>,
+    additive_base: Vec<f32>,
+    data: Data<'v>,
+    movement: Movement<'v>,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 enum Movement<'v> {
     // What the engine builds of the curves for its animator.
@@ -82,27 +93,15 @@ impl<'v> AnimationClip<'v> {
 
     /// Reads `object` as an animation clip of Unity 2018 or later. Returns `None` if it is of another class. Fails with
     /// [`Refused::Unsupported`] for a clip with curves of whole numbers, and for a legacy one whose rotations are compressed or
-    /// that has a curve which goes back and forth.
+    /// that goes back and forth.
     pub fn read(object: &Struct<'v>) -> Result<Option<AnimationClip<'v>>, Refused> {
         if object.type_name() != "AnimationClip" {
             return Ok(None);
         }
         let fields = Found::of(object);
         let events = fields.parts("m_Events")?.map(|event| event_of(&event?)).collect::<Result<_, Refused>>()?;
-        let mut clip = AnimationClip {
-            name: fields.text("m_Name")?,
-            sample_rate: fields.float("m_SampleRate")?,
-            start: 0.0,
-            stop: 0.0,
-            repeats: false,
-            tracks: Vec::new(),
-            objects: Vec::new(),
-            reference: Vec::new(),
-            events,
-            data: Data::Held(&[]),
-            movement: Movement::Keyed(Vec::new()),
-        };
-        if fields.flag("m_Legacy")? { clip.keyed(&fields)? } else { clip.built(object, &fields)? }
+        let Moving { span: [start, stop], repeats, tracks, objects, additive_base, data, movement } = if fields.flag("m_Legacy")? { Moving::keyed(&fields)? } else { Moving::built(&fields)? };
+        let clip = AnimationClip { name: fields.text("m_Name")?, sample_rate: fields.float("m_SampleRate")?, start, stop, repeats, tracks, objects, additive_base, events, data, movement };
         let last = clip.stop * clip.sample_rate;
         if !(clip.start <= clip.stop && clip.sample_rate >= 0.0 && last < urtext_motion::MOST_SAMPLES as f32) {
             return Err(Refused::Malformed("an animation's samples"));
@@ -119,37 +118,45 @@ impl<'v> AnimationClip<'v> {
     pub fn samples(&self) -> usize {
         (self.stop * self.sample_rate).round().max(0.0) as usize + 1
     }
+}
 
-    fn built(&mut self, object: &Struct<'v>, fields: &Found<'v>) -> Result<(), Refused> {
+impl<'v> Moving<'v> {
+    fn built(fields: &Found<'v>) -> Result<Moving<'v>, Refused> {
         let bindings = fields.part("m_ClipBindingConstant")?;
-        self.tracks = bindings.parts("genericBindings")?.map(|binding| Track::bound(&binding?)).collect::<Result<_, Refused>>()?;
-        self.objects = bindings.references("pptrCurveMapping")?;
+        let tracks = bindings.parts("genericBindings")?.map(|binding| Track::bound(&binding?)).collect::<Result<Vec<_>, Refused>>()?;
         let muscle = Found::of(&fields.part("m_MuscleClip")?);
-        (self.start, self.stop, self.repeats) = (muscle.float("m_StartTime")?, muscle.float("m_StopTime")?, muscle.flag("m_LoopTime")?);
-        let built = Built::read(&muscle, &self.tracks)?;
-        let reference = muscle.packed::<4>("m_ValueArrayReferencePose")?;
-        if !reference.is_empty() && reference.len() != built.width() {
+        let built = Built::read(&muscle, &tracks)?;
+        let base = muscle.packed::<4>("m_ValueArrayReferencePose")?;
+        if !base.is_empty() && base.len() != built.width() {
             return Err(Refused::Malformed("m_ValueArrayReferencePose"));
         }
-        self.reference = reference.iter().map(|&number| f32::from_le_bytes(number)).collect();
-        if fields.has("m_StreamData") {
-            self.data = Data::of(object, &[])?;
-        }
-        self.movement = Movement::Built(built);
-        Ok(())
+        Ok(Moving {
+            span: [muscle.float("m_StartTime")?, muscle.float("m_StopTime")?],
+            repeats: muscle.flag("m_LoopTime")?,
+            tracks,
+            objects: bindings.references("pptrCurveMapping")?,
+            additive_base: base.iter().map(|&number| f32::from_le_bytes(number)).collect(),
+            data: if fields.has("m_StreamData") { Data::of(fields, &[])? } else { Data::Held(&[]) },
+            movement: Movement::Built(built),
+        })
     }
 
-    fn keyed(&mut self, fields: &Found<'v>) -> Result<(), Refused> {
-        const REPEATS: i64 = 2;
+    fn keyed(fields: &Found<'v>) -> Result<Moving<'v>, Refused> {
         // Angles have an order of their own in each curve.
         const TRANSFORMS: [(&str, Option<Moves>); 4] = [("m_RotationCurves", Some(Moves::Rotation)), ("m_EulerCurves", None), ("m_PositionCurves", Some(Moves::Translation)), ("m_ScaleCurves", Some(Moves::Scale))];
         if !fields.array("m_CompressedRotationCurves")?.is_empty() {
             return Err(Refused::unsupported("an animation of compressed rotations"));
         }
-        self.repeats = matches!(fields.need("m_WrapMode")?, Value::Int(REPEATS));
-        let mut curves = Vec::new();
+        let repeats = match fields.whole("m_WrapMode")? {
+            2 => true,
+            4 => return Err(BACK_AND_FORTH),
+            // As the game says, once, or once and then its end.
+            0 | 1 | 8 => false,
+            _ => return Err(Refused::Malformed("m_WrapMode")),
+        };
+        let (mut tracks, mut objects, mut curves) = (Vec::new(), Vec::new(), Vec::new());
         let mut add = |track: Track<'v>, keyed: Option<Keyed<'v>>| if let Some(keyed) = keyed {
-            self.tracks.push(track);
+            tracks.push(track);
             curves.push(keyed);
         };
         for (name, moves) in TRANSFORMS {
@@ -167,27 +174,24 @@ impl<'v> AnimationClip<'v> {
         }
         for held in fields.parts("m_PPtrCurves")? {
             let held = held?;
-            add(property(&held, true)?, Keyed::objects(&held, &mut self.objects)?);
+            add(property(&held, true)?, Keyed::objects(&held, &mut objects)?);
         }
-        (self.start, self.stop) = curves.iter().map(Keyed::ends).fold((0.0, 0.0), |(start, stop): (f32, f32), [first, last]| (start.min(first), stop.max(last)));
-        self.movement = Movement::Keyed(curves);
-        Ok(())
+        let span = curves.iter().map(Keyed::ends).fold([0.0_f32, 0.0], |[start, stop], [first, last]| [start.min(first), stop.max(last)]);
+        Ok(Moving { span, repeats, tracks, objects, additive_base: Vec::new(), data: Data::Held(&[]), movement: Movement::Keyed(curves) })
     }
 }
 
 fn property<'v>(curve: &Struct<'v>, object: bool) -> Result<Track<'v>, Refused> {
-    let class = i32::try_from(curve.number("classID")?).map_err(|_| Refused::Malformed("classID"))?;
-    Ok(Track::named(curve.text("path")?, Moves::property(class, curve.reference("script")?, curve.text("attribute")?, object)))
+    Ok(Track::named(curve.text("path")?, Moves::property(curve.whole("classID")?, curve.reference("script")?, curve.text("attribute")?, object)))
 }
 
 fn event_of<'v>(event: &Struct<'v>) -> Result<Event<'v>, Refused> {
-    let Value::Int(integer) = event.need("intParameter")? else { return Err(Refused::Malformed("intParameter")) };
     Ok(Event {
         at: event.float("time")?,
         function: event.text("functionName")?,
         text: event.text("data")?,
         object: event.reference("objectReferenceParameter")?,
         float: event.float("floatParameter")?,
-        integer: integer.try_into().map_err(|_| Refused::Malformed("intParameter"))?,
+        integer: event.whole("intParameter")?,
     })
 }

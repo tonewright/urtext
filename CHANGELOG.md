@@ -55,8 +55,23 @@ The tool `urtext` mounts the patches of every folder after all other archives, a
 | `Io(NotFound)`, for a container without one of its `.ucas` files | `Missing` |
 | `Virtual` | `Unsupported` |
 
-For a program that uses the parts: Unreal's strings, booleans and `Guid` moved from `urtext-cursor` to `urtext-fields`,
-and the codecs an archive names from `urtext-blocks` to `urtext-index`.
+Some names of `urtext-unreal` changed:
+
+| In 0.1.0 | Now |
+| :--- | :--- |
+| `Opened::header`, a field | a method |
+| `SkeletalMesh::skeleton` | `bones`, as `Skeleton` is a type of its own |
+| `Moved::by` | `position`, as in `urtext-unity` |
+| `Value::Bytes(Vec<u8>)` | `Value::Bytes(&[u8])`, borrowed from the package |
+| `assets::{find_value_by, Frozen, Scripts, Shared}` | in `packages`, beside the types of a `Mappings` |
+| `assets::Payloads` | in `urtext-packages`, as `Streams` does its work |
+
+A package in a pak without its `.uexp` is refused with `Missing`, which names that file. A skeletal mesh of an engine
+before Unreal 4.26 is refused by its version.
+
+For a program that uses the parts: the readers of asset classes moved from `urtext-packages` to `urtext-classes`,
+Unreal's strings, booleans and `Guid` from `urtext-cursor` to `urtext-fields`, and the codecs an archive names from
+`urtext-blocks` to `urtext-index`.
 
 ## 0.1.0
 

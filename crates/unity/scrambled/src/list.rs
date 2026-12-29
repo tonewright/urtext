@@ -70,10 +70,11 @@ pub fn archive(mut source: &dyn ReadAt, at: u64, tables: Option<&ScrambleTables>
     let codec = if Codec::marked(packed) == Some(Codec::Oodle) { Codec::Oodle } else { Codec::Lz4 };
     let listing = listing(&Listing::unpack(unpacker, Some(codec), packed, size)?, codec)?;
     let first = at + whole as u64;
-    if first + listing.stored() > len {
+    let end = first + listing.stored();
+    if end > len {
         return Err(Refused::Short);
     }
-    listing.archive(String::new(), at, first, Some(tables.clone()))
+    listing.archive(String::new(), at..end, first, Some(tables.clone()))
 }
 
 // Returns the offset of the first byte from `at` that is not zero. Most archives follow each other without a gap, so one byte

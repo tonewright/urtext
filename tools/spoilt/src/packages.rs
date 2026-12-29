@@ -5,11 +5,13 @@ use std::borrow::Cow;
 use std::sync::LazyLock;
 
 use urtext_iostore::Header as Listing;
-use urtext_packages::{
-    find_value, texture_parameter_of, AnimMontage, AnimSequence, At, Buffers, DataTable, Departures, Frozen, Header, InlineMap, Lod, Mappings, Material, Package, PackageId, Payloads, Player, Pose, Refused, Scripts, Shared, SkeletalMesh, Skeleton, StaticMesh,
-    Texture, Unprep,
-};
-use urtext_shaders::{texture_binds, ChunkId, Ranges, ShaderCode, ShaderLibrary};
+use urtext_packages::Payloads;
+use urtext_unreal::animation::{At, Player};
+use urtext_unreal::assets::{texture_parameter_of, Buffers, InlineMap, Lod, Pose, Unprep};
+use urtext_unreal::files::{ChunkId, PackageId, Ranges};
+use urtext_unreal::packages::{Frozen, Scripts, Shared};
+use urtext_unreal::shaders::{texture_binds, ShaderCode, ShaderLibrary};
+use urtext_unreal::{find_value, AnimMontage, AnimSequence, DataTable, Departures, Header, Mappings, Material, Package, Refused, SkeletalMesh, Skeleton, StaticMesh, Texture};
 use urtext_unreal_fixtures::{five_mappings, LONGER_SECTIONS, STILL_DEPARTS};
 
 use crate::parted;

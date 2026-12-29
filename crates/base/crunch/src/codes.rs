@@ -191,8 +191,9 @@ mod tests {
 
     // The numbers and their bits, one after another from the highest bit on.
     fn bytes(numbers: &[(u32, u32)]) -> Vec<u8> {
-        let bits: String = numbers.iter().map(|&(number, bits)| format!("{number:0width$b}", width = bits as usize)).collect();
-        bits.as_bytes().chunks(8).map(|byte| byte.iter().enumerate().map(|(n, bit)| (bit - b'0') << (7 - n)).sum()).collect()
+        let mut bits = crunch_fixtures::Bits::default();
+        numbers.iter().for_each(|&(number, wide)| bits.put(number as usize, wide));
+        bits.bytes()
     }
 
     // A table of `symbols` symbols, whose lengths are given in the four codes below.

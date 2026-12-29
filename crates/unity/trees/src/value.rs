@@ -268,13 +268,14 @@ impl<'v> Place<'v> {
                 let to = Reference { file: c.i32().ok()?, id: c.i64().ok()? };
                 Value::Object(Some(to).filter(|to| to.id != 0))
             }
-            (Shape::Bytes | Shape::Text, _) => {
+            (Shape::Bytes, _) => {
+                let count = c.u32().ok()? as usize;
+                Value::Bytes(c.take(count).ok()?)
+            }
+            (Shape::Text, _) => {
                 let count = c.u32().ok()? as usize;
                 let bytes = c.take(count).ok()?;
-                match std::str::from_utf8(bytes) {
-                    Ok(text) if held.shape == Shape::Text => Value::Text(text),
-                    _ => Value::Bytes(bytes),
-                }
+                std::str::from_utf8(bytes).map_or(Value::Bytes(bytes), Value::Text)
             }
             (Shape::Around, _) => return self.value(self.tree.inner(node)),
             (Shape::Array, _) => {

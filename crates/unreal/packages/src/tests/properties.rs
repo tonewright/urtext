@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use crate::{DataTable, Departures, InlineMap, Header, Package, Property, Reference, Refused, Value};
+use crate::{DataTable, Departures, Header, Package, Property, Reference, Refused, Value};
 use urtext_unreal_fixtures::{data_table, package, package_of, Export, Import, Tagged, W};
 
 const NAMES: [&str; 31] = [
@@ -90,10 +90,10 @@ fn a_data_tables_rows_read_after_its_own_properties_each_its_name_and_the_asset_
 }
 
 #[test]
-fn a_mesh_is_neither_a_data_table_nor_a_materials_shader_maps() {
+fn a_mesh_is_no_data_table() {
     let (uasset, uexp) = package(&[Export { class: -3, outer: 0, name: "SkeletalMesh", flags: 0, data: vec![0; 40] }], 1, 0, None);
     let other = Package::new(Header::read(&uasset, &super::DEPARTING).expect("reads"), &uexp);
-    assert_eq!((other.find(DataTable::read), other.find(InlineMap::read)), (Ok(None), Ok(None)));
+    assert_eq!(other.find(DataTable::read), Ok(None));
 }
 
 #[test]

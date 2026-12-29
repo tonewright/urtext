@@ -1,11 +1,12 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use std::fmt;
+use std::any::Any;
 use std::borrow::Cow;
+use std::fmt;
 use std::sync::OnceLock;
 
-use crate::{Export, Header};
+use crate::header::{Export, Header};
 use urtext_cursor::Refused;
 
 /// A cooked package: its header, and the bytes its objects lie in.
@@ -14,8 +15,7 @@ pub struct Package<'a> {
     bytes: &'a [u8],
     // Each object that lies in another, after the index of that one. Sorted.
     within: OnceLock<Vec<(usize, usize)>>,
-    // Whether an Oodle storage provider lies outside every texture. Only looked up when a texture has none of its own.
-    pub(crate) strays: OnceLock<bool>,
+    kept: OnceLock<Box<dyn Any + Send + Sync>>,
 }
 
 impl fmt::Debug for Package<'_> {
@@ -40,7 +40,7 @@ impl fmt::Debug for Object<'_> {
 impl<'a> Package<'a> {
     /// Joins `header` with `bytes`, which its objects lie in: the `.uexp`, or the whole of a container's package.
     pub fn new(header: Header<'a>, bytes: &'a [u8]) -> Package<'a> {
-        Package { header, bytes, within: OnceLock::new(), strays: OnceLock::new() }
+        Package { header, bytes, within: OnceLock::new(), kept: OnceLock::new() }
     }
 
     /// Returns the package's header.
@@ -67,6 +67,13 @@ impl<'a> Package<'a> {
     /// the first error. `package.find(Texture::read)` returns the package's first texture.
     pub fn find<'p, T>(&'p self, mut read: impl FnMut(Object<'p>) -> Result<Option<T>, Refused>) -> Result<Option<T>, Refused> {
         self.objects().find_map(|object| read(object).transpose()).transpose()
+    }
+}
+
+impl Package<'_> {
+    // The one value that the readers of objects keep with the package, made by the first that asks.
+    pub(crate) fn kept<T: Default + Send + Sync + 'static>(&self) -> &T {
+        self.kept.get_or_init(|| Box::new(T::default())).downcast_ref().expect("one type is kept with packages")
     }
 }
 
@@ -126,14 +133,4 @@ impl<'p> Object<'p> {
     pub fn data(self) -> Result<&'p [u8], Refused> {
         self.header().data(self.export(), self.package.bytes)
     }
-
-    pub(crate) fn located(self) -> Result<Located<'p>, Refused> {
-        Ok(Located { data: self.data()?, at: self.export().start, cooked: self.export().cooked })
-    }
-}
-
-pub(crate) struct Located<'b> {
-    pub(crate) data: &'b [u8],
-    pub(crate) at: u64,
-    pub(crate) cooked: u64,
 }

@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use crate::model::Out;
+use crate::out::Out;
 
 /// A streamed frame: its time, and the curve and the cubic of each of its keys.
 pub type MadeFrame = (f32, Vec<(u32, [f32; 4])>);

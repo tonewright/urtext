@@ -12,14 +12,12 @@ mod rank;
 mod reader;
 
 pub use archive::{archives, is_archive, Archive};
-#[doc(hidden)]
-pub use archive::read_once;
 pub use mounted::Mounted;
 pub use reader::{Member, Reader};
 pub use urtext_cursor::{safe_path, Ranges, Refused};
-
-pub use urtext_iostore::{ChunkId, ChunkKind, PackageId};
-pub use urtext_pak::{All, Keep, KeptNames, Key, Keys, NotAKey, PakDepartures};
+pub use urtext_ids::{ChunkId, ChunkKind, PackageId};
+pub use urtext_index::{All, Keep, KeptNames, Key, Keys, NotAKey};
+pub use urtext_pak::PakDepartures;
 
 #[cfg(test)]
 mod tests;

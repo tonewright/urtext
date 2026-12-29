@@ -98,8 +98,8 @@ fn a_paks_package_with_no_objects_beside_it_is_refused_once_they_are_asked_for_a
     let (game, mut worker) = (game([("a.pak".into(), Disk::holding(pak(&[stored("Game/T.uasset", uasset)], false, None).bytes))], Departures::STOCK), Worker::default());
     assert!(game.package("Game/U.uasset", &mut worker).expect("reads").is_none());
     let opened = game.package("Game/T.uasset", &mut worker).expect("reads").expect("held");
-    assert_eq!(opened.header.exports().len(), 1);
-    assert_eq!(opened.load().err(), Some(Refused::Short));
+    assert_eq!(opened.header().exports().len(), 1);
+    assert_eq!(opened.load().err(), Some(Refused::Missing("Game/T.uexp".into())));
 }
 
 fn shelf(engine: Engine, release: Option<u8>, filler: usize) -> [(String, Disk); 2] {
@@ -125,8 +125,8 @@ fn a_containers_package_of_every_engine_reads_as_a_paks_does_its_classes_and_wha
             let (game, mut worker) = (mapped(shelf(engine, release, filler), version), Worker::default());
             for _ in 0..2 {
                 let opened = game.package("/game/Body/Top.Top", &mut worker).expect("reads").expect("held");
-                assert_eq!(opened.header.exported(StaticMesh::CLASSES).map(|export| opened.header.spelled(export.name)).as_deref(), Some("Top"), "{engine:?}");
-                assert!(matches!(opened.header.reference(-1), Some(Reference::Unlinked)), "{engine:?} names nothing it did not read");
+                assert_eq!(opened.header().exported(StaticMesh::CLASSES).map(|export| opened.header().spelled(export.name)).as_deref(), Some("Top"), "{engine:?}");
+                assert!(matches!(opened.header().reference(-1), Some(Reference::Unlinked)), "{engine:?} names nothing it did not read");
                 let mut loaded = opened.load().unwrap_or_else(|why| panic!("{engine:?} {filler}: {why}"));
                 assert!(matches!(loaded.package.header().reference(-1), Some(Reference::Imported { package, name, .. }) if (&package[..], &name[..]) == (STILL_MATERIAL, "Lace")), "{engine:?}");
                 let mesh = loaded.package.find(StaticMesh::read).unwrap_or_else(|why| panic!("{engine:?} {filler}: {why}")).expect("a mesh");
@@ -175,7 +175,7 @@ fn a_package_unreal_5_cooked_reads_from_a_pak_as_from_a_container_and_names_what
         let game = game([("a.pak".into(), disk)], Departures::STOCK).with_mappings(Mappings::read(&five_mappings().bytes()).expect("reads"));
         let mut worker = Worker::default();
         let opened = game.package("Client/Content/Body/Top.uasset", &mut worker).expect("reads").expect("held");
-        assert!(matches!(opened.header.reference(-1), Some(Reference::Imported { package, name, .. }) if (&package[..], &name[..]) == (STILL_MATERIAL, "Lace")), "{engine:?}");
+        assert!(matches!(opened.header().reference(-1), Some(Reference::Imported { package, name, .. }) if (&package[..], &name[..]) == (STILL_MATERIAL, "Lace")), "{engine:?}");
         let mut loaded = opened.load().expect("reads");
         let mesh = loaded.package.find(StaticMesh::read).unwrap_or_else(|why| panic!("{engine:?}: {why}")).expect("a mesh");
         for lod in &mesh.lods {
@@ -194,7 +194,7 @@ fn a_container_whose_files_fail_to_read_once_reads_the_next_time() {
         assert_eq!(game.package("Client/Content/Body/Top.uasset", &mut worker).err(), Some(Refused::Io(ErrorKind::ResourceBusy)));
         failing.store(false, Relaxed);
         let opened = game.package("Client/Content/Body/Top.uasset", &mut worker).expect("reads").expect("held");
-        assert_eq!(opened.header.class(&opened.header.exports()[0]), Some("StaticMesh"));
+        assert_eq!(opened.header().class(&opened.header().exports()[0]), Some("StaticMesh"));
     }
 }
 
@@ -222,5 +222,5 @@ fn a_shader_library_gives_a_maps_code_from_a_container_as_from_a_pak() {
     let missing = library(groups[..1].to_vec());
     let mut code = missing.shaders(PATH, &mut worker).expect("reads").expect("held");
     let library = ShaderLibrary::read(&mut code).expect("reads");
-    assert_eq!(library.fetch(&mut code, &[3], &mut |_, _| ()), Err(Refused::Malformed("the chunk of a group of shaders, which no mounted container holds,")));
+    assert_eq!(library.fetch(&mut code, &[3], &mut |_, _| ()), Err(Refused::Missing("the container of a group of shaders".into())));
 }

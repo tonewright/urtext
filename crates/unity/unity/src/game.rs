@@ -6,7 +6,7 @@ use std::ops::Range;
 use std::sync::Arc;
 
 use read_at::ReadAt;
-use urtext_archive::{Archive, Contents};
+use urtext_archive::Archive;
 use urtext_assets::Data;
 use urtext_cursor::{Ranges, Refused};
 use urtext_scrambled::ScrambleTables;
@@ -249,7 +249,7 @@ impl<S: ReadAt> Game<S> {
         let source = &self.sources[at.page];
         match &at.archive {
             None => read(&mut &(source as &dyn ReadAt)),
-            Some((archive, entry)) => read(&mut Contents::new(archive, source, &mut worker.unpacker).member(archive.entry(*entry).expect("was found"))),
+            Some((archive, entry)) => read(&mut archive.entry(*entry).expect("was found").open(source, &mut worker.unpacker)),
         }
     }
 }

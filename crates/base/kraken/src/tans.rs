@@ -135,47 +135,58 @@ fn read_table(bits: &mut Bits, l_bits: i32) -> Res<Table> {
     let mut t = Table { a_used: 0, b_used: 0, a: [0; 256], b: [0; 256] };
     let l = 1 << l_bits;
     bits.refill();
-    if bits.bit() {
-        let q = bits.take(3);
-        let count = bits.take(8) + 1;
-        check(count >= 2, "tANS table")?;
-        let fluff = bits.fluff(count);
-        let mut lens = [0u8; 512 + 16];
-        let mut r = Rice::after(bits);
-        rice::lengths(bits.data, &mut lens[..count as usize + fluff], &mut r)?;
-        r.resume(bits);
-        let ranges = rice::ranges(count, fluff, &lens, bits)?;
-        bits.refill();
-        let (mut at, mut average, mut sum) = (0usize, 6i32, 0i32);
-        for range in ranges.iter() {
-            for symbol in (range.symbol as i32..).take(range.num as usize) {
-                bits.refill();
-                let extra = lens[at] as i32 + q;
-                at += 1;
-                check(extra <= 15, "tANS table")?;
-                let mut v = bits.take(extra) + (1 << extra) - (1 << q);
-                let quarter = average >> 2;
-                let mut limit = 2 * quarter;
-                if v <= limit {
-                    v = quarter + (((v as u32) >> 1) as i32 ^ -(v & 1));
-                }
-                limit = limit.min(v);
-                v += 1;
-                average += limit - quarter;
-                *t.a.get_mut(t.a_used).ok_or(Corrupt("tANS table"))? = symbol as u8;
-                *t.b.get_mut(t.b_used).ok_or(Corrupt("tANS table"))? = ((symbol << 16) + v) as u32;
-                if v == 1 {
-                    t.a_used += 1;
-                }
-                if v >= 2 {
-                    t.b_used += 1;
-                }
-                sum += v;
-            }
-        }
-        check(sum == l, "tANS table")?;
-        return Ok(t);
+    match bits.bit() {
+        true => rice_table(bits, l, &mut t)?,
+        false => listed_table(bits, l_bits, &mut t)?,
     }
+    Ok(t)
+}
+
+// The weights of a table as differences from their average, whose lengths are in a Rice code.
+fn rice_table(bits: &mut Bits, l: i32, t: &mut Table) -> Res<()> {
+    let q = bits.take(3);
+    let count = bits.take(8) + 1;
+    check(count >= 2, "tANS table")?;
+    let fluff = bits.fluff(count);
+    let mut lens = [0u8; 512 + 16];
+    let mut r = Rice::after(bits);
+    rice::lengths(bits.data, &mut lens[..count as usize + fluff], &mut r)?;
+    r.resume(bits);
+    let ranges = rice::ranges(count, fluff, &lens, bits)?;
+    bits.refill();
+    let (mut at, mut average, mut sum) = (0usize, 6i32, 0i32);
+    for range in ranges.iter() {
+        for symbol in (range.symbol as i32..).take(range.num as usize) {
+            bits.refill();
+            let extra = lens[at] as i32 + q;
+            at += 1;
+            check(extra <= 15, "tANS table")?;
+            let mut v = bits.take(extra) + (1 << extra) - (1 << q);
+            let quarter = average >> 2;
+            let mut limit = 2 * quarter;
+            if v <= limit {
+                v = quarter + (((v as u32) >> 1) as i32 ^ -(v & 1));
+            }
+            limit = limit.min(v);
+            v += 1;
+            average += limit - quarter;
+            *t.a.get_mut(t.a_used).ok_or(Corrupt("tANS table"))? = symbol as u8;
+            *t.b.get_mut(t.b_used).ok_or(Corrupt("tANS table"))? = ((symbol << 16) + v) as u32;
+            if v == 1 {
+                t.a_used += 1;
+            }
+            if v >= 2 {
+                t.b_used += 1;
+            }
+            sum += v;
+        }
+    }
+    check(sum == l, "tANS table")
+}
+
+// The weights of a table of a few symbols, listed from the least up. The last symbol has what is left.
+fn listed_table(bits: &mut Bits, l_bits: i32, t: &mut Table) -> Res<()> {
+    let l = 1 << l_bits;
     let mut seen = [false; 256];
     let count = bits.take(3) + 1;
     let width = l_bits.ilog2() as i32 + 1;
@@ -205,7 +216,7 @@ fn read_table(bits: &mut Bits, l_bits: i32) -> Res<Table> {
     t.b_used += 1;
     t.a[..t.a_used].sort_unstable();
     t.b[..t.b_used].sort_unstable();
-    Ok(t)
+    Ok(())
 }
 
 fn fill(lut: &mut [Ent; 2048], t: &Table, l_bits: i32) -> Res<()> {

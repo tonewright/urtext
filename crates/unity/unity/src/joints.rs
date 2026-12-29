@@ -17,18 +17,27 @@ const MOST_FILES: usize = 64;
 // other, and have every joint read from both.
 const MOST_DECODED: u64 = 1 << 30;
 
+/// The skeleton that moves a mesh.
+#[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
+pub struct Rig {
+    /// The bones and all joints above them.
+    pub skeleton: Skeleton,
+    /// The joint of each bone. `None` for one that refers to no object, or to one that no file of the game holds.
+    pub joints: Vec<Option<u32>>,
+}
+
 impl<S: ReadAt> Game<S> {
     /// Reads the [`Transform`] objects that `bones` refer to in an object of `from`, such as those of a
-    /// [`SkinnedRenderer`](crate::SkinnedRenderer), and every one above them. Returns the skeleton they make, and the joint of
-    /// each bone in it: `None` for a bone that refers to no object, or to one that no file of the game holds.
+    /// [`SkinnedRenderer`](crate::SkinnedRenderer), and every one above them.
     ///
     /// Fails with [`Refused::Malformed`] if a joint lies in itself or in one of another file, or if two place one object, and with
     /// [`Refused::Unsupported`] if the bones lie in more than 64 files, or in packed blocks that take more than 1 GB to decode.
-    pub fn skeleton(&self, from: &Opened, bones: &[Option<Reference>], worker: &mut Worker) -> Result<(Skeleton, Vec<Option<u32>>), Refused> {
+    pub fn skeleton(&self, from: &Opened, bones: &[Option<Reference>], worker: &mut Worker) -> Result<Rig, Refused> {
         self.skeleton_within(MOST_DECODED, from, bones, worker)
     }
 
-    pub(crate) fn skeleton_within(&self, most: u64, from: &Opened, bones: &[Option<Reference>], worker: &mut Worker) -> Result<(Skeleton, Vec<Option<u32>>), Refused> {
+    pub(crate) fn skeleton_within(&self, most: u64, from: &Opened, bones: &[Option<Reference>], worker: &mut Worker) -> Result<Rig, Refused> {
         self.holds(from)?;
         let mut reading = Reading { skeleton: Skeleton::default(), known: HashMap::new(), owners: HashSet::new(), most: worker.unpacker.decoded().saturating_add(most) };
         let (mut files, mut opened, mut joints) = (HashMap::<i32, Copies>::new(), 0, Vec::with_capacity(bones.len()));
@@ -46,7 +55,7 @@ impl<S: ReadAt> Game<S> {
             }
             joints.push(file.map(|file| self.climb(&file, bone.id, &mut reading, worker)).transpose()?);
         }
-        Ok((reading.skeleton, joints))
+        Ok(Rig { skeleton: reading.skeleton, joints })
     }
 
     // Adds the transform numbered `id` and those above it, which lie in the same file.

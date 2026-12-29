@@ -6,7 +6,9 @@
 
 mod codes;
 
-use codes::{Bits, Codes};
+use codes::Codes;
+
+pub use codes::Bits;
 
 /// A texture to pack.
 #[derive(Clone, Debug)]

@@ -21,13 +21,12 @@ pub fn kraken(input: &[u8]) -> bool {
     let (again, second) = unpacked(&mut decoder, block, size, 0xa5);
     assert_eq!(made, again);
     if made.is_ok() {
-        assert_eq!(made, Ok(size));
         assert!(first == second && size as u64 <= kraken::most(block.len() as u64));
     }
     made.is_ok()
 }
 
-fn unpacked(decoder: &mut kraken::Decoder, block: &[u8], size: usize, held: u8) -> (Result<usize, kraken::Corrupt>, Vec<u8>) {
+fn unpacked(decoder: &mut kraken::Decoder, block: &[u8], size: usize, held: u8) -> (Result<(), kraken::Refused>, Vec<u8>) {
     let mut out = vec![held; size + 64];
     let made = decoder.decode(block, &mut out[..size]);
     assert!(out[size..].iter().all(|&byte| byte == held), "written past the end");
@@ -71,7 +70,7 @@ pub fn runs(input: &[u8]) -> bool {
         return false;
     }
     let (made, out) = unpacked(&mut kraken::Decoder::default(), &block, want.len(), 0xa5);
-    assert_eq!(made, Ok(want.len()));
+    assert_eq!(made, Ok(()));
     assert!(out == want);
     true
 }
@@ -163,8 +162,8 @@ pub fn crunched(input: &[u8]) -> bool {
         let decoded = texture.level(n, &mut first);
         assert_eq!(decoded, texture.level(n, &mut second));
         match decoded {
-            Some(Ok(())) => assert!(first == second),
-            _ => read = false,
+            Ok(there) => assert!(there && first == second),
+            Err(_) => read = false,
         }
     }
     read

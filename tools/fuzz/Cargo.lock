@@ -229,18 +229,15 @@ name = "spoilt"
 version = "0.1.0"
 dependencies = [
  "bc7prep",
- "clips",
  "crunch",
  "crunch-fixtures",
  "kraken",
  "kraken-fixtures",
  "urtext-blocks",
- "urtext-cursor",
  "urtext-iostore",
- "urtext-mounted",
  "urtext-packages",
  "urtext-pak",
- "urtext-shaders",
+ "urtext-sealed",
  "urtext-unity",
  "urtext-unity-fixtures",
  "urtext-unreal",
@@ -274,15 +271,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "urtext-block-fixtures"
-version = "0.1.0"
-dependencies = [
- "lzma-rust2",
- "zlib-rs",
- "zstd-safe",
-]
-
-[[package]]
 name = "urtext-blocks"
 version = "0.1.0"
 dependencies = [
@@ -295,10 +283,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "urtext-classes"
+version = "0.1.0"
+dependencies = [
+ "bc7prep",
+ "urtext-cursor",
+ "urtext-fields",
+ "urtext-motion",
+ "urtext-names",
+ "urtext-packages",
+]
+
+[[package]]
 name = "urtext-cursor"
 version = "0.1.0"
 dependencies = [
- "crc32fast",
  "read-at",
 ]
 
@@ -307,6 +306,17 @@ name = "urtext-fields"
 version = "0.1.0"
 dependencies = [
  "urtext-cursor",
+]
+
+[[package]]
+name = "urtext-fixtures"
+version = "0.1.0"
+dependencies = [
+ "clips",
+ "lzma-rust2",
+ "read-at",
+ "zlib-rs",
+ "zstd-safe",
 ]
 
 [[package]]
@@ -372,6 +382,8 @@ dependencies = [
  "hashbrown",
  "read-at",
  "urtext-cursor",
+ "urtext-ids",
+ "urtext-index",
  "urtext-iostore",
  "urtext-names",
  "urtext-pak",
@@ -385,12 +397,10 @@ version = "0.1.0"
 name = "urtext-packages"
 version = "0.1.0"
 dependencies = [
- "bc7prep",
  "urtext-cursor",
  "urtext-fields",
  "urtext-ids",
  "urtext-mappings",
- "urtext-motion",
  "urtext-names",
 ]
 
@@ -417,6 +427,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "urtext-sealed"
+version = "0.1.0"
+dependencies = [
+ "crc32fast",
+ "urtext-cursor",
+]
+
+[[package]]
 name = "urtext-serialized"
 version = "0.1.0"
 dependencies = [
@@ -428,6 +446,7 @@ dependencies = [
 name = "urtext-shaders"
 version = "0.1.0"
 dependencies = [
+ "read-at",
  "urtext-blocks",
  "urtext-cursor",
  "urtext-fields",
@@ -439,6 +458,7 @@ name = "urtext-trees"
 version = "0.1.0"
 dependencies = [
  "urtext-cursor",
+ "urtext-sealed",
 ]
 
 [[package]]
@@ -451,6 +471,7 @@ dependencies = [
  "urtext-assets",
  "urtext-cursor",
  "urtext-scrambled",
+ "urtext-sealed",
  "urtext-serialized",
  "urtext-trees",
 ]
@@ -460,7 +481,7 @@ name = "urtext-unity-fixtures"
 version = "0.1.0"
 dependencies = [
  "aes",
- "urtext-block-fixtures",
+ "urtext-fixtures",
 ]
 
 [[package]]
@@ -468,6 +489,9 @@ name = "urtext-unreal"
 version = "0.1.0"
 dependencies = [
  "read-at",
+ "urtext-classes",
+ "urtext-cursor",
+ "urtext-mappings",
  "urtext-mounted",
  "urtext-names",
  "urtext-packages",
@@ -479,8 +503,7 @@ name = "urtext-unreal-fixtures"
 version = "0.1.0"
 dependencies = [
  "aes",
- "clips",
- "urtext-block-fixtures",
+ "urtext-fixtures",
  "urtext-ids",
 ]
 

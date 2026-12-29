@@ -34,7 +34,7 @@ pub const NAMES: [&str; 20] = [
 pub const CLASSES: [&str; 4] = ["Texture2D", "OodleTextureStorageProviderFactory", "SkeletalMesh", "MorphTarget"];
 
 /// The reference to the material `MI_Hair`, whose package is imported just before it.
-pub const MATERIAL: i32 = -(CLASSES.len() as i32) - 2;
+pub(crate) const MATERIAL: i32 = -(CLASSES.len() as i32) - 2;
 
 /// The imports of every package that [`package`] makes.
 pub const IMPORTS: [Import; 6] = [

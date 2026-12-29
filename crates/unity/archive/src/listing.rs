@@ -3,6 +3,7 @@
 
 use std::borrow::Cow;
 use std::fmt;
+use std::ops::Range;
 use std::sync::Arc;
 
 use urtext_blocks::Codec;
@@ -39,7 +40,7 @@ impl Listing {
             return if size == held { Ok(Cow::Borrowed(packed)) } else { Err(Refused::Malformed("the size of an archive's list")) };
         };
         let mut list = Vec::new();
-        unpacker.blocks.put(codec, packed, size, 0..size, &mut list, 0)?;
+        unpacker.blocks.whole(codec, packed, size, &mut list)?;
         Ok(Cow::Owned(list))
     }
 
@@ -68,10 +69,9 @@ impl Listing {
         self.stored
     }
 
-    /// Returns the archive that begins at offset `at` of its source, and whose first block is stored at offset `first`.
-    /// `engine` is the version of the engine it states. `scramble` restores its blocks if they are scrambled, and then
-    /// each must be packed.
-    pub fn archive(mut self, engine: String, at: u64, first: u64, scramble: Option<Arc<dyn Unscramble>>) -> Result<Archive, Refused> {
+    /// Returns the archive that lies at `place` in its source, and whose first block is stored at offset `first`. `engine` is the
+    /// version of the engine it states. `scramble` restores its blocks if they are scrambled, and then each must be packed.
+    pub fn archive(mut self, engine: String, place: Range<u64>, first: u64, scramble: Option<Arc<dyn Unscramble>>) -> Result<Archive, Refused> {
         if scramble.is_some() && self.blocks.iter().any(|block| block.codec.is_none()) {
             return Err(Refused::unsupported("a scrambled block that is not packed"));
         }
@@ -85,6 +85,6 @@ impl Listing {
         first.checked_add(self.stored).ok_or(Refused::Short)?;
         self.blocks.push(Block { at: self.size, stored: self.stored, codec: None });
         self.blocks.iter_mut().for_each(|block| block.stored += first);
-        Ok(Archive { engine, at, files: self.files, blocks: self.blocks, scramble, token: Arc::default() })
+        Ok(Archive { engine, place, files: self.files, blocks: self.blocks, scramble, token: Arc::default() })
     }
 }

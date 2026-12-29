@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+use urtext_unreal::files::{Ranges, Reader};
 use urtext_unreal::names::game_path;
-use urtext_mounted::{Ranges, Reader};
 use urtext_unreal::{Game, Mounted, SkeletalMesh, StaticMesh, Texture, Worker};
 
 use crate::packages::{objects, mapped, DEPARTING};

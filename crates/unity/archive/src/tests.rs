@@ -1,32 +1,15 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use std::io;
-use std::sync::atomic::{AtomicUsize, Ordering};
-
-use read_at::ReadAt;
 use urtext_blocks::Codec;
 use urtext_cursor::{Ranges, Refused};
-use urtext_unity_fixtures::{patterned, Archive as Made, Packing};
+use urtext_unity_fixtures::{patterned, Archive as Made, Packing, Recorded};
 
-use crate::{Archive, Contents, Listing, Unpacker};
+use crate::{Archive, Listing, Unpacker};
 
 const PACKINGS: [Option<Packing>; 3] = [None, Some(Packing::Lz4), Some(Packing::Lzma)];
 // The number of bytes in the file of `Made::hats` that is no serialized file. It ends in the content's last block.
 const LEN: usize = 900;
-
-struct Counted<'a>(&'a [u8], AtomicUsize);
-
-impl ReadAt for Counted<'_> {
-    fn read_at(&self, offset: u64, out: &mut [u8]) -> io::Result<()> {
-        self.1.fetch_add(1, Ordering::Relaxed);
-        self.0.read_at(offset, out)
-    }
-
-    fn len(&self) -> u64 {
-        ReadAt::len(self.0)
-    }
-}
 
 fn refused(bytes: &[u8]) -> Refused {
     Archive::read(&bytes, &mut Unpacker::default()).expect_err("is refused")
@@ -54,9 +37,9 @@ fn every_file_of_an_archive_reads_back_however_it_is_laid_out() {
         assert_eq!(archive.engine(), "2019.4.41f1");
         assert_eq!(archive.entries().map(|entry| (entry.path(), entry.is_serialized())).collect::<Vec<_>>(), [("CAB-1", true), ("CAB-1.resS", false)]);
         let mut unpacker = Unpacker::default();
-        let mut contents = Contents::new(&archive, &source, &mut unpacker);
+        assert_eq!(archive.place(), 0..bytes.len() as u64 - 40, "{what}");
         for (path, want) in &made.files {
-            let mut member = contents.member(archive.find(path).expect("holds it"));
+            let mut member = archive.find(path).expect("holds it").open(&source, &mut unpacker);
             member.range(0, want.len(), &mut out).expect("reads");
             assert!(member.len() == want.len() as u64 && out == *want, "{what}");
         }
@@ -71,8 +54,7 @@ fn any_part_of_a_file_reads_as_that_part() {
         let source = &bytes[..];
         let archive = Archive::read(&source, &mut Unpacker::default()).expect("reads");
         let (mut unpacker, mut out) = (Unpacker::default(), Vec::new());
-        let mut contents = Contents::new(&archive, &source, &mut unpacker);
-        let mut member = contents.member(archive.find("CAB-1.resS").expect("holds it"));
+        let mut member = archive.find("CAB-1.resS").expect("holds it").open(&source, &mut unpacker);
         for from in (0..=LEN).step_by(50) {
             for to in (from..=LEN).step_by(25) {
                 member.range(from as u64, to - from, &mut out).expect("reads");
@@ -89,17 +71,16 @@ fn any_part_of_a_file_reads_as_that_part() {
 fn a_file_is_read_from_the_source_at_once_and_the_block_of_its_last_part_no_more() {
     for packing in PACKINGS {
         let bytes = Made::hats(packing, &patterned(LEN, 3)).bytes();
-        let source = Counted(&bytes, AtomicUsize::new(0));
+        let source = Recorded::new(&bytes[..]);
         let archive = Archive::read(&source, &mut Unpacker::default()).expect("reads");
-        let (mut unpacker, mut out, opened) = (Unpacker::default(), Vec::new(), source.1.load(Ordering::Relaxed));
-        let mut contents = Contents::new(&archive, &source, &mut unpacker);
-        let mut member = contents.member(archive.find("CAB-1.resS").expect("holds it"));
+        let (mut unpacker, mut out, opened) = (Unpacker::default(), Vec::new(), source.reads().len());
+        let mut member = archive.find("CAB-1.resS").expect("holds it").open(&source, &mut unpacker);
         member.range(0, LEN - 1, &mut out).expect("reads");
-        assert_eq!(source.1.load(Ordering::Relaxed) - opened, 1, "{packing:?}");
+        assert_eq!(source.reads().len() - opened, 1, "{packing:?}");
         for from in LEN - 20..LEN {
             member.range(from as u64, 1, &mut out).expect("reads");
         }
-        assert_eq!(source.1.load(Ordering::Relaxed) - opened, if packing.is_none() { 21 } else { 1 }, "{packing:?}");
+        assert_eq!(source.reads().len() - opened, if packing.is_none() { 21 } else { 1 }, "{packing:?}");
     }
 }
 
@@ -108,16 +89,15 @@ fn parts_of_two_blocks_by_turns_read_each_block_once() {
     for packing in PACKINGS.into_iter().flatten() {
         let content = patterned(LEN, 3);
         let bytes = Made { block: 200, ..Made::hats(Some(packing), &content) }.bytes();
-        let source = Counted(&bytes, AtomicUsize::new(0));
+        let source = Recorded::new(&bytes[..]);
         let archive = Archive::read(&source, &mut Unpacker::default()).expect("reads");
-        let (mut unpacker, mut out, opened) = (Unpacker::default(), Vec::new(), source.1.load(Ordering::Relaxed));
-        let mut contents = Contents::new(&archive, &source, &mut unpacker);
-        let mut member = contents.member(archive.find("CAB-1.resS").expect("holds it"));
+        let (mut unpacker, mut out, opened) = (Unpacker::default(), Vec::new(), source.reads().len());
+        let mut member = archive.find("CAB-1.resS").expect("holds it").open(&source, &mut unpacker);
         for from in [0, LEN - 1].repeat(5) {
             member.range(from as u64, 1, &mut out).expect("reads");
             assert_eq!(out, content[from..][..1]);
         }
-        assert_eq!(source.1.load(Ordering::Relaxed) - opened, 2, "{packing:?}");
+        assert_eq!(source.reads().len() - opened, 2, "{packing:?}");
         assert!((201..=400).contains(&unpacker.decoded()), "{packing:?}: each block once, the last a short one");
     }
 }
@@ -131,20 +111,10 @@ fn a_kept_block_within_a_longer_part_is_not_decoded_again() {
     let kept = archive.holding(entry.file.at + 500);
     let mut damaged = good.clone();
     damaged[archive.blocks[kept].stored as usize..archive.blocks[kept + 1].stored as usize].fill(0xff);
-    let mut read = |source: &[u8], from: u64, len: usize, unpacker: &mut Unpacker| Contents::new(&archive, &source, unpacker).member(entry).range(from, len, &mut out).map(|()| out.clone());
+    let mut read = |source: &[u8], from: u64, len: usize, unpacker: &mut Unpacker| entry.open(&source, unpacker).range(from, len, &mut out).map(|()| out.clone());
     assert!(read(&damaged, 0, LEN, &mut Unpacker::default()).is_err());
     read(&good, 500, 1, &mut unpacker).expect("reads");
     assert_eq!(read(&damaged, 0, LEN, &mut unpacker), Ok(content));
-}
-
-#[test]
-fn an_entry_of_another_archive_is_refused() {
-    let bytes = Made::hats(None, &patterned(LEN, 3)).bytes();
-    let source = &bytes[..];
-    let [archive, other] = [(); 2].map(|()| Archive::read(&source, &mut Unpacker::default()).expect("reads"));
-    let (mut unpacker, entry) = (Unpacker::default(), other.find("CAB-1.resS").expect("holds it"));
-    let read = Contents::new(&archive, &source, &mut unpacker).member(entry).range(0, LEN, &mut Vec::new());
-    assert_eq!(read, Err(Refused::Missing("the archive that holds CAB-1.resS".into())));
 }
 
 #[test]
@@ -156,8 +126,7 @@ fn a_damaged_block_is_refused_and_the_others_still_read() {
     let source = &bytes[..];
     let archive = Archive::read(&source, &mut Unpacker::default()).expect("reads");
     let (mut unpacker, mut out) = (Unpacker::default(), Vec::new());
-    let mut contents = Contents::new(&archive, &source, &mut unpacker);
-    let mut member = contents.member(archive.find("CAB-1.resS").expect("holds it"));
+    let mut member = archive.find("CAB-1.resS").expect("holds it").open(&source, &mut unpacker);
     member.range(0, 10, &mut out).expect("reads");
     assert_eq!(member.range(890, 10, &mut out), Err(Refused::Corrupt));
     assert_eq!(member.range(0, LEN, &mut out), Err(Refused::Corrupt));

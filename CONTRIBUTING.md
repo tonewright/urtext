@@ -5,7 +5,7 @@ memory. Read [the rules](CLAUDE.md) first, and [what belongs in Urtext](docs/DES
 
 ## Checks
 
-While you work, run the tests of one crate: `cargo test --locked -p urtext-packages texture`. Before you open a pull
+While you work, run the tests of one crate: `cargo test --locked -p urtext-classes texture`. Before you open a pull
 request, run all four:
 
 ```

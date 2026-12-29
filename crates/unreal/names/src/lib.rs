@@ -5,12 +5,31 @@
 
 #![warn(missing_debug_implementations)]
 
+use std::borrow::Cow;
+
 /// The extensions of a package's own file: a package, and a level.
 pub const PACKAGES: [&str; 2] = [".uasset", ".umap"];
 
-/// The extensions of the files that hold the rest of a package: its objects, then its bulk data, which may be optional or
-/// mapped into memory.
-pub const PARTS: [&str; 4] = [".uexp", ".ubulk", ".uptnl", ".m.ubulk"];
+/// The extension of the file that holds a package's objects.
+pub const OBJECTS: &str = ".uexp";
+/// The extension of the file that holds a package's bulk data.
+pub const BULK: &str = ".ubulk";
+/// The extension of the file that holds bulk data which a game may leave out.
+pub const OPTIONAL_BULK: &str = ".uptnl";
+/// The extension of the file that holds bulk data which the engine maps into memory.
+pub const MAPPED_BULK: &str = ".m.ubulk";
+
+/// The extensions of the files that hold the rest of a package.
+pub const PARTS: [&str; 4] = [OBJECTS, BULK, OPTIONAL_BULK, MAPPED_BULK];
+
+/// Returns the name whose text in a package's name map is `text` as the engine spells it. `number` is as the package stores
+/// it beside the text: 0 for none, and else one more than the number shown.
+pub fn numbered(text: &str, number: u32) -> Cow<'_, str> {
+    match number {
+        0 => text.into(),
+        n => [text, "_", &(n - 1).to_string()].concat().into(),
+    }
+}
 
 /// Returns the path of a package's own file without its extension, or `None` for any other file.
 pub fn package_stem(path: &str) -> Option<&str> {
@@ -65,10 +84,10 @@ pub fn one_name(a: &str, b: &str) -> bool {
 }
 
 /// Returns `name` with its ASCII letters in lower case, so that names equal by [`one_name`] become equal keys.
-pub fn folded(name: &str) -> std::borrow::Cow<'_, str> {
+pub fn folded(name: &str) -> Cow<'_, str> {
     match name.bytes().any(|b| b.is_ascii_uppercase()) {
-        true => std::borrow::Cow::Owned(name.to_ascii_lowercase()),
-        false => std::borrow::Cow::Borrowed(name),
+        true => Cow::Owned(name.to_ascii_lowercase()),
+        false => Cow::Borrowed(name),
     }
 }
 

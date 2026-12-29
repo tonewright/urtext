@@ -1,0 +1,18 @@
+[package]
+name = "urtext-sealed"
+version.workspace = true
+edition.workspace = true
+description = "The form of what Urtext gives a host to save, which tells whether it is unchanged"
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+# The checksum.
+crc32fast.workspace = true
+# The bytes read back, and why they are refused.
+urtext-cursor.workspace = true
+
+[lints]
+workspace = true

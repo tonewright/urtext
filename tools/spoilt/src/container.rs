@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use urtext_iostore::{ChunkId, Container, Extractor, Keys};
-use urtext_mounted::{archives, All, Mounted, PakDepartures};
+use urtext_unreal::{archives, All, Mounted, PakDepartures};
 use urtext_unreal_fixtures::KEY;
 
 use crate::game::{packages, MOST_READ};

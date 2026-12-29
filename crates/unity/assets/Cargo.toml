@@ -2,7 +2,7 @@
 name = "urtext-assets"
 version.workspace = true
 edition.workspace = true
-description = "Unity's assets read from their fields: meshes, the renderers that draw them, materials and textures"
+description = "Unity's assets read from their fields: meshes, the renderers that draw them, materials, textures and animations"
 license.workspace = true
 repository.workspace = true
 rust-version.workspace = true
@@ -21,11 +21,9 @@ urtext-motion.workspace = true
 urtext-trees.workspace = true
 
 [dev-dependencies]
-# Clips that ACL packed, and what it decodes from them.
-clips.workspace = true
 # Packs the textures that its tests unpack.
 crunch-fixtures.workspace = true
-# Makes the objects its tests read.
+# Makes the objects its tests read, with the clips that ACL packed.
 urtext-unity-fixtures.workspace = true
 
 [lints]

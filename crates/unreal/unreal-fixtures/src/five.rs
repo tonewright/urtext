@@ -5,7 +5,7 @@ use crate::moved::{in_target, on_card};
 use crate::{nameless, Engine, FiveMoved, Typed, Usmap, STILL_DEPARTS, W};
 
 /// The names used by this crate's Unreal 5 mesh, morph target and texture, in the order their package must list them.
-pub const FIVE_NAMES: [&str; 8] = ["None", "MI_Hair", "MI_Face", "Root", "Head", "PF_BC7", "PF_DXT1", "Profile"];
+pub(crate) const FIVE_NAMES: [&str; 8] = ["None", "MI_Hair", "MI_Face", "Root", "Head", "PF_BC7", "PF_DXT1", "Profile"];
 
 /// How the vertices of a [`FiveMesh`] store their influences, the bones that move them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

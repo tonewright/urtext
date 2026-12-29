@@ -2,24 +2,29 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! What the readers of every engine's files share: a [`Cursor`] over bytes in memory, [`Ranges`] for files read a part
-//! at a time, [`Refused`], the reasons a file is not read, [`half`] for floats of two bytes, [`unhex`] for the keys a caller spells, [`safe_path`] for the
-//! files a caller writes, and [`sealed`] for what a reader gives a caller to save.
+//! at a time, [`room`] for what they are read into, [`Once`] for what is read when it is first asked for, [`partition`] for
+//! a search in sorted rows, [`Refused`], the reasons a file is not read, [`half`] for floats of two bytes, [`unhex`] for the keys a caller spells, and [`safe_path`] for
+//! the files a caller writes.
 
 #![warn(missing_debug_implementations)]
 
 mod half;
 mod hex;
 mod inside;
-mod reading;
+mod once;
+mod partition;
 mod ranges;
-mod sealed;
+mod reading;
+mod room;
 
 pub use half::half;
 pub use hex::unhex;
 pub use inside::safe_path;
-pub use reading::Cursor;
+pub use once::Once;
+pub use partition::partition;
 pub use ranges::Ranges;
-pub use sealed::{sealed, unsealed};
+pub use reading::Cursor;
+pub use room::{reserve, room};
 
 use std::borrow::Cow;
 use std::fmt;
@@ -43,7 +48,7 @@ pub enum Refused {
     /// A compressed block does not decode.
     Corrupt,
     /// The field that the text names is malformed: the file is damaged, or its engine writes the field another way.
-        Malformed(&'static str),
+    Malformed(&'static str),
     /// Something this library recognises but does not read, named by the text.
     Unsupported(Cow<'static, str>),
     /// The file does not say how its objects are laid out, and the caller gave nothing that does.

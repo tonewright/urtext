@@ -7,6 +7,7 @@ use read_at::ReadAt;
 use urtext_index::{codec_names, Codecs};
 use urtext_cursor::{Cursor, Refused};
 use urtext_fields::{Guid, Fields};
+use urtext_ids::Numbering;
 
 const MAGIC: [u8; 16] = *b"-==--==--==--==-";
 const HEADER: usize = 144;
@@ -112,9 +113,8 @@ impl Table {
         self.chunks
     }
 
-    // Whether chunk kinds are numbered as in Unreal 5.
-    pub(crate) fn renumbered(&self) -> bool {
-        self.version >= OVERFLOW
+    pub(crate) fn numbering(&self) -> Numbering {
+        if self.version >= OVERFLOW { Numbering::Five } else { Numbering::Four }
     }
 
     pub(crate) fn blocks(&self) -> u64 {

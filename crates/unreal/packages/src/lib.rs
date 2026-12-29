@@ -3,67 +3,52 @@
 
 //! Reads Unreal Engine's cooked packages without the engine.
 //!
-//! A package comes from a pak or an IoStore container. The crate reads its names, imports and exports, and any object's
-//! properties. It also reads textures, skeletal and static meshes, skeletons, animations, materials and data tables and,
-//! for Unreal 4, the shader maps inside a material. [`Departures`] states what a game changed in its engine.
+//! A package comes from a pak or an IoStore container. The crate reads its names, imports and exports, any object's
+//! properties, and data tables, whose rows are properties. [`Departures`] states what a game changed in its engine.
+//!
+//! What a class of objects writes after its properties is for its reader, such as those of `urtext-classes`. One is built on
+//! [`Body`], which this crate offers to readers and no host needs.
 
 #![warn(missing_debug_implementations)]
 
-mod animation;
 mod batch;
-mod buffers;
+mod body;
 mod bulk;
 mod bundle;
 mod departures;
 mod header;
 mod linked;
-mod material;
-mod mesh;
-mod morph;
-mod movement;
 mod native;
 mod numbers;
 mod object;
-mod packed;
 mod properties;
-mod property;
+mod reference;
 mod scripts;
-mod shader_maps;
-mod skeleton;
 mod stated;
-mod static_mesh;
-mod stripped;
 mod summary;
+mod tag;
 mod text;
-mod texture;
 mod typed;
 mod value;
 mod versions;
-mod vertices;
 
-pub use animation::{Additive, AnimMontage, AnimSequence, At, Clip, Event, MontageSection, MontageTrack, Player, Segment};
-pub use buffers::{Buffers, Influence};
+pub use body::Body;
 pub use bulk::{Payloads, Place};
 pub use bundle::Shared;
 pub use departures::{Departures, Frozen};
-pub use material::{Material, Switch, TextureParameter};
-pub use mesh::{Lod, Section, SkeletalMesh, Slot};
-pub use morph::{MorphTarget, Morphs};
-pub use movement::{Moved, Movement};
-pub use header::{Export, Header, Name, Reference};
+pub use header::{Export, Header};
 pub use numbers::Numbers;
 pub use object::{Object, Package};
-pub use properties::{find_value, find_value_by, DataTable, Property, Row};
+pub use properties::{find_value, find_value_by, DataTable, Row};
+pub use reference::{Name, Reference};
 pub use scripts::Scripts;
-pub use shader_maps::{texture_parameter_of, InlineMap};
-pub use skeleton::{Bone, Pose, Skeleton};
-pub use static_mesh::StaticMesh;
-pub use texture::{dxgi, Level, Texture, Unprep};
+pub use tag::Tag;
 pub use urtext_cursor::Refused;
 pub use urtext_fields::Guid;
-pub use urtext_mappings::Mappings;
 pub use urtext_ids::PackageId;
-pub use value::Value;
+pub use urtext_mappings::Mappings;
+pub use value::{Property, Value};
+pub use versions::{Release, Versions};
 
 #[cfg(test)]
 mod tests;

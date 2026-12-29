@@ -94,7 +94,7 @@ fn asset(json: &mut Json, object: Object) -> bool {
     });
     refused |= seen(json, "skeletal mesh", SkeletalMesh::read(object), |json, mesh| {
         slots(json, &mesh.slots);
-        json.name("bones").array(|json| mesh.skeleton.iter().for_each(|bone| json.text(&bone.name)));
+        json.name("bones").array(|json| mesh.bones.iter().for_each(|bone| json.text(&bone.name)));
         levels(json, &mesh.lods);
     });
     refused |= seen(json, "static mesh", StaticMesh::read(object), |json, mesh| {
@@ -339,7 +339,7 @@ mod tests {
         assert!(table.ends_with(r#""class":"DataTable","properties":{"RowStruct":null},"rows":{"101":{"Count":1,"Hat":"/Game/Body/SK_Hat.SK_Hat"}}}]}"#), "{table}");
         assert!(hair.contains(r#""material":{"parent":{"package":"/Game/Body/MI_Base","name":"MI_Base","class":"MaterialInstanceConstant"},"#), "{hair}");
         assert!(hair.ends_with(r#""textures":[{"name":"BaseColor","texture":{"package":"/Game/Body/T_Hair_D","name":"T_Hair_D","class":"Texture2D"}},{"name":"NormalMap"}],"switches":{"NormalMap":true}}}]}"#), "{hair}");
-        assert_eq!(lone, r#"{"file":"Client/Content/Lone.uasset","refused":"the file ends too early"}"#);
+        assert_eq!(lone, r#"{"file":"Client/Content/Lone.uasset","refused":"Client/Content/Lone.uexp must be opened too"}"#);
         assert!(texture.starts_with(r#"{"file":"Client/Content/T.uasset","package":"/Game/T","imports":["#), "{texture}");
         assert!(texture.ends_with(r#""texture":{"format":"PF_BC7","srgb":true,"levels":[{"width":64,"height":64,"held":".ubulk","bytes":90},{"width":32,"height":32,"held":null}]}}]}"#), "{texture}");
     }

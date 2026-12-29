@@ -83,6 +83,7 @@ impl Channel<'_> {
 
     /// Puts the numbers of the vertices from `first` on in `out`, one vertex in each, with 0 for those they do not have. Returns
     /// `false`, and leaves `out` as it was, if it is longer than the vertices that are left.
+    #[must_use]
     pub fn fill(&self, first: u32, out: &mut [[f32; 4]]) -> bool {
         let signed = |n: f32, most: f32| (n / most).max(-1.0);
         match self.format {

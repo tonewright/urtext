@@ -65,10 +65,10 @@ fn a_way_of_writing_literals_or_commands_no_codec_has_is_refused() {
         assert!(decoded(&block, len).is_ok());
         let mut other = block;
         other[5] = other[5] & 0x87 | mode << 3;
-        assert_eq!(decoded(&other, len), Err(Corrupt("LZ chunk")));
+        assert_eq!(decoded(&other, len), Err(Refused::Corrupt("LZ chunk")));
     }
     let mut other = leviathan.1;
     let flag = other.windows(2).position(|pair| pair == [0x83, 0x80]).expect("commands apart");
     other[flag] = 0x84;
-    assert_eq!(decoded(&other, leviathan.0.len()), Err(Corrupt("LZ chunk's flags")));
+    assert_eq!(decoded(&other, leviathan.0.len()), Err(Refused::Corrupt("LZ chunk's flags")));
 }

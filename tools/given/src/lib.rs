@@ -7,4 +7,4 @@ mod each;
 mod given;
 
 pub use each::{each, in_turn};
-pub use given::{number, stem, Given, Told, OPTIONS};
+pub use given::{holds, number, stem, Given, Told, OPTIONS};

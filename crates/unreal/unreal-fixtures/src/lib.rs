@@ -29,26 +29,21 @@ pub use bundle::{scripts, Bundle, Engine, Held, Payload, Shown};
 pub use container::{container, listing, Cooked, Shelving};
 pub use filed::Filed;
 pub use library::{library, shader, Shelved};
-pub use five::{five_mappings, five_texture, FiveBuffers, FiveCooked, FiveMesh, FiveMorph, FiveSkin, FIVE_NAMES};
+pub use five::{five_mappings, five_texture, FiveBuffers, FiveCooked, FiveMesh, FiveMorph, FiveSkin};
 pub use moved::FiveMoved;
 pub use nameless::{complete, nameless};
 pub use mappings::{Slot, Typed, Usmap};
 pub use master::Master;
 pub use material::{inline_maps, FrozenMap, Material, Named};
 pub use mesh::{morph_target, morph_target_moving, morph_target_of, skeletal_mesh, skeletal_mesh_holding, skeletal_mesh_listing, FixtureLod, FixtureSection};
-pub use package::{bulk, formatted, header_len, name, named, numbered, object, package, package_of, texture, without_longer_sections, Bulk, Export, Import, BULK_START, CLASSES, IMPORTS, LONGER_SECTIONS, MATERIAL, NAMES};
-pub use urtext_block_fixtures::{patterned, Packing};
+pub use package::{bulk, formatted, header_len, name, named, numbered, object, package, package_of, texture, without_longer_sections, Bulk, Export, Import, BULK_START, CLASSES, IMPORTS, LONGER_SECTIONS, NAMES};
+pub use urtext_fixtures::{clip, clip_apart, patterned, Packing, Recorded};
 pub use pak::{pak, pak_as, pak_deleting, Built, File, Layout, KEY, OTHER};
 pub use played::{montage, skeleton_alone, Played};
 pub use table::{data_table, importing};
 pub use shelf::{shown, still_chunks, still_package, STILL_CLASS, STILL_MATERIAL};
 pub use still::{StillBuffers, StillMesh, STILL_DEPARTS};
 pub use tagged::Tagged;
-
-/// Returns `key` as 64 lowercase hex digits.
-pub fn hex(key: &[u8; 32]) -> String {
-    key.iter().map(|b| format!("{b:02x}")).collect()
-}
 
 /// A buffer that values are written to in order, in little-endian byte order.
 #[derive(Default)]
@@ -129,7 +124,8 @@ pub fn texture_files(folder: &str, top: Vec<u8>) -> Vec<File> {
 
 #[cfg(test)]
 mod tests {
-    use urtext_packages::{Departures, Header, Package, Texture};
+    use urtext_classes::Texture;
+    use urtext_packages::{Departures, Header, Package};
 
     #[test]
     fn a_texture_package_reads_back_as_one_texture_of_one_level_under_its_folder() {

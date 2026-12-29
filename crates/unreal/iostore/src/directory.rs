@@ -4,14 +4,12 @@
 use std::borrow::Cow;
 
 use urtext_cursor::{Cursor, Refused};
-use urtext_fields::{Fields, LONGEST_NAME};
+use urtext_fields::{Fields, LONGEST_NAME_BYTES};
 use urtext_index::{mount_point, Keep, Paths};
 
 const NONE: u32 = u32::MAX;
 const FOLDER: usize = 16;
 const FILE: usize = 12;
-// A character takes up to three bytes here.
-const LONGEST: usize = 3 * LONGEST_NAME;
 
 pub(crate) fn walk(bytes: &[u8], chunks: usize, keep: &dyn Keep) -> Result<(Paths, Vec<u32>), Refused> {
     let mut c = Cursor::new(bytes);
@@ -38,7 +36,7 @@ pub(crate) fn walk(bytes: &[u8], chunks: usize, keep: &dyn Keep) -> Result<(Path
             folder.push_str(name(called)?);
             folder.push('/');
         }
-        let long = |more: usize| folder.len() + more > LONGEST;
+        let long = |more: usize| folder.len() + more > LONGEST_NAME_BYTES;
         if long(0) {
             return Err(Refused::Malformed("a path's length"));
         }

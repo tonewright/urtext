@@ -31,36 +31,47 @@ pub enum ChunkKind {
     Other(u8),
 }
 
+/// How a container numbers the kinds of its chunks.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Numbering {
+    /// As Unreal 4 does.
+    Four,
+    /// As Unreal 5 does.
+    Five,
+}
+
 const SHARED: [ChunkKind; 4] = [ChunkKind::Package, ChunkKind::Bulk, ChunkKind::OptionalBulk, ChunkKind::MappedBulk];
 
 impl ChunkKind {
-    /// Returns the kind that a container means by `number`. `renumbered` selects Unreal 5's numbering over Unreal 4's.
-    pub fn told(number: u8, renumbered: bool) -> ChunkKind {
-        let first = if renumbered { 1 } else { 2 };
+    /// Returns the kind that a container means by `number`.
+    pub fn told(number: u8, numbering: Numbering) -> ChunkKind {
+        let first = match numbering {
+            Numbering::Four => 2,
+            Numbering::Five => 1,
+        };
         if let Some(&kind) = number.checked_sub(first).and_then(|n| SHARED.get(n as usize)) {
             return kind;
         }
-        match (renumbered, number) {
-            (true, 5) => ChunkKind::ScriptObjects,
-            (true, 6) => ChunkKind::Header,
-            (true, 8) => ChunkKind::ShaderLibrary,
-            (true, 9) => ChunkKind::Shaders,
-            (false, 7) => ChunkKind::InitialLoad,
-            (false, 8) => ChunkKind::Names,
-            (false, 9) => ChunkKind::NameHashes,
-            (false, 10) => ChunkKind::Header,
-            (false, 11) => ChunkKind::ShaderLibrary,
-            (false, 12) => ChunkKind::Shaders,
+        match (numbering, number) {
+            (Numbering::Five, 5) => ChunkKind::ScriptObjects,
+            (Numbering::Five, 6) => ChunkKind::Header,
+            (Numbering::Five, 8) => ChunkKind::ShaderLibrary,
+            (Numbering::Five, 9) => ChunkKind::Shaders,
+            (Numbering::Four, 7) => ChunkKind::InitialLoad,
+            (Numbering::Four, 8) => ChunkKind::Names,
+            (Numbering::Four, 9) => ChunkKind::NameHashes,
+            (Numbering::Four, 10) => ChunkKind::Header,
+            (Numbering::Four, 11) => ChunkKind::ShaderLibrary,
+            (Numbering::Four, 12) => ChunkKind::Shaders,
             _ => ChunkKind::Other(number),
         }
     }
 
-    /// Returns this kind's number, with `renumbered` as in [`ChunkKind::told`]. Returns `None` if the numbering lacks
-    /// it.
-    pub fn number(self, renumbered: bool) -> Option<u8> {
+    /// Returns this kind's number, or `None` if the numbering lacks it.
+    pub fn number(self, numbering: Numbering) -> Option<u8> {
         match self {
             ChunkKind::Other(number) => Some(number),
-            _ => (0..=12).find(|&number| ChunkKind::told(number, renumbered) == self),
+            _ => (0..=12).find(|&number| ChunkKind::told(number, numbering) == self),
         }
     }
 }

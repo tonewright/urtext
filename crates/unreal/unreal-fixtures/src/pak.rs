@@ -45,6 +45,8 @@ pub struct Layout<'k> {
     pub packing: Packing,
     /// The key that encrypts the indexes and the encrypted files, if any.
     pub key: Option<&'k [u8; 32]>,
+    /// Whether the index is not encrypted, though there is a key.
+    pub plain_index: bool,
     /// Whether encoded entries are a modified engine's: their bits in another order, the size first, and a byte that
     /// says how much of the file is encrypted.
     pub reordered: bool,
@@ -52,7 +54,13 @@ pub struct Layout<'k> {
 
 impl Default for Layout<'_> {
     fn default() -> Self {
-        Layout { version: 11, names: 5, packing: Packing::Oodle, key: None, reordered: false }
+        Layout { version: 11, names: 5, packing: Packing::Oodle, key: None, plain_index: false, reordered: false }
+    }
+}
+
+impl<'k> Layout<'k> {
+    fn index_key(&self) -> Option<&'k [u8; 32]> {
+        self.key.filter(|_| !self.plain_index)
     }
 }
 
@@ -85,7 +93,7 @@ pub fn pak_as(files: &[File], deleted: &[&str], layout: &Layout) -> Built {
     if layout.version >= 7 {
         pak.zeros(16);
     }
-    pak.u8(layout.key.is_some() as u8).u32(MAGIC).u32(layout.version).u64(index_at).u64(index.len() as u64).zeros(20);
+    pak.u8(layout.index_key().is_some() as u8).u32(MAGIC).u32(layout.version).u64(index_at).u64(index.len() as u64).zeros(20);
     if layout.version == 9 {
         pak.u8(0);
     }
@@ -174,7 +182,7 @@ fn records(files: &[File], deleted: &[&str], lying: &[Lying], layout: &Layout) -
         method(&mut index, false, layout);
         index.zeros(20).u8(2).u32(0);
     }
-    sealed(index.0, layout.key)
+    sealed(index.0, layout.index_key())
 }
 
 fn encoded(pak: &mut W, files: &[File], deleted: &[&str], lying: &[Lying], layout: &Layout) -> (u64, Vec<u8>) {
@@ -211,14 +219,14 @@ fn encoded(pak: &mut W, files: &[File], deleted: &[&str], lying: &[Lying], layou
         }
         directory.i32(at);
     }
-    let directory = sealed(directory.0, layout.key);
+    let directory = sealed(directory.0, layout.index_key());
     let directory_at = pak.at();
     pak.0.extend(&directory);
     let mut primary = W::default();
     primary.fstring("../../../").i32(files.len() as i32).u64(0).u32(0).u32(1).u64(directory_at).u64(directory.len() as u64).zeros(20);
     primary.i32(encoded.0.len() as i32).0.extend(&encoded.0);
     primary.i32(0);
-    (pak.at(), sealed(primary.0, layout.key))
+    (pak.at(), sealed(primary.0, layout.index_key()))
 }
 
 fn encrypt(key: &[u8; 32], bytes: &mut [u8]) {

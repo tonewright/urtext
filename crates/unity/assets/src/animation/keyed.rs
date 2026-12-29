@@ -1,12 +1,13 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use urtext_cursor::Refused;
+use urtext_cursor::{partition, Refused};
 use urtext_trees::{Reference, Struct, Value};
 
 use crate::fields::Needs;
 
 const REFUSED: Refused = Refused::Malformed("an animation's keys");
+pub(super) const BACK_AND_FORTH: Refused = Refused::unsupported("an animation that goes back and forth");
 
 // A curve as its author made it: a value and two slopes for each of its numbers at each key.
 #[derive(Clone, Debug, PartialEq)]
@@ -73,6 +74,11 @@ impl<'v> Keyed<'v> {
         Ok((!keys.is_empty()).then_some(Keyed::Objects(keys)))
     }
 
+    // How many numbers it has.
+    pub(super) fn width(&self) -> usize {
+        if let Keyed::Numbers { keys, .. } = self { keys.width } else { 1 }
+    }
+
     // The times of its first and its last key.
     pub(super) fn ends(&self) -> [f32; 2] {
         match self {
@@ -95,10 +101,11 @@ impl<'v> Keyed<'v> {
 
 // Whether the curve repeats before its first key or after its last. If not, it stays as it is there.
 fn outside(curve: &Struct, name: &'static str) -> Result<bool, Refused> {
-    match curve.need(name)? {
-        Value::Int(1) => Ok(true),
-        Value::Int(2) => Ok(false),
-        _ => Err(Refused::unsupported("an animation curve that goes back and forth")),
+    match curve.whole(name)? {
+        0 => Err(BACK_AND_FORTH),
+        1 => Ok(true),
+        2 => Ok(false),
+        _ => Err(Refused::Malformed(name)),
     }
 }
 
@@ -116,11 +123,7 @@ impl Keys<'_> {
     }
 
     fn values(&self, time: f32, out: &mut Vec<f32>) {
-        let (mut after, mut past) = (0, self.len);
-        while after < past {
-            let middle = (after + past) / 2;
-            if self.time(middle) <= time { after = middle + 1 } else { past = middle }
-        }
+        let after = partition(self.len, |key| self.time(key) <= time);
         out.extend((0..self.width).map(|n| match after {
             0 => self.float(0, 1 + n),
             after if after == self.len => self.float(after - 1, 1 + n),

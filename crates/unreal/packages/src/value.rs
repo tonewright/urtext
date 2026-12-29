@@ -5,7 +5,9 @@ use crate::native::{native, Native};
 use crate::stated::{each, element_tag, Held, Marks, Of, Stated};
 use crate::text::text;
 use crate::typed::{Kind, Nodes, Shape};
-use crate::{Header, Name, Numbers, Property, Reference};
+use crate::header::Header;
+use crate::numbers::Numbers;
+use crate::reference::{Name, Reference};
 use std::borrow::Cow;
 use urtext_cursor::{Cursor, Refused};
 use urtext_fields::{Guid, Fields};
@@ -28,6 +30,20 @@ const KEPT: usize = 16;
 const SEEN: usize = 16;
 const PATHS_IN_TWO: i32 = 1007;
 const PATHS_IN_UTF8: i32 = 1018;
+
+/// A property that an object states: its name and its value.
+#[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
+pub struct Property<'p> {
+    /// The property's name, as the engine spells it.
+    pub name: Cow<'p, str>,
+    /// The name as the package stores it, or `None` if it stores none and the game's mappings gave the name.
+    pub stored: Option<Name>,
+    /// The index in a fixed-size array, such as 2 for `Layers[2]`. It is 0 for a property that is no such array.
+    pub index: u32,
+    /// The property's value.
+    pub value: Value<'p>,
+}
 
 /// The value of a property.
 #[derive(Clone, Debug, PartialEq)]
@@ -61,7 +77,7 @@ pub enum Value<'p> {
     /// The elements of an array or a set.
     Array(Vec<Value<'p>>),
     /// The elements of an array of bytes. An empty array of bytes may be a [`Value::Array`] instead.
-    Bytes(Vec<u8>),
+    Bytes(&'p [u8]),
     /// The keys of a map, each with its value.
     Map(Vec<(Value<'p>, Value<'p>)>),
     /// An optional value.
@@ -71,7 +87,7 @@ pub enum Value<'p> {
 }
 
 pub(crate) struct Walk<'p, 'a> {
-    pub(crate) package: &'p Header<'a>,
+    package: &'p Header<'a>,
     keep: bool,
     left: usize,
     // A stack: the properties of each struct being read follow those of the struct it lies in.
@@ -126,7 +142,7 @@ impl<'p, 'a> Walk<'p, 'a> {
         self.worded(text)
     }
 
-    pub(crate) fn fields(&mut self, c: &mut Cursor, of: Of<'p>, depth: usize) -> Result<Vec<Property<'p>>, Refused> {
+    pub(crate) fn fields(&mut self, c: &mut Cursor<'p>, of: Of<'p>, depth: usize) -> Result<Vec<Property<'p>>, Refused> {
         let start = self.stated.len();
         let read = each(c, self.package, of, &mut |c, stated| {
             if !self.keep && matches!(stated.held, Held::Whole(..)) {
@@ -152,24 +168,26 @@ impl<'p, 'a> Walk<'p, 'a> {
         Ok(self.stated.drain(start..).collect())
     }
 
-    fn held(&mut self, c: &mut Cursor, stated: &Stated<'_, 'p, '_>, depth: usize) -> Result<Value<'p>, Refused> {
+    fn held(&mut self, c: &mut Cursor<'p>, stated: &Stated<'_, 'p, 'p>, depth: usize) -> Result<Value<'p>, Refused> {
         match stated.held {
             Held::Zero => self.zero(stated.kind),
             Held::Next => self.next(c, stated.kind, depth),
             Held::Whole(_, Marks { truth, .. }) if matches!(stated.kind.shape(), Shape::Plain("BoolProperty")) => Ok(Value::Bool(truth)),
-            Held::Whole(bytes, marks) => {
-                let mut own = Cursor::new(bytes);
-                // The tag says where the value ends, so the next one still reads if this one does not.
-                match self.read(&mut own, stated.kind, depth) {
-                    Ok(value) if own.left() == 0 && !untold(stated.kind, &value, marks.native) => Ok(value),
-                    _ => self.unread(stated.kind),
-                }
-            }
+            Held::Whole(bytes, marks) => self.whole(bytes, stated.kind, marks, depth),
+        }
+    }
+
+    // Reads the value that a tag says `bytes` hold. As the tag says where it ends, the next one still reads if it does not.
+    pub(crate) fn whole(&mut self, bytes: &'p [u8], kind: Kind<'_, 'p>, marks: Marks, depth: usize) -> Result<Value<'p>, Refused> {
+        let mut own = Cursor::new(bytes);
+        match self.read(&mut own, kind, depth) {
+            Ok(value) if own.left() == 0 && !untold(kind, &value, marks.native) => Ok(value),
+            _ => self.unread(kind),
         }
     }
 
     // Reads a property's value without a tag: an enumeration is written as a number here, and elsewhere as a name.
-    pub(crate) fn next(&mut self, c: &mut Cursor, kind: Kind<'_, 'p>, depth: usize) -> Result<Value<'p>, Refused> {
+    pub(crate) fn next(&mut self, c: &mut Cursor<'p>, kind: Kind<'_, 'p>, depth: usize) -> Result<Value<'p>, Refused> {
         match kind.shape() {
             Shape::Enum(Some(under), name) => match self.read(c, under, depth + 1)? {
                 Value::Int(value) => self.enumerated(kind, name, value),
@@ -217,7 +235,7 @@ impl<'p, 'a> Walk<'p, 'a> {
         })
     }
 
-    pub(crate) fn read(&mut self, c: &mut Cursor, kind: Kind<'_, 'p>, depth: usize) -> Result<Value<'p>, Refused> {
+    pub(crate) fn read(&mut self, c: &mut Cursor<'p>, kind: Kind<'_, 'p>, depth: usize) -> Result<Value<'p>, Refused> {
         if depth > DEEPEST {
             return Err(Refused::Malformed("the nesting of a value"));
         }
@@ -254,14 +272,12 @@ impl<'p, 'a> Walk<'p, 'a> {
         }
     }
 
-    fn array(&mut self, c: &mut Cursor, of: Kind<'_, 'p>, depth: usize) -> Result<Value<'p>, Refused> {
+    fn array(&mut self, c: &mut Cursor<'p>, of: Kind<'_, 'p>, depth: usize) -> Result<Value<'p>, Refused> {
         let (count, tagged) = (c.clone().count()?, !self.package.unversioned);
         match of.shape() {
             Shape::Plain("ByteProperty") if !tagged || count > 0 && c.left() - 4 == count => {
                 c.skip(4)?;
-                let bytes = c.take(count)?;
-                self.took(if self.keep { count } else { 0 })?;
-                Ok(self.kept(|| Value::Bytes(bytes.to_vec())))
+                c.take(count).map(Value::Bytes)
             }
             // The elements are an enumeration's, written as names, which the tag does not say.
             Shape::Plain("ByteProperty") => {
@@ -283,12 +299,12 @@ impl<'p, 'a> Walk<'p, 'a> {
         }
     }
 
-    fn elements(&mut self, c: &mut Cursor, of: Kind<'_, 'p>, depth: usize) -> Result<Value<'p>, Refused> {
+    fn elements(&mut self, c: &mut Cursor<'p>, of: Kind<'_, 'p>, depth: usize) -> Result<Value<'p>, Refused> {
         let count = c.count()?;
         self.listed(c, count, of, depth)
     }
 
-    fn listed(&mut self, c: &mut Cursor, count: usize, of: Kind<'_, 'p>, depth: usize) -> Result<Value<'p>, Refused> {
+    fn listed(&mut self, c: &mut Cursor<'p>, count: usize, of: Kind<'_, 'p>, depth: usize) -> Result<Value<'p>, Refused> {
         let mut elements = Vec::new();
         for _ in 0..count {
             let element = self.read(c, of, depth + 1)?;
@@ -312,7 +328,7 @@ impl<'p, 'a> Walk<'p, 'a> {
         seen.1
     }
 
-    fn structure(&mut self, c: &mut Cursor, kind: Kind<'_, 'p>, depth: usize) -> Result<Value<'p>, Refused> {
+    fn structure(&mut self, c: &mut Cursor<'p>, kind: Kind<'_, 'p>, depth: usize) -> Result<Value<'p>, Refused> {
         match self.native(kind) {
             Some(Native::Soft) => return self.soft(c),
             Some(Native::Few(width, names)) => return Numbers::read(c, names, width, self.package.versions.five()).map(Value::Numbers),
@@ -330,7 +346,7 @@ impl<'p, 'a> Walk<'p, 'a> {
         Ok(self.kept(|| Value::Struct(fields)))
     }
 
-    pub(crate) fn soft(&mut self, c: &mut Cursor) -> Result<Value<'p>, Refused> {
+    pub(crate) fn soft(&mut self, c: &mut Cursor<'p>) -> Result<Value<'p>, Refused> {
         let package = self.package;
         if package.paths_listed {
             return Err(Refused::unsupported("a path stored in its package's header"));
@@ -353,16 +369,16 @@ impl<'p, 'a> Walk<'p, 'a> {
         Ok(self.kept(|| Value::Soft(path)))
     }
 
-    fn named(&mut self, c: &mut Cursor) -> Result<Cow<'p, str>, Refused> {
+    fn named(&mut self, c: &mut Cursor<'p>) -> Result<Cow<'p, str>, Refused> {
         let name = self.package.name(c)?;
         if self.keep { self.spelled(name) } else { Ok("".into()) }
     }
 
-    fn text(&mut self, text: &str) -> Result<Value<'p>, Refused> {
-        if self.keep { Ok(Value::Text(self.worded(text.to_string().into())?)) } else { Ok(Value::Bool(false)) }
+    fn text(&mut self, text: Cow<'p, str>) -> Result<Value<'p>, Refused> {
+        if self.keep { Ok(Value::Text(self.worded(text)?)) } else { Ok(Value::Bool(false)) }
     }
 
-    fn plain(&mut self, c: &mut Cursor, kind: &'p str) -> Result<Value<'p>, Refused> {
+    fn plain(&mut self, c: &mut Cursor<'p>, kind: &'p str) -> Result<Value<'p>, Refused> {
         Ok(match kind {
             "BoolProperty" => Value::Bool(c.u8()? != 0),
             "ByteProperty" => Value::Int(i64::from(c.u8()?)),
@@ -381,14 +397,14 @@ impl<'p, 'a> Walk<'p, 'a> {
             }
             "StrProperty" => {
                 let text = c.fstring()?;
-                self.text(&text)?
+                self.text(text)?
             }
             "Utf8StrProperty" | "AnsiStrProperty" | "VerseStringProperty" => {
                 let text = String::from_utf8_lossy(c.elements(1)?.1);
-                self.text(&text)?
+                self.text(text)?
             }
             "TextProperty" => match text(c, self.package.versions)? {
-                Some(source) => self.text(&source)?,
+                Some(source) => self.text(source)?,
                 None => self.passed(c, 0, kind)?,
             },
             "SoftObjectProperty" | "SoftClassProperty" => self.soft(c)?,
@@ -418,7 +434,7 @@ impl<'p, 'a> Walk<'p, 'a> {
         })
     }
 
-    fn passed(&mut self, c: &mut Cursor, bytes: usize, kind: &'p str) -> Result<Value<'p>, Refused> {
+    fn passed(&mut self, c: &mut Cursor<'p>, bytes: usize, kind: &'p str) -> Result<Value<'p>, Refused> {
         c.skip(bytes)?;
         Ok(Value::Unread(kind.into()))
     }

@@ -3,7 +3,7 @@
 
 use urtext_cursor::Refused;
 use urtext_trees::Reference;
-use urtext_unity_fixtures::{MadeClip, MadeCurve};
+use urtext_unity_fixtures::{clip, clip_apart, MadeClip, MadeCurve};
 
 use super::with;
 use crate::{AnimationClip, At, Clip, Data, EulerOrder, Event, Moves, Player, Pose, Property, Skeleton};
@@ -36,12 +36,6 @@ fn transforms(count: u32) -> impl Iterator<Item = [u32; 5]> {
     (0..count).flat_map(|bone| [2, 1, 3].map(|property| [bone + 1, property, 4, 0, 0]))
 }
 
-// The clip `name` of those that ACL made, and what ACL decodes from its transforms or its floats: a time, then all numbers.
-fn acl(name: &str) -> (clips::Clip<'static>, Vec<Vec<f32>>) {
-    let at = clips::clips(clips::MADE).iter().position(|clip| clip.name == name).expect("made");
-    (clips::clips(clips::MADE).swap_remove(at), clips::poses(clips::MADE_POSES).nth(at).expect("as many as clips"))
-}
-
 fn joined(first: &[u8], second: &[u8]) -> Vec<u8> {
     let mut all = first.to_vec();
     all.resize(all.len().next_multiple_of(16), 0);
@@ -56,7 +50,7 @@ fn streamed() -> MadeClip {
 
 #[test]
 fn a_clip_has_the_numbers_of_acl_then_the_streamed_the_dense_and_the_constant_ones() {
-    let ((bones, moved), (curves, valued)) = (acl("one segment"), acl("one float"));
+    let ((bones, moved), (curves, valued)) = (clip("one segment"), clip("one float"));
     let (tracks, floats) = ((moved[0].len() as u32 - 1) / 10, valued[0].len() as u32 - 1);
     let mut made = MadeClip { acl: (joined(bones.transforms, curves.floats), vec![], tracks * 10 + floats), dense: (vec![0.0, 10.0, 2.0, 20.0], 2), constant: vec![4.0], ..streamed() };
     made.bindings = transforms(tracks).chain((0..floats + 5).map(|n| [0, n, 23, 22, 0])).collect();
@@ -93,7 +87,7 @@ fn a_clip_plays_backwards_and_after_another_as_it_plays_alone() {
 
 #[test]
 fn a_sample_is_one_moment_of_every_part() {
-    let (bones, _) = acl("one segment");
+    let (bones, _) = clip("one segment");
     let tracks = 9;
     let made = |start| MadeClip { acl: (bones.transforms.to_vec(), vec![], tracks * 10), bindings: transforms(tracks).chain(streamed().bindings).collect(), span: (start, 1.0), ..streamed() };
     for (start, sample, time) in [(0.0, 1, 1.0 / MadeClip::RATE), (0.375, 0, 0.375), (0.0, 99, 1.0)] {
@@ -106,8 +100,7 @@ fn a_sample_is_one_moment_of_every_part() {
 
 #[test]
 fn samples_that_lie_apart_are_given_to_open_a_clip() {
-    let clip = clips::clips(clips::MADE).into_iter().find(|clip| !clip.database.is_empty() && !clip.bulk.is_empty()).expect("made");
-    let (_, moved) = acl(clip.name);
+    let (clip, moved) = clip_apart();
     let tracks = (moved[0].len() as u32 - 1) / 10;
     let made = MadeClip { acl: (clip.transforms.to_vec(), clip.database.to_vec(), tracks * 10), bindings: transforms(tracks).collect(), span: (0.0, 100.0), stream: (16, clip.bulk.len() as u32, "CAB-1.resS"), ..MadeClip::default() };
     played(&made, clip.bulk, |read, opened| {
@@ -121,7 +114,7 @@ fn samples_that_lie_apart_are_given_to_open_a_clip() {
 
 #[test]
 fn a_pose_moves_the_joints_that_the_paths_of_the_tracks_name() {
-    let (bones, moved) = acl("one segment");
+    let (bones, moved) = clip("one segment");
     let tracks = (moved[0].len() as u32 - 1) / 10;
     let mut made = MadeClip { acl: (bones.transforms.to_vec(), vec![], tracks * 10), constant: vec![0.0, 0.0, 3.0, 4.0, 90.0, 0.0, 0.0, 7.0, 8.0, 9.0, 0.5], ..MadeClip::default() };
     made.bindings = transforms(tracks).chain([[path("Hat"), 2, 4, 0, 0], [path("Hat/Pin"), 4, 4, 4, 0], [path("Hat/Pin"), 1, 4, 0, 0], [path("Hat"), 20, 137, 20, 0]]).collect();
@@ -215,13 +208,26 @@ fn a_curve_repeats_only_where_it_says_so() {
     let first = |modes, times: [f32; 4]| played(&made(modes), &[], |_, opened| times.map(|time| Player::default().values(opened, At::Seconds(time))[0]));
     assert_eq!(first([2, 2, 4], [0.0, 0.25, 0.5, 0.625]), [0.0, 0.0, 1.0, 1.0]);
     assert_eq!(first([1, 1, 4], [0.125, 0.25, 0.5, 0.625]), [0.5, 0.0, 1.0, 0.5]);
-    assert_eq!(refused(&made([0, 2, 4])), Refused::unsupported("an animation curve that goes back and forth"));
+    for made in [made([0, 2, 4]), MadeClip { wrap: 4, ..made([2, 2, 4]) }] {
+        assert_eq!(refused(&made), Refused::unsupported("an animation that goes back and forth"));
+    }
+}
+
+#[test]
+fn a_clip_whose_tracks_were_changed_is_refused() {
+    for made in [streamed(), MadeClip { legacy: true, curves: vec![(5, curve(vec![(0.0, vec![0.0; 3], 0, vec![0.0; 2])]))], ..MadeClip::default() }] {
+        read(&made, |clip| {
+            let mut clip = clip.expect("reads");
+            clip.tracks.pop();
+            assert_eq!(clip.clip(&[]).err(), Some(Refused::Malformed("an animation's tracks")));
+        });
+    }
 }
 
 #[test]
 fn an_additive_clip_has_what_it_was_made_against() {
     let made = |reference| MadeClip { reference, loops: true, ..streamed() };
-    read(&made(vec![1.0, 2.0]), |clip| assert_eq!(clip.map(|clip| (clip.reference, clip.repeats)), Ok((vec![1.0, 2.0], true))));
+    read(&made(vec![1.0, 2.0]), |clip| assert_eq!(clip.map(|clip| (clip.additive_base, clip.repeats)), Ok((vec![1.0, 2.0], true))));
     assert_eq!(refused(&made(vec![1.0])), Refused::Malformed("m_ValueArrayReferencePose"));
 }
 
@@ -272,7 +278,7 @@ fn a_clip_whose_parts_do_not_agree_is_refused() {
     for span in [(1.0, 0.0), (0.0, f32::NAN), (0.0, 1e9)] {
         assert_eq!(refused(&MadeClip { span, ..streamed() }), Refused::Malformed("an animation's samples"));
     }
-    let standing = acl("standing");
+    let standing = clip("standing");
     let tracks = (standing.1[0].len() as u32 - 1) / 10;
     let standing = MadeClip { acl: (standing.0.transforms.to_vec(), vec![], tracks * 10), bindings: transforms(tracks).collect(), ..MadeClip::default() };
     assert_eq!(refused(&standing), Refused::unsupported("an animation that leaves out what is as in its skeleton"));

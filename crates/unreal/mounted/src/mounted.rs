@@ -7,14 +7,13 @@ use std::fmt;
 use std::hash::{BuildHasher, Hasher};
 use std::sync::OnceLock;
 use urtext_cursor::Refused;
-use urtext_iostore::{ChunkId, ChunkKind, PackageId};
-use urtext_names::{game_parts, one_name, package_stem};
+use urtext_ids::{ChunkId, ChunkKind, PackageId};
+use urtext_names::{game_parts, one_name, package_stem, OBJECTS};
 
-use crate::archive::{Archive, Layer, Shelf};
-use crate::reader::{Member, Ranged, Reader};
+use crate::archive::{Archive, Layer, Shelved};
+use crate::reader::{Member, Reader};
 
 const PART: usize = 64;
-const UNLISTED: Refused = Refused::Malformed("a file number");
 
 /// Paks and IoStore containers mounted over each other, with the sources they are read from.
 ///
@@ -60,12 +59,10 @@ impl<S: ReadAt> Mounted<S> {
     pub fn mount(&mut self, archive: Archive<S>) {
         let Some(layer) = archive.layer() else { return };
         self.named = OnceLock::new();
-        if let Layer::Pak(_, pak) = &layer {
-            for path in pak.deleted() {
-                let hash = hash(&self.hasher, path);
-                if let Ok(held) = self.files.find_entry(spread(hash), |held| held.is(hash, path, &self.layers)) {
-                    held.remove();
-                }
+        for path in layer.deleted() {
+            let hash = hash(&self.hasher, path);
+            if let Ok(held) = self.files.find_entry(spread(hash), |held| held.is(hash, path, &self.layers)) {
+                held.remove();
             }
         }
         self.over(layer);
@@ -162,29 +159,26 @@ impl<S: ReadAt> Mounted<S> {
     }
 
     fn objects(&self, layer: &Layer<S>, number: u32, n: usize, stem: &str) -> Option<(u32, u64)> {
-        let whole = |path: &str| path.strip_suffix(".uexp") == Some(stem);
+        let whole = |path: &str| path.split_at_checked(stem.len()).is_some_and(|(of, end)| one_name(of, stem) && one_name(end, OBJECTS));
         // An index lists a folder's files by name, so the two files of a package are usually next to each other.
         if let Some(beside) = [n + 1, n.wrapping_sub(1)].into_iter().find(|&beside| whole(layer.path(beside))) {
             return Some((number, layer.place(beside)?));
         }
         let place = |held: &Held| Some((held.layer, self.layers[held.layer as usize].place(held.file as usize)?));
-        self.held(&format!("{stem}.uexp")).and_then(place).or_else(|| Some((number, layer.place(n)?)))
+        self.held(&format!("{stem}{OBJECTS}")).and_then(place).or_else(|| Some((number, layer.place(n)?)))
     }
 
     /// Returns the id of the chunk that holds the file at `path`, or `None` if a pak holds it or nothing does.
     pub fn chunk_of(&self, path: &str) -> Option<ChunkId> {
         let held = self.held(path)?;
-        match &self.layers[held.layer as usize] {
-            Layer::Pak(..) => None,
-            Layer::Container(shelf) => shelf.container.file(held.file as usize).map(|chunk| chunk.id()),
-        }
+        self.layers[held.layer as usize].chunk_id(held.file as usize)
     }
 
     /// Reads the whole file at `path` into `out`, replacing its content. Returns `false` if there is no such file.
     /// `out` is left empty then, and if this fails.
     pub fn read(&self, path: &str, reader: &mut Reader, out: &mut Vec<u8>) -> Result<bool, Refused> {
         let read = match self.held(path) {
-            Some(held) => self.fill(held, reader, out).map(|()| true),
+            Some(held) => self.layers[held.layer as usize].read(held.file as usize, reader, out).map(|()| true),
             None => Ok(false),
         };
         // A successful read writes over what `out` held, as clearing it first would cost as much again.
@@ -194,18 +188,11 @@ impl<S: ReadAt> Mounted<S> {
         read
     }
 
-    fn fill(&self, held: &Held, reader: &mut Reader, out: &mut Vec<u8>) -> Result<(), Refused> {
-        match &self.layers[held.layer as usize] {
-            Layer::Pak(source, pak) => reader.paks.read(pak, source, &pak.entry(held.file as usize)?, out),
-            Layer::Container(shelf) => reader.containers.read(&shelf.parts, shelf.container.file(held.file as usize).ok_or(UNLISTED)?, out),
-        }
-    }
-
     /// Reads the whole chunk `id` into `out`, from the last mounted container that holds it. Returns `false` if none
     /// does. `out` is left empty then, and if this fails. A chunk needs no path to be found so.
     pub fn chunk(&self, id: &ChunkId, reader: &mut Reader, out: &mut Vec<u8>) -> Result<bool, Refused> {
         let read = match self.holding(id) {
-            Some(shelf) => reader.containers.read(&shelf.parts, shelf.container.find(id).ok_or(UNLISTED)?, out).map(|()| true),
+            Some(chunk) => chunk.read(reader, out).map(|()| true),
             None => Ok(false),
         };
         if read != Ok(true) {
@@ -219,30 +206,22 @@ impl<S: ReadAt> Mounted<S> {
     ///
     /// Returns `None` if no container holds the package, or if its container does not list it, as in Unreal 4.
     pub fn imported(&self, package: PackageId, reader: &mut Reader) -> Result<Option<Vec<PackageId>>, Refused> {
-        let Some(shelf) = self.holding(&ChunkId::new(package.0, 0, ChunkKind::Package)) else { return Ok(None) };
-        shelf.header(reader)?.map_or(Ok(None), |header| header.imported(package))
+        let Some(chunk) = self.holding(&ChunkId::new(package.0, 0, ChunkKind::Package)) else { return Ok(None) };
+        chunk.header(reader)?.map_or(Ok(None), |header| header.imported(package))
     }
 
-    fn holding(&self, id: &ChunkId) -> Option<&Shelf<S>> {
-        self.layers.iter().rev().find_map(|layer| match layer {
-            Layer::Container(shelf) => shelf.container.find(id).map(|_| shelf),
-            Layer::Pak(..) => None,
-        })
+    fn holding(&self, id: &ChunkId) -> Option<Shelved<'_, S>> {
+        self.layers.iter().rev().find_map(|layer| layer.find(id))
     }
 
     /// Returns the chunk that [`Mounted::chunk`] finds, to be read by range, or `None` if no container holds it.
     pub fn chunk_member<'a>(&'a self, id: &ChunkId, reader: &'a mut Reader) -> Option<Member<'a, S>> {
-        let shelf = self.holding(id)?;
-        Some(Member(Ranged::Container(urtext_iostore::Member::new(&mut reader.containers, &shelf.parts, shelf.container.find(id)?))))
+        self.holding(id).map(|chunk| chunk.member(reader))
     }
 
     /// Returns the file at `path`, to be read by range, or `None` if there is no such file.
     pub fn member<'a>(&'a self, path: &str, reader: &'a mut Reader) -> Result<Option<Member<'a, S>>, Refused> {
-        let Some(held) = self.held(path) else { return Ok(None) };
-        Ok(Some(Member(match &self.layers[held.layer as usize] {
-            Layer::Pak(source, pak) => Ranged::Pak(urtext_pak::Member::new(&mut reader.paks, pak, source, pak.entry(held.file as usize)?)),
-            Layer::Container(shelf) => Ranged::Container(urtext_iostore::Member::new(&mut reader.containers, &shelf.parts, shelf.container.file(held.file as usize).ok_or(UNLISTED)?)),
-        })))
+        self.held(path).map(|held| self.layers[held.layer as usize].member(held.file as usize, reader)).transpose()
     }
 
     fn held(&self, path: &str) -> Option<&Held> {

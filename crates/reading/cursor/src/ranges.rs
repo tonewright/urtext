@@ -3,7 +3,7 @@
 
 use read_at::ReadAt;
 
-use crate::Refused;
+use crate::{room, Refused};
 
 /// A file that can be read a part at a time, such as an entry of a pak or bytes in memory.
 pub trait Ranges {
@@ -28,7 +28,8 @@ impl<S: ReadAt + ?Sized> Ranges for &S {
 
     fn range(&mut self, from: u64, len: usize, out: &mut Vec<u8>) -> Result<(), Refused> {
         from.checked_add(len as u64).filter(|&end| end <= ReadAt::len(*self)).ok_or(Refused::Short)?;
-        out.resize(len, 0);
+        out.truncate(len);
+        room(out, len)?;
         Ok(self.read_at(from, out)?)
     }
 }

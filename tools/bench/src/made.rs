@@ -6,9 +6,11 @@ use std::time::Instant;
 
 use bc7prep::{Decoder, Header as Rearranged, MODES};
 use crunch_fixtures::Packed;
-use urtext_packages::{Departures, Header, Package, Texture};
-use urtext_pak::{All, Extractor, Keys, Pak};
+use urtext_pak::{Extractor, Pak, PakDepartures};
+use urtext_unreal::{All, Departures, Header, Keys, Package, Texture};
 use urtext_unreal_fixtures::{header_len, package, pak, texture, Bulk, Export, File, KEY};
+
+use crate::{median, passed};
 
 const PASSES: usize = 15;
 const FILES: usize = 50_000;
@@ -21,19 +23,19 @@ pub fn measure() {
     let paths = (0..FILES).map(|n| File { path: Box::leak(format!("Game/Made/F{:03}/T_{n}.uasset", n % 500).into_boxed_str()), data: vec![0; 16], compressed: false, encrypted: None });
     let index = pak(&paths.collect::<Vec<File>>(), false, Some(&KEY)).bytes;
     let keys: Keys = [KEY].into_iter().collect();
-    row(&format!("open an encrypted pak of {FILES} files"), || Pak::open(&index, &keys, urtext_pak::PakDepartures::STOCK, &All).expect("opens").paths().count());
+    row(&format!("open an encrypted pak of {FILES} files"), || Pak::open(&index, &keys, PakDepartures::STOCK, &All).expect("opens").paths().count());
 
     let sealed = pak(&[File { path: "Game/large.ubulk", data: noise(LARGE), compressed: false, encrypted: Some(0) }], false, Some(&KEY)).bytes;
-    let (held, mut extractor, mut out) = (Pak::open(&sealed, &keys, urtext_pak::PakDepartures::STOCK, &All).expect("opens"), Extractor::default(), Vec::new());
+    let (held, mut extractor, mut out) = (Pak::open(&sealed, &keys, PakDepartures::STOCK, &All).expect("opens"), Extractor::default(), Vec::new());
     let entry = held.entry(0).expect("an entry");
-    rate("read an encrypted file", LARGE, || extractor.read(&held, &sealed, &entry, &mut out).expect("reads"));
+    rate("read an encrypted file", LARGE, || extractor.read(&sealed, &entry, &mut out).expect("reads"));
 
     let (header, payload) = rearranged();
     let (mut decoder, mut blocks) = (Decoder::default(), Vec::new());
     rate("undo BC7Prep on a mip", header.blocks() * 16, || decoder.decode(&header, &payload, &mut blocks).expect("decodes"));
 
     let packed = Packed::patterned(2048, 2048, true, 1).bytes();
-    rate("unpack a texture packed by Crunch", 2048 * 2048, || crunch::Texture::open(&packed).expect("opens").level(0, &mut blocks).expect("is there").expect("unpacks"));
+    rate("unpack a texture packed by Crunch", 2048 * 2048, || crunch::Texture::open(&packed).expect("opens").level(0, &mut blocks).expect("unpacks"));
 
     let data = texture(false, None, &[(64, Bulk::Inline(vec![0; 4096]))], false, header_len(1));
     let (uasset, uexp) = package(&[Export { class: -1, outer: 0, name: "T_Skin", flags: 0, data }], 1, 522, None);
@@ -66,22 +68,19 @@ fn noise(len: usize) -> Vec<u8> {
     (0..len.div_ceil(8)).flat_map(|_| next().to_le_bytes()).take(len).collect()
 }
 
-fn median<T>(mut work: impl FnMut() -> T) -> f64 {
-    let mut times: Vec<f64> = (0..PASSES)
-        .map(|_| {
-            let from = Instant::now();
-            black_box(work());
-            from.elapsed().as_secs_f64() * 1e3
-        })
-        .collect();
-    times.sort_by(f64::total_cmp);
-    times[PASSES / 2]
+fn timed<T>(mut work: impl FnMut() -> T) -> f64 {
+    let each = |_| {
+        let from = Instant::now();
+        black_box(work());
+        passed(from)
+    };
+    median(&mut (0..PASSES).map(each).collect::<Vec<f64>>())
 }
 
 fn row<T>(work: &str, does: impl FnMut() -> T) {
-    println!("{work:<52} {:>8.2} ms", median(does));
+    println!("{work:<52} {:>8.2} ms", timed(does));
 }
 
 fn rate<T>(work: &str, bytes: usize, does: impl FnMut() -> T) {
-    println!("{work:<52} {:>8.2} GB/s", bytes as f64 / 1e6 / median(does));
+    println!("{work:<52} {:>8.2} GB/s", bytes as f64 / 1e6 / timed(does));
 }

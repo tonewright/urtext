@@ -45,7 +45,7 @@ read-at = { path = "crates/base/read-at" }
 given = { path = "tools/given" }
 urtext-archive = { path = "crates/unity/archive" }
 urtext-assets = { path = "crates/unity/assets" }
-urtext-block-fixtures = { path = "crates/reading/block-fixtures" }
+urtext-fixtures = { path = "crates/reading/fixtures" }
 urtext-blocks = { path = "crates/reading/blocks" }
 urtext-cursor = { path = "crates/reading/cursor" }
 urtext-fields = { path = "crates/unreal/fields" }
@@ -56,9 +56,11 @@ urtext-mappings = { path = "crates/unreal/mappings" }
 urtext-mounted = { path = "crates/unreal/mounted" }
 urtext-motion = { path = "crates/reading/motion" }
 urtext-names = { path = "crates/unreal/names" }
+urtext-classes = { path = "crates/unreal/classes" }
 urtext-packages = { path = "crates/unreal/packages" }
 urtext-pak = { path = "crates/unreal/pak" }
 urtext-scrambled = { path = "crates/unity/scrambled" }
+urtext-sealed = { path = "crates/unity/sealed" }
 urtext-serialized = { path = "crates/unity/serialized" }
 urtext-shaders = { path = "crates/unreal/shaders" }
 urtext-trees = { path = "crates/unity/trees" }

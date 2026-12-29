@@ -57,7 +57,7 @@ fn a_mermaid_match_longer_than_it_is_far_is_refused_nearer_than_eight_bytes_as_i
         assert_eq!(decoded(&made.block(), made.size).is_ok(), taken, "{literals} literals after the last command");
     }
     let far = Mermaid { halves: [vec![Step::Far(1, 8)], vec![]], ..short(false) };
-    assert_eq!(decoded(&far.block(), 220), Err(Corrupt("LZ offsets")));
+    assert_eq!(decoded(&far.block(), 220), Err(Refused::Corrupt("LZ offsets")));
 }
 
 #[test]
@@ -72,6 +72,6 @@ fn a_mermaid_distance_past_twelve_million_bytes_takes_a_fourth_byte() {
     // The header of a block's only quantum says that a new window begins there.
     src[last] &= 0x7f;
     let mut out = vec![9; begin + 280];
-    assert_eq!(Decoder::default().decode(&src, &mut out), Ok(begin + 280));
+    assert_eq!(Decoder::default().decode(&src, &mut out), Ok(()));
     assert_eq!(out[begin..], [1; 280]);
 }

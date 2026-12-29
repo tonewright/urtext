@@ -4,7 +4,7 @@
 use std::fmt;
 use std::fs::File;
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use crate::ReadAt;
@@ -48,7 +48,7 @@ impl OnDisk {
 
     /// Returns the file at `path`, of `len` bytes, without opening it. A read opens it and leaves it open in `handles`, where only
     /// this `OnDisk` finds it again, so keep it for the next read. Give all files of a game the same `handles`.
-    pub fn closed(path: PathBuf, len: u64, handles: &Arc<Handles>) -> OnDisk {
+    pub fn closed(path: &Path, len: u64, handles: &Arc<Handles>) -> OnDisk {
         OnDisk { path: path.into(), len, handles: handles.clone() }
     }
 }
@@ -130,7 +130,7 @@ mod tests {
         let at = Path::new(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml");
         let bytes = std::fs::read(&at).unwrap();
         let disk = OnDisk::open(&at).unwrap();
-        let [none, few] = [0, 2].map(|most| OnDisk::closed(at.clone(), bytes.len() as u64, &Handles::at_most(most)));
+        let [none, few] = [0, 2].map(|most| OnDisk::closed(&at, bytes.len() as u64, &Handles::at_most(most)));
         let sources: [&dyn ReadAt; 4] = [&bytes, &disk, &none, &few];
         for source in sources {
             assert_eq!(source.len(), bytes.len() as u64);
@@ -153,7 +153,7 @@ mod tests {
     fn files_share_the_handles_that_were_used_last() {
         let at = Path::new(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml");
         let handles = Handles::at_most(2);
-        let files = [(); 3].map(|()| OnDisk::closed(at.clone(), 16, &handles));
+        let files = [(); 3].map(|()| OnDisk::closed(&at, 16, &handles));
         let open = || [0, 1, 2].map(|n| handles.idle().iter().filter(|(of, _)| Arc::ptr_eq(of, &files[n].path)).count());
         let mut seen = vec![open()];
         for n in [0, 0, 1, 0, 2] {

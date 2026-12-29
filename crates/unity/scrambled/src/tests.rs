@@ -1,13 +1,11 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use std::sync::Mutex;
-
 use read_at::ReadAt;
-use urtext_archive::{Contents, Unpacker};
+use urtext_archive::Unpacker;
 use urtext_blocks::Codec;
 use urtext_cursor::{Ranges, Refused};
-use urtext_unity_fixtures::{patterned, scrambled, tables, Archive, Packing};
+use urtext_unity_fixtures::{patterned, scrambled, tables, Archive, Packing, Recorded};
 
 use crate::{list, NotTables, ScrambleTables};
 
@@ -45,9 +43,8 @@ fn every_file_of_the_archives_in_a_file_reads_back() {
     let mut unpacker = Unpacker::default();
     for (archive, made) in archives.iter().zip(&all) {
         assert_eq!(archive.entries().map(|entry| (entry.path(), entry.is_serialized())).collect::<Vec<_>>(), made.files.iter().map(|file| (file.0, !file.0.contains('.'))).collect::<Vec<_>>());
-        let mut contents = Contents::new(archive, &source, &mut unpacker);
         for (path, want) in &made.files {
-            let mut member = contents.member(archive.find(path).expect("holds it"));
+            let mut member = archive.find(path).expect("holds it").open(&source, &mut unpacker);
             // The second part leaves a block behind, which the next archive must not be read from.
             for part in [0..want.len(), 1..5] {
                 member.range(part.start as u64, part.len(), &mut out).expect("reads");
@@ -111,27 +108,16 @@ fn a_damaged_block_is_refused() {
     let source = &bytes[..];
     let archives = archives(&source, Some(&held())).expect("reads");
     let entry = archives[0].find("CAB-1.resS").expect("holds it");
-    assert_eq!(Contents::new(&archives[0], &source, &mut Unpacker::default()).member(entry).range(890, 10, &mut Vec::new()), Err(Refused::Corrupt));
+    assert_eq!(entry.open(&source, &mut Unpacker::default()).range(890, 10, &mut Vec::new()), Err(Refused::Corrupt));
 }
 
 #[test]
 fn a_source_is_read_forward() {
-    struct Placed(Vec<u8>, Mutex<Vec<u64>>);
-    impl ReadAt for Placed {
-        fn read_at(&self, offset: u64, out: &mut [u8]) -> std::io::Result<()> {
-            self.1.lock().expect("is whole").push(offset);
-            self.0.read_at(offset, out)
-        }
-
-        fn len(&self) -> u64 {
-            self.0.len() as u64
-        }
-    }
-    let source = Placed(scrambled(&made(Packing::Lz4)).repeat(3), Mutex::default());
+    let source = Recorded::new(scrambled(&made(Packing::Lz4)).repeat(3));
     list::archives(&source, Some(&held()), &mut Unpacker::default(), &mut |archive, unpacker| {
         let entry = archive.entries().next().expect("holds one");
-        Contents::new(&archive, &source, unpacker).member(entry).range(0, 1, &mut Vec::new())
+        entry.open(&source, unpacker).range(0, 1, &mut Vec::new())
     }).expect("reads");
-    let places = source.1.into_inner().expect("is whole");
+    let places: Vec<u64> = source.reads().iter().map(|read| read.0).collect();
     assert!(places.len() > 6 && places.is_sorted(), "{places:?}");
 }

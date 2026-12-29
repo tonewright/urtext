@@ -2,11 +2,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use read_at::ReadAt;
-use urtext_unity_fixtures::{scene, transform, Archive, MadeMesh, Serialized, MODEL};
+use urtext_unity_fixtures::{scene, transform, Archive, MadeMesh, Serialized, MODEL, Recorded};
 
-use super::Counted;
 use crate::assets::Data;
-use crate::{FileId, Game, Indexer, Mesh, Opened, Reference, Refused, Skeleton, Trees, Wanted, Worker};
+use crate::{FileId, Game, Indexer, Mesh, Opened, Reference, Refused, Skeleton, Rig, Trees, Wanted, Worker};
 
 type Joints = [(i64, &'static str, i64)];
 type Read = (Skeleton, Vec<Option<u32>>);
@@ -33,7 +32,7 @@ fn bone(file: i32, id: i64) -> Option<Reference> {
 fn skeleton(files: Vec<(&str, Vec<u8>)>, bones: &[Option<Reference>]) -> Result<Read, Refused> {
     let (game, mut worker) = (game(files), Worker::default());
     let from = first(&game, &mut worker);
-    game.skeleton(&from, bones, &mut worker)
+    game.skeleton(&from, bones, &mut worker).map(|Rig { skeleton, joints }| (skeleton, joints))
 }
 
 fn alone(joints: &Joints, bones: &[Option<Reference>]) -> Result<Read, Refused> {
@@ -67,13 +66,13 @@ fn many_bones_that_are_missing_cost_one_search() {
     let copies = 20;
     let level = Serialized { externals: vec!["shared"], ..scene(&HATTER) }.bytes();
     let shared = Archive::of(vec![("shared", scene(&HATTER).bytes())]).bytes();
-    let sources: Vec<_> = [("level0", &level)].into_iter().chain((0..copies).map(|_| ("shared.bundle", &shared))).map(|(name, bytes)| (name, Counted::new(bytes))).collect();
+    let sources: Vec<_> = [("level0", &level)].into_iter().chain((0..copies).map(|_| ("shared.bundle", &shared))).map(|(name, bytes)| (name, Recorded::new(bytes))).collect();
     let game = game(sources.iter().map(|(name, source)| (*name, source)).collect());
-    let reads = || sources.iter().map(|(_, source)| source.reads()).sum::<usize>();
+    let reads = || sources.iter().map(|(_, source)| source.reads().len()).sum::<usize>();
     let from = first(&game, &mut Worker::default());
     let cost = |bones: usize| {
         let before = reads();
-        let (_, joints) = game.skeleton(&from, &vec![bone(1, 77); bones], &mut Worker::default()).expect("reads");
+        let Rig { joints, .. } = game.skeleton(&from, &vec![bone(1, 77); bones], &mut Worker::default()).expect("reads");
         assert_eq!(joints, vec![None; bones]);
         reads() - before
     };
@@ -88,13 +87,13 @@ fn a_file_is_opened_only_if_no_other_of_its_name_holds_the_bone() {
     // Those that were listed last are looked in first. More have the name than are ever tried.
     let names = ["shared"; 80];
     let files = [&hatter; 78].into_iter().chain([&cane, &hatter]);
-    let sources: Vec<_> = [("level0", &level)].into_iter().chain(names.into_iter().zip(files)).map(|(name, bytes)| (name, Counted::new(bytes))).collect();
+    let sources: Vec<_> = [("level0", &level)].into_iter().chain(names.into_iter().zip(files)).map(|(name, bytes)| (name, Recorded::new(bytes))).collect();
     let game = game(sources.iter().map(|(name, source)| (*name, source)).collect());
     let mut worker = Worker::default();
     let from = first(&game, &mut worker);
-    let indexed = sources.iter().map(|(_, source)| source.reads()).collect::<Vec<_>>();
-    let touched = || sources.iter().zip(&indexed).skip(1).filter(|((_, source), before)| source.reads() > **before).count();
-    let read = |bones: &[Option<Reference>], worker: &mut Worker| game.skeleton(&from, bones, worker).map(|(read, joints)| (read.joints().len(), joints));
+    let indexed = sources.iter().map(|(_, source)| source.reads().len()).collect::<Vec<_>>();
+    let touched = || sources.iter().zip(&indexed).skip(1).filter(|((_, source), before)| source.reads().len() > **before).count();
+    let read = |bones: &[Option<Reference>], worker: &mut Worker| game.skeleton(&from, bones, worker).map(|rig| (rig.skeleton.joints().len(), rig.joints));
     assert_eq!(read(&[bone(1, 3), bone(1, 5)], &mut worker), Ok((4, vec![Some(1), Some(3)])));
     assert_eq!(touched(), 1);
     assert_eq!(read(&[bone(1, 3), bone(1, 20)], &mut worker), Ok((3, vec![Some(1), Some(2)])));
@@ -126,7 +125,7 @@ fn a_skeleton_that_takes_too_much_decoding_is_refused() {
     let half = bytes.len() / 2;
     let game = game(vec![("a.bundle", Archive { block: half + 1, ..Archive::of(vec![("CAB-1", bytes)]) }.bytes())]);
     let from = first(&game, &mut Worker::default());
-    let read = |most| game.skeleton_within(most, &from, &[bone(0, 50)], &mut Worker::default()).map(|(read, _)| read.joints().len());
+    let read = |most| game.skeleton_within(most, &from, &[bone(0, 50)], &mut Worker::default()).map(|rig| rig.skeleton.joints().len());
     assert_eq!(read(4 * half as u64), Ok(50));
     assert_eq!(read(half as u64 / 2), Err(Refused::unsupported("a skeleton in packed blocks of more than 1 GB")));
 }

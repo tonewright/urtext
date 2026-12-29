@@ -25,8 +25,9 @@ fn main() -> Result<(), Box<dyn Error>> {
     }
     let (mut files, mut worker) = (Vec::new(), Worker::default());
     for path in std::env::args().skip(1) {
-        let disk = OnDisk::open(Path::new(&path))?;
-        let page = indexer.page(&path, &disk, &mut worker)?;
+        let path = Path::new(&path);
+        let (disk, name) = (OnDisk::open(path)?, path.file_name().ok_or("name files")?);
+        let page = indexer.page(&name.to_string_lossy(), &disk, &mut worker)?;
         files.push((disk, page));
     }
     let game = indexer.game(files)?;
@@ -56,7 +57,7 @@ fn model(game: &Game<OnDisk>, asset: &Asset, worker: &mut Worker) -> Result<Stri
     let vertices = mesh.vertices(game.fetch(&target.file, &mesh.data, worker, &mut bytes)?)?;
     let indices: usize = mesh.sections.iter().map(|section| section.count as usize).sum();
 
-    let (skeleton, _) = game.skeleton(&file, &renderer.bones, worker)?;
+    let skeleton = game.skeleton(&file, &renderer.bones, worker)?.skeleton;
     let found = skeleton.joints_of(&mesh.bone_hashes).iter().flatten().count();
     Ok(format!("{name}: {}, {} vertices, {indices} indices in {} sections, {found} of {} bones in {} joints", mesh.name, vertices.count(), mesh.sections.len(), mesh.bone_hashes.len(), skeleton.joints().len()))
 }

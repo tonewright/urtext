@@ -7,7 +7,7 @@
 
 mod chunk;
 
-pub use chunk::{ChunkId, ChunkKind};
+pub use chunk::{ChunkId, ChunkKind, Numbering};
 
 /// The number by which a container knows a package: the [hash](hashed) of the name the game gives it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]

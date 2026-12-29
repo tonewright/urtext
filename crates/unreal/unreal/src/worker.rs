@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use std::fmt;
-use urtext_packages::Unprep;
+use urtext_classes::Unprep;
 
 use urtext_mounted::Reader;
 

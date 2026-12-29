@@ -65,7 +65,7 @@ impl FromStr for ScrambleTables {
     /// Parses the bytes that [`ScrambleTables::new`] takes from hexadecimal digits. Spaces and line breaks are ignored.
     fn from_str(text: &str) -> Result<ScrambleTables, NotTables> {
         let digits: String = text.split_whitespace().collect();
-        ScrambleTables::new(&unhex(&digits).and_then(|bytes| bytes.try_into().ok()).ok_or(NotTables)?)
+        ScrambleTables::new(&unhex(&digits).ok_or(NotTables)?)
     }
 }
 

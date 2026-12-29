@@ -22,7 +22,7 @@
 //!
 //! To read one file alone:
 //!
-//! 1. [`archives`](files::archives) opens the archives in it, and lists what each holds. [`Contents`](files::Contents) reads the files in one.
+//! 1. [`archives`](files::archives) opens the archives in it, and lists what each holds. [`Entry::open`](files::Entry::open) reads a file in one.
 //! 2. [`SerializedFile::read`](files::SerializedFile::read) reads what a file holds: its [objects](files::Object), by number.
 //! 3. [`SerializedFile::tree`](files::SerializedFile::tree) returns the [`Tree`] that says how objects of one [`Kind`] are stored. Many files lack
 //!    their trees, and [`Trees`] keeps those of the others.
@@ -45,9 +45,10 @@ mod worker;
 pub use game::{Game, Loaded, Target};
 pub use index::{Asset, Catalogue, FileId, Page, Wanted};
 pub use indexer::Indexer;
+pub use joints::Rig;
 pub use opened::Opened;
 pub use read_at::{Handles, OnDisk, ReadAt};
-pub use urtext_assets::{AnimationClip, GameObject, Material, Mesh, Shader, Skeleton, SkinnedRenderer, Texture, Transform};
+pub use urtext_assets::{AnimationClip, AssetBundle, GameObject, Material, Mesh, Shader, Skeleton, SkinnedRenderer, Texture, Transform};
 pub use urtext_cursor::Refused;
 pub use urtext_scrambled::{NotTables, ScrambleTables};
 pub use urtext_trees::{Array, Fields, Hash128, Items, Kind, NotLayouts, Reference, Struct, Supplied, Tree, Trees, Value};

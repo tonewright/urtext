@@ -17,7 +17,8 @@ pub(super) const TRANSFORM: usize = 10;
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct Built<'v> {
     acl: Acl<'v>,
-    pub(super) streamed: (&'v [[u8; 4]], usize),
+    pub(super) streamed: &'v [[u8; 4]],
+    pub(super) streamed_width: usize,
     pub(super) dense: Dense<'v>,
     pub(super) constant: &'v [[u8; 4]],
 }
@@ -49,7 +50,8 @@ impl<'v> Built<'v> {
         }
         let built = Built {
             acl: if clip.has("m_aclClip") { Acl::read(&Found::of(&clip.part("m_aclClip")?))? } else { Acl::default() },
-            streamed: (streamed.packed("data")?, streamed.number("curveCount")? as usize),
+            streamed: streamed.packed("data")?,
+            streamed_width: streamed.number("curveCount")? as usize,
             dense: Dense { samples: dense.packed("m_SampleArray")?, width: dense.number("m_CurveCount")? as usize, rate: dense.float("m_SampleRate")?, begin: dense.float("m_BeginTime")? },
             constant: constant.packed("data")?,
         };
@@ -65,7 +67,7 @@ impl<'v> Built<'v> {
 
     // The numbers of a sample.
     pub(super) fn width(&self) -> usize {
-        [self.streamed.1, self.dense.width, self.constant.len()].into_iter().fold(self.acl.width, usize::saturating_add)
+        [self.streamed_width, self.dense.width, self.constant.len()].into_iter().fold(self.acl.width, usize::saturating_add)
     }
 
     pub(super) fn packed<'a>(&'a self, tracks: &[Track], samples: &'a [u8]) -> Result<Packed<'a>, Refused> {
@@ -78,10 +80,7 @@ impl<'v> Built<'v> {
         if packed.transforms() * TRANSFORM + packed.values() != width || whole.count() != packed.transforms() {
             return Err(Refused::Malformed("m_aclClip"));
         }
-        if !packed.is_plain() {
-            return Err(Refused::unsupported("an animation that leaves out what is as in its skeleton"));
-        }
-        Ok(packed)
+        packed.with_plain_rest()
     }
 }
 

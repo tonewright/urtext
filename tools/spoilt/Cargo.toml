@@ -14,19 +14,16 @@ bc7prep.workspace = true
 crunch.workspace = true
 kraken.workspace = true
 urtext-blocks.workspace = true
-# Makes valid blocks, and holds the clips that ACL made.
-clips.workspace = true
+# Makes valid blocks.
 crunch-fixtures.workspace = true
 kraken-fixtures.workspace = true
 # The readers of Unreal's files.
 urtext-packages.workspace = true
 urtext-iostore.workspace = true
-urtext-mounted.workspace = true
 urtext-pak.workspace = true
-urtext-shaders.workspace = true
 urtext-unreal.workspace = true
 # Seals what a damaged saved page or tree holds.
-urtext-cursor.workspace = true
+urtext-sealed.workspace = true
 # The reader of Unity's files, and what makes them.
 urtext-unity.workspace = true
 urtext-unity-fixtures.workspace = true

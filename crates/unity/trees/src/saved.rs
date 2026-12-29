@@ -3,7 +3,8 @@
 
 use std::sync::Arc;
 
-use urtext_cursor::{sealed, unsealed, Cursor, Refused};
+use urtext_cursor::{Cursor, Refused};
+use urtext_sealed::{sealed, unsealed};
 
 use crate::tree::{Stored, Tree};
 use crate::{Kind, Trees};

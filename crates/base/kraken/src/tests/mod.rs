@@ -25,9 +25,9 @@ fn ground() -> Vec<u8> {
     (0..CHUNK).map(|n| (n % 251) as u8).collect()
 }
 
-fn decoded(src: &[u8], len: usize) -> Res<Vec<u8>> {
+fn decoded(src: &[u8], len: usize) -> Result<Vec<u8>, Refused> {
     let mut out = vec![0xc3; len + 64];
     let made = Decoder::default().decode(src, &mut out[..len]);
     assert!(out[len..].iter().all(|&byte| byte == 0xc3), "written past the end");
-    made.map(|made| out[..made].to_vec())
+    made.map(|()| out[..len].to_vec())
 }

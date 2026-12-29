@@ -35,10 +35,10 @@ impl Noise {
 }
 
 #[test]
-fn a_block_of_an_older_oodle_format_is_refused() {
+fn a_block_of_an_older_oodle_format_is_refused_by_its_number() {
     for codec in [0, 2, 5, 11, 13] {
         let src = kraken_fixtures::quantum_of(codec, &stream(3, &[0x41], 20));
-        assert_eq!(decoded(&src, 20), Err(Corrupt("block header, of no codec known,")));
+        assert_eq!(decoded(&src, 20), Err(Refused::Codec(codec)));
     }
 }
 
@@ -59,9 +59,7 @@ fn corrupt_and_random_blocks_decode_or_are_refused_without_panicking() {
     let mut run = |src: &[u8], len: usize| {
         out.clear();
         out.resize(len + 64, 0xc3);
-        if let Ok(made) = decoder.decode(src, &mut out[..len]) {
-            assert_eq!(made, len);
-        }
+        _ = decoder.decode(src, &mut out[..len]);
         assert!(out[len..].iter().all(|&byte| byte == 0xc3), "written past the end");
     };
     let mut noise = Noise(0x9E37_79B9_7F4A_7C15);

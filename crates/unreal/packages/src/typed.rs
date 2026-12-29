@@ -1,7 +1,8 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use crate::{Name, Header};
+use crate::header::Header;
+use crate::reference::Name;
 use std::borrow::Cow;
 use urtext_cursor::{Cursor, Refused};
 use urtext_mappings as mappings;

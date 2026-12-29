@@ -5,7 +5,8 @@ use std::fmt;
 use std::ops::Range;
 use std::sync::Arc;
 
-use urtext_cursor::{unsealed, Cursor, Refused};
+use urtext_cursor::{Cursor, Refused};
+use urtext_sealed::unsealed;
 use urtext_trees::{Missed, Trees};
 
 use super::Wanted;
@@ -158,13 +159,13 @@ impl Page {
     // Returns the number of the archive that holds `file`, and the files in it.
     pub(crate) fn holding(&self, file: usize) -> (usize, Range<usize>) {
         let end = |archive| self.archive(archive).1 as usize;
-        let archive = partition(self.archives(), |archive| end(archive) <= file);
+        let archive = urtext_cursor::partition(self.archives(), |archive| end(archive) <= file);
         (archive, archive.checked_sub(1).map_or(0, end)..end(archive))
     }
 
     // Returns the file that holds `asset`.
     pub(crate) fn file_of(&self, asset: usize) -> usize {
-        partition(self.files(), |file| self.file(file).1 as usize <= asset)
+        urtext_cursor::partition(self.files(), |file| self.file(file).1 as usize <= asset)
     }
 
     pub(crate) fn assets_of(&self, file: usize) -> Range<usize> {
@@ -200,15 +201,6 @@ impl Table {
     fn rows(self) -> usize {
         self.rows as usize
     }
-}
-
-fn partition(len: usize, before: impl Fn(usize) -> bool) -> usize {
-    let (mut from, mut to) = (0, len);
-    while from < to {
-        let middle = from + (to - from) / 2;
-        if before(middle) { from = middle + 1 } else { to = middle }
-    }
-    from
 }
 
 fn rise(mut ends: impl Iterator<Item = u32>, to: usize) -> bool {

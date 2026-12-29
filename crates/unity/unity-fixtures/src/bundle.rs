@@ -1,10 +1,11 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+use crate::out::Out;
 use crate::{Node, Serialized, Typed, OBJECT};
 
-/// The type tree of [`bundle`], class 142.
-pub const BUNDLE: [Node; 20] = [
+// The type tree of `bundle`, class 142.
+const BUNDLE: [Node; 20] = [
     Node::new(0, "AssetBundle", "Base", -1),
     Node::new(1, "string", "m_Name", -1),
     Node::new(2, "Array", "Array", -1).array().aligned(),
@@ -27,22 +28,11 @@ pub const BUNDLE: [Node; 20] = [
     Node::new(1, "int", "m_RuntimeCompatibility", 4),
 ];
 
-/// Returns an object stored by [`BUNDLE`], which gives each path to the object of a file and a number.
+/// Returns an asset bundle, which gives each path to the object of a file and a number.
 pub fn bundle(paths: &[(&str, i32, i64)]) -> Vec<u8> {
-    let mut bytes = Vec::new();
-    let text = |bytes: &mut Vec<u8>, text: &str| {
-        bytes.extend((text.len() as u32).to_le_bytes());
-        bytes.extend(text.bytes());
-        bytes.resize(bytes.len().next_multiple_of(4), 0);
-    };
-    text(&mut bytes, "hats.ab");
-    bytes.extend((paths.len() as u32).to_le_bytes());
-    for (path, file, id) in paths {
-        text(&mut bytes, path);
-        bytes.extend([[0; 8].as_slice(), &file.to_le_bytes(), &id.to_le_bytes()].concat());
-    }
-    bytes.extend(1u32.to_le_bytes());
-    bytes
+    let mut out = Out::default();
+    out.bytes("hats.ab").array(paths, |out, (path, file, id)| _ = out.bytes(path).word(0).word(0).put(file.to_le_bytes()).put(id.to_le_bytes())).word(1);
+    out.0
 }
 
 impl Serialized {

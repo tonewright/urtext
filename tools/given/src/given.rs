@@ -4,7 +4,7 @@
 use std::path::{Path, PathBuf};
 
 use crate::each;
-use urtext_unreal::assets::Frozen;
+use urtext_unreal::packages::Frozen;
 use urtext_unreal::{archives, is_archive, Departures, Game, Keys, Mappings, Mounted, OnDisk, PakDepartures, Refused};
 
 /// The help text of the options that [`Given::take`] reads.
@@ -123,7 +123,7 @@ impl Given {
 
     /// Returns whether the file at `path` is asked for.
     pub fn asks(&self, path: &str) -> bool {
-        self.under.is_empty() || stem(path).as_bytes().windows(self.under.len()).any(|held| held.eq_ignore_ascii_case(self.under.as_bytes()))
+        holds(path, &self.under)
     }
 
     /// Opens the paks and containers in the folders, with only the files asked for. Fails if no folder is named, one
@@ -176,6 +176,11 @@ fn text(file: &Path) -> Result<String, String> {
 /// Parses a number of 1 or more. Fails if `text` is anything else.
 pub fn number<N: std::str::FromStr + PartialOrd + From<u8>>(text: &str) -> Result<N, String> {
     text.trim().parse().ok().filter(|n| *n > N::from(0)).ok_or_else(|| format!("{text} is not a number of 1 or more"))
+}
+
+/// Returns whether `path` contains `text`, whatever its case and not counting the extension. An empty one is in every path.
+pub fn holds(path: &str, text: &str) -> bool {
+    text.is_empty() || stem(path).as_bytes().windows(text.len()).any(|held| held.eq_ignore_ascii_case(text.as_bytes()))
 }
 
 /// Returns `path` up to its last `.`, or all of it if it has none.

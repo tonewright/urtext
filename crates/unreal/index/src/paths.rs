@@ -79,7 +79,10 @@ pub fn mount_point(stated: &str) -> Option<String> {
     if !mount.ends_with('/') {
         mount.push('/');
     }
-    Some(mount.strip_prefix(ROOT).map_or(mount.clone(), String::from))
+    if mount.starts_with(ROOT) {
+        mount.drain(..ROOT.len());
+    }
+    Some(mount)
 }
 
 #[cfg(test)]

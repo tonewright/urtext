@@ -24,7 +24,7 @@ zstd-safe.workspace = true
 
 [dev-dependencies]
 # The blocks its tests read, packed in memory.
-urtext-block-fixtures.workspace = true
+urtext-fixtures.workspace = true
 
 [lints]
 workspace = true

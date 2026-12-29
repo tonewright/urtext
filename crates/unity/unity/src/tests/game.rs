@@ -1,9 +1,8 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use urtext_unity_fixtures::{scrambled, tables, Archive, Serialized};
+use urtext_unity_fixtures::{scrambled, tables, Archive, Serialized, Recorded};
 
-use super::Counted;
 use crate::{Asset, Game, Indexer, Page, Reference, Refused, ScrambleTables, Trees, Value, Wanted, Worker};
 
 type Files = Vec<(&'static str, Vec<u8>)>;
@@ -152,18 +151,18 @@ fn an_object_whose_type_tree_no_file_holds_is_refused() {
     assert_eq!((asset.name, game.load(&opened, asset.id, &mut worker).err()), ("", Some(Refused::NoLayoutOf(format!("class 28 {}", "01".repeat(16))))));
 }
 
-fn counted(files: &Files) -> Vec<Counted> {
-    files.iter().map(|(_, bytes)| Counted::new(bytes)).collect()
+fn counted(files: &Files) -> Vec<Recorded<&[u8]>> {
+    files.iter().map(|(_, bytes)| Recorded::new(&bytes[..])).collect()
 }
 
-fn over<'s>(files: &Files, sources: &'s [Counted]) -> Game<&'s Counted> {
+fn over<'s>(files: &Files, sources: &'s [Recorded<&'s [u8]>]) -> Game<&'s Recorded<&'s [u8]>> {
     let (indexer, mut worker) = (indexer(), Worker::default());
     let pages = files.iter().zip(sources).map(|((name, bytes), source)| (source, indexer.page(name, bytes, &mut worker).expect("reads"))).collect();
     indexer.game(pages).expect("fits")
 }
 
-fn reads(sources: &[Counted]) -> Vec<usize> {
-    sources.iter().map(Counted::reads).collect()
+fn reads(sources: &[Recorded<&[u8]>]) -> Vec<usize> {
+    sources.iter().map(|source| source.reads().len()).collect()
 }
 
 #[test]

@@ -6,7 +6,7 @@ use read_at::ReadAt;
 use urtext_ids::{ChunkId, ChunkKind};
 use urtext_cursor::Refused;
 use urtext_fields::Guid;
-use urtext_index::{region, unopened, Keep, Key, Keys, Paths};
+use urtext_index::{region, unlock, unopened, Keep, Key, Keys, Paths};
 
 use crate::directory::walk;
 use crate::table::Table;
@@ -29,7 +29,7 @@ impl Chunk<'_> {
     pub fn id(&self) -> ChunkId {
         let table = &self.container.table;
         let [name @ .., kind] = table.id(self.n as usize);
-        ChunkId { name, kind: ChunkKind::told(kind, table.renumbered()) }
+        ChunkId { name, kind: ChunkKind::told(kind, table.numbering()) }
     }
 
     /// The chunk's size in bytes, uncompressed.
@@ -74,14 +74,7 @@ impl Container {
         let key = match (table.encrypted, table.directory) {
             (false, _) => None,
             (true, None) => return Err(unopened(table.guid)),
-            (true, Some((at, _))) => {
-                if at + 16 > toc.len() {
-                    return Err(Refused::Short);
-                }
-                let mut first = [0; 16];
-                toc.read_at(at, &mut first)?;
-                Some(keys.opening(&first).cloned().ok_or_else(|| unopened(table.guid))?)
-            }
+            (true, Some((at, _))) => Some(unlock(toc, at, keys, table.guid)?),
         };
         let (paths, files) = match table.directory {
             Some(place) => walk(&region(toc, place, key.as_ref())?, table.len(), keep)?,
@@ -139,7 +132,7 @@ impl Container {
     pub fn find(&self, id: &ChunkId) -> Option<Chunk<'_>> {
         let mut raw = [0; 12];
         raw[..11].copy_from_slice(&id.name);
-        raw[11] = id.kind.number(self.table.renumbered())?;
+        raw[11] = id.kind.number(self.table.numbering())?;
         self.table.find(&raw).map(|n| Chunk { container: self, n: n as u32 })
     }
 }

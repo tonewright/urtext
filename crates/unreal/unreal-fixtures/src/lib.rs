@@ -35,7 +35,7 @@ pub use nameless::{complete, nameless};
 pub use mappings::{Slot, Typed, Usmap};
 pub use master::Master;
 pub use material::{inline_maps, FrozenMap, Material, Named};
-pub use mesh::{morph_target, morph_target_moving, morph_target_of, skeletal_mesh, skeletal_mesh_holding, skeletal_mesh_listing, FixtureLod, FixtureSection};
+pub use mesh::{morph_target, morph_target_moving, morph_target_of, skeletal_mesh, skeletal_mesh_coloured, skeletal_mesh_holding, skeletal_mesh_listing, FixtureLod, FixtureSection};
 pub use package::{bulk, formatted, header_len, name, named, numbered, object, package, package_of, texture, without_longer_sections, Bulk, Export, Import, BULK_START, CLASSES, IMPORTS, LONGER_SECTIONS, NAMES};
 pub use urtext_fixtures::{clip, clip_apart, patterned, Packing, Recorded};
 pub use pak::{pak, pak_as, pak_deleting, Built, File, Layout, KEY, OTHER};

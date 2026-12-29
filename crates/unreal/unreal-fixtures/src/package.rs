@@ -7,7 +7,7 @@ use crate::{Tagged, W};
 pub const LONGER_SECTIONS: &str = "LongerSections";
 
 /// The name map of every package that [`package`] makes.
-pub const NAMES: [&str; 20] = [
+pub const NAMES: [&str; 21] = [
     "None",
     "Texture2D",
     "OodleTextureStorageProviderFactory",
@@ -22,6 +22,7 @@ pub const NAMES: [&str; 20] = [
     "MI_Face",
     "Root",
     "Head",
+    "bHasVertexColors",
     LONGER_SECTIONS,
     "/Game/Body/MI_Hair",
     "Tip",

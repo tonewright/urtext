@@ -58,16 +58,15 @@ pub struct Lod {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Layout {
-    // `level` is the level's index, and `finer` whether the buffers say if a weight takes two bytes. `tail` is what
-    // follows the skin weights in Unreal 5.
-    Skeletal { level: usize, finer: bool, tail: Option<Tail> },
+    // `level` is the level's index, `finer` whether the buffers say if a weight takes two bytes, and `coloured` whether
+    // vertex colours follow the skin weights. `tail` is what follows those in Unreal 5.
+    Skeletal { level: usize, finer: bool, coloured: bool, tail: Option<Tail> },
     Static,
 }
 
-// How an Unreal 5 level writes what follows its skin weights.
+// How an Unreal 5 level writes what follows its skin weights and vertex colours.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Tail {
-    pub(crate) coloured: bool,
     pub(crate) cloth: bool,
     // Whether the buffers lie in a payload, where a name is written as its text.
     pub(crate) paid: bool,
@@ -218,8 +217,8 @@ impl Levels {
             return Err(Refused::unsupported("a mesh level in a separate file"));
         };
         let headed = versions.since(RAYS_HEADED)?;
-        let tail = versions.five().then_some(Tail { coloured: self.coloured, cloth, paid: !inlined || paid, headed });
-        Ok(Lod { sections, place, layout: Layout::Skeletal { level, finer: versions.since(FINER_WEIGHTS)?, tail } })
+        let tail = versions.five().then_some(Tail { cloth, paid: !inlined || paid, headed });
+        Ok(Lod { sections, place, layout: Layout::Skeletal { level, finer: versions.since(FINER_WEIGHTS)?, coloured: self.coloured, tail } })
     }
 }
 

@@ -71,7 +71,7 @@ fn a_mesh_of_every_unreal_5_reads_its_buffers_where_each_level_keeps_them() {
                 if skin == FiveSkin::Finer && engine < Engine::Five2 {
                     continue;
                 }
-                let made = FiveMesh { cloth, ..mesh(engine, skin, buffers) };
+                let made = FiveMesh { cloth, coloured: cloth > 0, ..mesh(engine, skin, buffers) };
                 let level = made.level_buffers(true);
                 let paid = (0, level.len() as u64);
                 let payloads = if engine < Engine::Five2 { vec![] } else { vec![(paid.0, paid.1, 0x1_0100, 0), (0, paid.1, 0x40, 0)] };
@@ -91,6 +91,7 @@ fn a_mesh_of_every_unreal_5_reads_its_buffers_where_each_level_keeps_them() {
                             continue;
                         };
                         assert_eq!((read.vertex_count(), read.indices()), (3, &[2, 0, 1, 0, 0, 0][..]));
+                        assert_eq!(read.colours().len(), if made.coloured { 3 * 4 } else { 0 }, "{made:?}");
                         let moved = |vertex| read.influences(section, vertex).map(|i| (i.bone, i.weight)).collect::<Vec<_>>();
                         let whole = vec![(1, 65_535)];
                         let last = if skin == FiveSkin::Varying { vec![(1, 253 * 257), (0, 257), (0, 257)] } else { whole.clone() };

@@ -66,3 +66,7 @@ pub mod assets {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(doctest)]
+#[doc = include_str!("../../../../docs/LIBRARY.md")]
+struct Library;

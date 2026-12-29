@@ -2,7 +2,7 @@
 name = "urtext-unity"
 version.workspace = true
 edition.workspace = true
-description = "Reads the files of games made with Unity"
+description = "Reads the files of games made with Unity: archives, meshes, textures, materials, animations, and any object with a type tree"
 license.workspace = true
 repository.workspace = true
 rust-version.workspace = true

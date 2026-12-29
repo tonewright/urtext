@@ -17,8 +17,6 @@ crc32fast.workspace = true
 given.workspace = true
 urtext-unity.workspace = true
 urtext-unreal.workspace = true
-# The readers measured alone, over files made in memory.
-urtext-packages.workspace = true
 urtext-pak.workspace = true
 # Makes those files.
 urtext-unreal-fixtures.workspace = true

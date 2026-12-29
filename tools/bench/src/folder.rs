@@ -23,28 +23,37 @@ pub fn open(asked: &Asked) -> Result<(), String> {
     Ok(())
 }
 
+// Opens the game, and says which paks and containers did not open.
+fn opened(asked: &Asked) -> Result<Game<OnDisk>, String> {
+    let (game, refused) = asked.given.open()?;
+    refused.iter().for_each(|(name, why)| eprintln!("{name}: {why}"));
+    Ok(game)
+}
+
 pub fn read(asked: &Asked) -> Result<(), String> {
-    let (game, _) = asked.given.open()?;
+    let game = opened(asked)?;
     let packages = packages(asked, &game)?;
     let files = files(&game, &packages);
     let threads = asked.given.threads;
     let (mut times, mut held) = (Vec::new(), String::new());
     for _ in 0..asked.passes {
         let from = Instant::now();
-        let sizes: Vec<Option<u64>> = match asked.work {
+        // `None` for a package that holds nothing of the kind.
+        let sizes: Vec<Result<Option<u64>, Refused>> = match asked.work {
             Work::Textures => each(&packages, threads, |worker, path| {
                 let mut size = 0;
-                texture(&game, worker, path, |level| size += level.len() as u64).is_ok_and(|held| held).then_some(size)
+                texture(&game, worker, path, |level| size += level.len() as u64).map(|held| held.then_some(size))
             }),
             Work::Meshes => each(&packages, threads, |worker, path| {
                 let mut size = 0;
-                mesh(&game, worker, path, |vertices| size += vertices.size()).is_ok_and(|held| held).then_some(size)
+                mesh(&game, worker, path, |vertices| size += vertices.size()).map(|held| held.then_some(size))
             }),
-            Work::Animations => each(&packages, threads, |stage: &mut Stage, path| animation(&game, stage, path).ok().flatten()),
-            _ => each(&files, threads, |(worker, out): &mut (Worker, Vec<u8>), file| (game.files().read(file, &mut worker.reader, out) == Ok(true)).then_some(out.len() as u64)),
+            Work::Animations => each(&packages, threads, |stage: &mut Stage, path| animation(&game, stage, path)),
+            _ => each(&files, threads, |(worker, out): &mut (Worker, Vec<u8>), file| game.files().read(file, &mut worker.reader, out).map(|held| held.then_some(out.len() as u64))),
         };
         times.push(passed(from));
-        held = format!("{} read, {:.1} MB", sizes.iter().flatten().count(), sizes.iter().flatten().sum::<u64>() as f64 / 1e6);
+        let read = || sizes.iter().flatten().flatten();
+        held = format!("{} read, {} not, {:.1} MB", read().count(), sizes.iter().filter(|size| size.is_err()).count(), read().sum::<u64>() as f64 / 1e6);
     }
     let work = match asked.work {
         Work::Textures => "textures",
@@ -57,7 +66,7 @@ pub fn read(asked: &Asked) -> Result<(), String> {
 }
 
 pub fn digest(asked: &Asked) -> Result<(), String> {
-    let (game, _) = asked.given.open()?;
+    let game = opened(asked)?;
     let packages = packages(asked, &game)?;
     let (mut worker, mut out, mut whole, mut read) = (Worker::default(), Vec::new(), crc32fast::Hasher::new(), 0);
     let files = files(&game, &packages);
@@ -108,7 +117,7 @@ fn packages(asked: &Asked, game: &Game<OnDisk>) -> Result<Vec<String>, String> {
     if let Some(classes) = classes {
         // Only headers are read here, so that the data is not in the system's file cache before it is timed.
         let mut worker = Worker::default();
-        packages.retain(|path| game.package(path, &mut worker).is_ok_and(|opened| opened.is_some_and(|opened| opened.header.exported(classes).is_some())));
+        packages.retain(|path| game.package(path, &mut worker).is_ok_and(|opened| opened.is_some_and(|opened| opened.header().exported(classes).is_some())));
     }
     if let Some(list) = &asked.list {
         let stems: Vec<&str> = packages.iter().map(|path| stem(path)).collect();
@@ -128,7 +137,7 @@ fn files(game: &Game<OnDisk>, packages: &[String]) -> Vec<String> {
 
 fn texture(game: &Game<OnDisk>, worker: &mut Worker, path: &str, mut level: impl FnMut(&[u8])) -> Result<bool, Refused> {
     let Some(opened) = game.package(path, worker)? else { return Ok(false) };
-    if opened.header.exported(Texture::CLASSES).is_none() {
+    if opened.header().exported(Texture::CLASSES).is_none() {
         return Ok(false);
     }
     let mut loaded = opened.load()?;

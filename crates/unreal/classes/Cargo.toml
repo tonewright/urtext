@@ -1,0 +1,30 @@
+[package]
+name = "urtext-classes"
+version.workspace = true
+edition.workspace = true
+description = "Reads the objects of Unreal Engine's classes: textures, skeletal and static meshes, skeletons, animations and materials"
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+# A BC7 level Oodle Texture rearranged, put back.
+bc7prep.workspace = true
+# How the engine writes what lies after an object's properties, and why one is not read.
+urtext-cursor.workspace = true
+# The engine's strings, booleans and GUIDs.
+urtext-fields.workspace = true
+# The movement of an animation, packed by ACL.
+urtext-motion.workspace = true
+# How the engine compares two names.
+urtext-names.workspace = true
+# The objects, their properties and the data beside them.
+urtext-packages.workspace = true
+
+[dev-dependencies]
+# The packages its tests read, made in memory, and what ACL decodes from their movement.
+urtext-unreal-fixtures.workspace = true
+
+[lints]
+workspace = true

@@ -3,7 +3,8 @@
 
 use urtext_ids::PackageId;
 
-use crate::{listing, scripts, Bundle, Cooked, Engine, Held, Shown, StillBuffers, StillMesh, FIVE_NAMES};
+use crate::five::FIVE_NAMES;
+use crate::{listing, scripts, Bundle, Cooked, Engine, Held, Shown, StillBuffers, StillMesh};
 
 /// The path of the static mesh's class.
 pub const STILL_CLASS: &str = "/Script/Engine/StaticMesh";

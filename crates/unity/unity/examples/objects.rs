@@ -15,7 +15,7 @@ mod supplied;
 use std::error::Error;
 use std::path::Path;
 
-use urtext_unity::files::{archives, Contents, Ranges, SerializedFile, Unpacker};
+use urtext_unity::files::{archives, Ranges, SerializedFile, Unpacker};
 use urtext_unity::{OnDisk, Refused, Trees, Value};
 
 const SHOWN: usize = 8;
@@ -33,11 +33,10 @@ fn main() -> Result<(), Box<dyn Error>> {
         archives => archives?,
     };
     for archive in &archives {
-        let mut contents = Contents::new(archive, &disk, &mut unpacker);
         for entry in archive.entries() {
             println!("{}: {} bytes", entry.path(), entry.size());
             if entry.is_serialized() {
-                objects(&mut contents.member(entry), &trees, id)?;
+                objects(&mut entry.open(&disk, &mut unpacker), &trees, id)?;
             }
         }
     }

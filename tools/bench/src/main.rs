@@ -9,7 +9,6 @@
 
 mod animations;
 mod asked;
-mod assets;
 mod folder;
 mod made;
 mod meshes;
@@ -43,7 +42,7 @@ fn main() {
         return println!("{USAGE}\n{}", given::OPTIONS);
     }
     let done = match &words[0][..] {
-        "index" => assets::index(words.into_iter().skip(1)),
+        "index" => unity::index(words.into_iter().skip(1)),
         "unity" => unity::read_assets(words.into_iter().skip(1)),
         _ => unreal(words),
     };
@@ -66,8 +65,13 @@ fn passed(from: Instant) -> f64 {
     from.elapsed().as_secs_f64() * 1e3
 }
 
-fn told(work: &str, mut times: Vec<f64>, held: &str) {
-    let first = times[0];
+// Sorts the times.
+fn median(times: &mut [f64]) -> f64 {
     times.sort_by(f64::total_cmp);
-    println!("{work}: median {:.1} ms, first {first:.1}, least {:.1}, most {:.1}; {held}; peak {}", times[times.len() / 2], times[0], times[times.len() - 1], peak::spelled());
+    times[times.len() / 2]
+}
+
+fn told(work: &str, mut times: Vec<f64>, held: &str) {
+    let (first, median) = (times[0], median(&mut times));
+    println!("{work}: median {median:.1} ms, first {first:.1}, least {:.1}, most {:.1}; {held}; peak {}", times[0], times[times.len() - 1], peak::spelled());
 }

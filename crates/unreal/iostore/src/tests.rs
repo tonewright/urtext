@@ -1,11 +1,7 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use std::io;
-use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
-
-use read_at::ReadAt;
-use urtext_unreal_fixtures::{container, listing, patterned, Cooked, Packing, Shelving, CODECS, KEY, OTHER};
+use urtext_unreal_fixtures::{container, listing, patterned, Cooked, Packing, Recorded, Shelving, CODECS, KEY, OTHER};
 
 use crate::{All, Chunk, ChunkId, Container, Extractor, Guid, Header, Keys, ChunkKind, PackageId, Refused};
 
@@ -32,7 +28,7 @@ fn opened(toc: &[u8]) -> Container {
 fn told<'a>(container: &'a Container, chunks: &'a [Cooked]) -> impl Iterator<Item = (Chunk<'a>, &'a Cooked)> + 'a {
     container.chunks().map(|chunk| {
         let id = chunk.id();
-        let kind = id.kind.number(container.table.renumbered()).expect("a number");
+        let kind = id.kind.number(container.table.numbering()).expect("a number");
         (chunk, chunks.iter().find(|cooked| cooked.id[..11] == id.name && cooked.id[11] == kind).expect("a chunk cooked"))
     })
 }
@@ -89,35 +85,23 @@ fn a_walk_asks_of_each_folder_with_files_once_and_then_of_its_names() {
     assert_eq!(asked.0.into_inner().expect("one thread"), ["", "Game/", "Game/Hats/", "Game/Hats/Tall/"]);
 }
 
-struct Counted<'a>(&'a Vec<u8>, &'a AtomicUsize);
-
-impl ReadAt for Counted<'_> {
-    fn read_at(&self, offset: u64, out: &mut [u8]) -> io::Result<()> {
-        self.1.fetch_add(out.len(), Relaxed);
-        self.0.read_at(offset, out)
-    }
-
-    fn len(&self) -> u64 {
-        self.0.len() as u64
-    }
-}
-
 #[test]
 fn a_range_of_a_chunk_is_the_bytes_of_the_whole_read_there_from_the_blocks_that_hold_it_alone() {
     let held = chunks([1, 2, 6]);
     for (key, packing) in [(None, Packing::Zlib), (Some(&KEY), Packing::Oodle)] {
         let (toc, parts) = container(&held, &Shelving { key, packing, ..Shelving::default() });
-        let (container, mut extractor, mut out, read) = (opened(&toc), Extractor::default(), Vec::new(), AtomicUsize::new(0));
-        let parts: Vec<Counted> = parts.iter().map(|part| Counted(part, &read)).collect();
+        let (container, mut extractor, mut out) = (opened(&toc), Extractor::default(), Vec::new());
+        let parts: Vec<_> = parts.iter().map(|part| Recorded::new(&part[..])).collect();
         for (chunk, cooked) in told(&container, &held) {
             let size = cooked.data.len();
             for (from, len) in [(0, 0), (5, 10), (4_090, 12), (4_096, 4_096), (3_000, 9_000), (0, size), (size.saturating_sub(1), 1)] {
                 let from = from.min(size);
                 let len = len.min(size - from);
-                read.store(0, Relaxed);
+                parts.iter().for_each(|part| _ = part.take());
                 extractor.read_range(&parts, chunk, from as u64, len as u64, &mut out).expect("reads");
                 assert!(out == cooked.data[from..from + len], "{from} for {len}");
-                assert!(read.load(Relaxed) <= if len == 0 { 0 } else { len + 2 * 0x1010 }, "{from} for {len}");
+                let read: usize = parts.iter().map(|part| part.reads().iter().map(|read| read.1).sum::<usize>()).sum();
+                assert!(read <= if len == 0 { 0 } else { len + 2 * 0x1010 }, "{from} for {len}");
             }
             assert_eq!(extractor.read_range(&parts, chunk, size as u64, 1, &mut out), Err(Refused::Short));
         }

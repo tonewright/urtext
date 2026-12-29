@@ -33,7 +33,7 @@ impl Vertices {
     }
 
     pub fn size(&self) -> u64 {
-        (size_of_val(&self.positions[..]) + size_of_val(&self.indices[..])) as u64
+        (size_of_val(&self.positions[..]) + size_of_val(&self.uvs[..]) + size_of_val(&self.indices[..])) as u64
     }
 
     pub fn digest(&self) -> u32 {
@@ -46,7 +46,7 @@ impl Vertices {
 
 pub fn mesh(game: &Game<OnDisk>, worker: &mut Worker, path: &str, mut level: impl FnMut(&Vertices)) -> Result<bool, Refused> {
     let Some(opened) = game.package(path, worker)? else { return Ok(false) };
-    if opened.header.exported(MESHES).is_none() {
+    if opened.header().exported(MESHES).is_none() {
         return Ok(false);
     }
     let mut loaded = opened.load()?;

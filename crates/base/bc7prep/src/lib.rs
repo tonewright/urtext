@@ -36,8 +36,8 @@ impl Header {
         self.modes.iter().map(|&n| n as usize).sum()
     }
 
-    /// The size of the payload in bytes: the blocks of each mode, then four bits for each block.
-    pub fn payload_len(&self) -> usize {
+    // The blocks of each mode, then four bits for each block.
+    pub(crate) fn payload_len(&self) -> usize {
         self.modes.iter().zip(SIZES).map(|(&n, size)| n as usize * size).sum::<usize>() + self.blocks().div_ceil(2)
     }
 
@@ -49,6 +49,7 @@ impl Header {
 
 /// The reason a payload was not decoded.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Refused {
     /// The payload is shorter than its header states.
     Short,
@@ -75,6 +76,8 @@ pub struct Decoder {
 
 impl Decoder {
     /// Restores the BC7 blocks of `payload` into `out`, replacing what it held. `out` is unchanged if this fails.
+    ///
+    /// Call it only for a level that is [rearranged](Header::rearranged): a header that counts no blocks gives none.
     pub fn decode(&mut self, header: &Header, payload: &[u8], out: &mut Vec<u8>) -> Result<(), Refused> {
         if payload.len() < header.payload_len() {
             return Err(Refused::Short);

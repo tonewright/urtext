@@ -5,17 +5,18 @@ use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
 
 use read_at::{Ahead, ReadAt};
-use urtext_archive::{Archive, Contents, Unpacker};
-use urtext_cursor::{sealed, Ranges, Refused};
+use urtext_archive::{Archive, Unpacker};
+use urtext_assets::AssetBundle;
+use urtext_cursor::{Ranges, Refused};
+use urtext_sealed::sealed;
 use urtext_scrambled::ScrambleTables;
 use urtext_serialized::{Object, SerializedFile};
-use urtext_trees::{Missed, Reference, Tree, Trees, Value};
+use urtext_trees::{Missed, Reference, Tree, Trees};
 
 use super::page::{FORM, MARK};
 use super::{named, Page, Wanted};
 use crate::files::{each_archive, WINDOW};
 
-const ASSET_BUNDLE: i32 = 142;
 // The first bytes of an object that are read for its name, the first field of most classes. If it does not end in
 // them, `MORE` times as many are read, so that a name far in takes few reads.
 const FIRST: usize = 256;
@@ -62,15 +63,12 @@ impl Draft {
     }
 
     fn archive(&mut self, archive: &Archive, source: &dyn ReadAt, wanted: &Wanted, trees: &Trees, unpacker: &mut Unpacker) -> Result<(), Refused> {
-        let mut contents = Contents::new(archive, source, unpacker);
         for entry in archive.entries() {
             if entry.is_serialized() {
-                let mut member = contents.member(entry);
-                match SerializedFile::read(&mut member, trees) {
-                    Ok(file) => self.assets(&file, &mut member, wanted, trees)?,
-                    // It may read the next time, and must not be saved as a file that does not.
-                    Err(Refused::Io(why)) => return Err(Refused::Io(why)),
-                    Err(_) => self.unread.extend(self.count().to_le_bytes()),
+                let mut member = entry.open(source, unpacker);
+                match undamaged(SerializedFile::read(&mut member, trees))? {
+                    Some(file) => self.assets(&file, &mut member, wanted, trees)?,
+                    None => self.unread.extend(self.count().to_le_bytes()),
                 }
             }
             self.file(entry.path());
@@ -86,8 +84,7 @@ impl Draft {
         self.files.extend(((self.assets.len() / Page::ASSET) as u32).to_le_bytes());
     }
 
-    // An object that is damaged is listed without its name, and a bundle that is gives no paths. Only a failing source is an
-    // error.
+    // An object that is damaged is listed without its name, and a bundle that is gives no paths.
     fn assets(&mut self, file: &SerializedFile, source: &mut dyn Ranges, wanted: &Wanted, trees: &Trees) -> Result<(), Refused> {
         let kinds: Vec<_> = file.kinds().iter().map(|kind| wanted.has(kind.class)).collect();
         let paths = if wanted.paths { self.paths(file, source, trees)? } else { HashMap::new() };
@@ -108,7 +105,7 @@ impl Draft {
 
     fn name(&mut self, tree: &Tree, held: &Object, source: &mut dyn Ranges, bytes: &mut Vec<u8>) -> Result<(), Refused> {
         let (size, mut first) = (held.size as usize, FIRST);
-        while undamaged(source.range(held.at, first.min(size), bytes))? {
+        while undamaged(source.range(held.at, first.min(size), bytes))?.is_some() {
             match tree.name_in(bytes) {
                 Err(Refused::Short) if first < size => first = first.saturating_mul(MORE),
                 read => {
@@ -128,17 +125,14 @@ impl Draft {
 
     fn paths(&mut self, file: &SerializedFile, source: &mut dyn Ranges, trees: &Trees) -> Result<HashMap<i64, String>, Refused> {
         let (mut paths, mut bytes) = (HashMap::new(), Vec::new());
-        for held in stored(file, |held| file.kinds()[held.kind as usize].class == ASSET_BUNDLE) {
+        for held in stored(file, |held| AssetBundle::CLASSES.contains(&file.kinds()[held.kind as usize].class)) {
             let Some(tree) = self.tree(file, held, trees) else { continue };
-            if !undamaged(source.range(held.at, held.size as usize, &mut bytes))? {
+            if undamaged(source.range(held.at, held.size as usize, &mut bytes))?.is_none() {
                 continue;
             }
-            let Ok(bundle) = tree.object(&bytes) else { continue };
-            let Some(Value::Array(all)) = bundle.get("m_Container") else { continue };
-            for pair in all {
-                let Value::Struct(pair) = pair else { break };
-                let (Some(Value::Text(path)), Some(Value::Struct(info))) = (pair.get("first"), pair.get("second")) else { break };
-                if let Some(Value::Object(Some(Reference { file: 0, id }))) = info.get("asset") {
+            let Ok(Some(bundle)) = tree.object(&bytes).and_then(|object| AssetBundle::read(&object)) else { continue };
+            for (path, asset) in bundle.assets().map_while(Result::ok) {
+                if let Some(Reference { file: 0, id }) = asset {
                     paths.entry(id).or_insert_with(|| path.to_string());
                 }
             }
@@ -183,9 +177,11 @@ fn stored(file: &SerializedFile, asked: impl Fn(&Object) -> bool) -> Vec<&Object
     objects
 }
 
-fn undamaged(read: Result<(), Refused>) -> Result<bool, Refused> {
+// Returns `None` for what is damaged. A source that fails is an error, as it may read the next time, and its page must not be
+// saved without what it holds.
+fn undamaged<T>(read: Result<T, Refused>) -> Result<Option<T>, Refused> {
     match read {
         Err(Refused::Io(why)) => Err(Refused::Io(why)),
-        read => Ok(read.is_ok()),
+        read => Ok(read.ok()),
     }
 }

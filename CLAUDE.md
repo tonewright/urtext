@@ -17,13 +17,13 @@ on another engine's; a dev-dependency may also use a later layer.
 | Layer | Holds |
 | :--- | :--- |
 | `base` | the codecs, and `read-at`, the source of bytes. A crate here has a plain name (`kraken`) and depends on no other |
-| `reading` | what the readers of every engine share: a cursor over bytes, the reasons a file is not read, one entry to the codecs, and one to the decoder of animations. A crate here or in an engine's layer is named `urtext-<folder>` |
-| `unreal` | Unreal Engine: names, numbers and strings, paks, IoStore containers, mounting, cooked packages, the fixtures that make each for tests, and `urtext-unreal`, the one crate a host depends on |
+| `reading` | what the readers of every engine share: a cursor over bytes, the reasons a file is not read, one entry to the codecs, one to the decoder of animations, and the fixtures that all tests share. A crate here or in an engine's layer is named `urtext-<folder>` |
+| `unreal` | Unreal Engine: names, numbers and strings, paks, IoStore containers, mounting, cooked packages, the classes of the objects in them, the fixtures that make each for tests, and `urtext-unreal`, the one crate a host depends on |
 | `unity` | Unity: archives, scrambled ones too, type trees, serialized files, assets read from their fields, the fixtures that make each for tests, and `urtext-unity`, the index of a game and the one crate a host depends on |
 
 Each engine has a layer of its own, after `reading`. `tools` holds what is not a library: the `urtext` program, built on
-`urtext-unreal` alone; `bench`; `given`, which opens a game from command-line options for both; `spoilt` and `fuzz`,
-which run every reader on damaged files; and `checks`.
+`urtext-unreal` alone; `bench`; `given`, which reads the options that both share; `spoilt` and `fuzz`,
+which run every reader on damaged files; and `checks`. `given` opens an Unreal game; only `bench` opens a Unity one.
 
 ## Rules
 

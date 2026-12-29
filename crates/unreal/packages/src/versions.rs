@@ -6,11 +6,11 @@ use std::ops::RangeInclusive;
 use crate::Departures;
 use urtext_cursor::{Cursor, Refused};
 
-// The minor number of an Unreal 5 release, or `None` for Unreal 4.26 and 4.27, which write alike.
-pub(crate) type Release = Option<u8>;
+/// A release of the engine: the minor number of one of Unreal 5, or `None` for Unreal 4.26 and 4.27, which write alike.
+pub type Release = Option<u8>;
 
 // The file version that each release states. Two pairs share one. The versions between them were never released.
-const RELEASES: [(Release, i32); 10] = [(None, FOUR), (Some(0), Versions::FIVE), (Some(1), 1008), (Some(2), 1009), (Some(3), 1009), (Some(4), 1012), (Some(5), 1013), (Some(6), 1017), (Some(7), NEWEST), (Some(8), NEWEST)];
+const RELEASES: [(Release, i32); 10] = [(None, FOUR), (Some(0), 1004), (Some(1), 1008), (Some(2), 1009), (Some(3), 1009), (Some(4), 1012), (Some(5), 1013), (Some(6), 1017), (Some(7), NEWEST), (Some(8), NEWEST)];
 // The last of Unreal 4, and the newest.
 const FOUR: i32 = 522;
 const NEWEST: i32 = 1018;
@@ -20,19 +20,29 @@ const FIVES: RangeInclusive<i32> = Versions::FIVE..=NEWEST;
 // Every version of Unreal 5, released or not, is this one or later.
 const FIRST_FIVE: i32 = 1000;
 
-// The file versions that a package may have: a single one if something states it, or else all that its header could be
-// of.
+/// The file versions that a package may have: a single one if something states it, or else all that its header could be
+/// of.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct Versions {
+pub struct Versions {
     oldest: i32,
     newest: i32,
 }
 
 impl Versions {
-    // Unreal 5.0.
-    pub(crate) const FIVE: i32 = 1004;
+    /// The file version of Unreal 5.0.
+    pub const FIVE: i32 = Versions::of(0);
     // Unreal 4.26 and 4.27.
     pub(crate) const LAST_FOUR: Versions = Versions::one(FOUR);
+
+    /// Returns the file version that Unreal 5.`minor` states, or that of the newest release if it is later. 5.2 and 5.3 share
+    /// one, and so do 5.7 and 5.8.
+    pub const fn of(minor: u8) -> i32 {
+        let mut n = 1 + minor as usize;
+        if n >= RELEASES.len() {
+            n = RELEASES.len() - 1;
+        }
+        RELEASES[n].1
+    }
 
     const fn one(version: i32) -> Versions {
         Versions { oldest: version, newest: version }
@@ -46,13 +56,12 @@ impl Versions {
     }
 
     pub(crate) fn from_to(first: u8, last: u8) -> Versions {
-        let of = |minor| RELEASES.iter().find(|release| release.0 == Some(minor)).map_or(0, |release| release.1);
-        Versions { oldest: of(first), newest: of(last) }
+        Versions { oldest: Versions::of(first), newest: Versions::of(last) }
     }
 
     pub(crate) fn fives() -> impl Iterator<Item = Versions> {
         let mut last = 0;
-        RELEASES.into_iter().map(|release| release.1).filter(move |&version| version >= Versions::FIVE && std::mem::replace(&mut last, version) != version).map(Versions::one)
+        RELEASES.into_iter().map(|release| release.1).filter(move |&version| version != FOUR && std::mem::replace(&mut last, version) != version).map(Versions::one)
     }
 
     // Unchanged if the two ranges share no version.
@@ -70,7 +79,8 @@ impl Versions {
         self.oldest
     }
 
-    pub(crate) fn five(self) -> bool {
+    /// Whether they are of Unreal 5.
+    pub fn five(self) -> bool {
         self.oldest >= Versions::FIVE
     }
 
@@ -78,8 +88,8 @@ impl Versions {
         c.skip(if self.five() { 8 } else { 4 } * count)
     }
 
-    // Fails with `Refused::Unsure` if only some versions in the range are `version` or later.
-    pub(crate) fn since(self, version: i32) -> Result<bool, Refused> {
+    /// Whether they are `version` or later. Fails with [`Refused::Unsure`] if only some are.
+    pub fn since(self, version: i32) -> Result<bool, Refused> {
         match (self.oldest >= version, self.newest >= version) {
             (true, _) => Ok(true),
             (_, false) => Ok(false),
@@ -87,14 +97,33 @@ impl Versions {
         }
     }
 
-    // How many of `marks` the package has reached, from what its oldest version has to what its newest has.
-    pub(crate) fn passed(self, marks: &[i32]) -> RangeInclusive<usize> {
+    /// Returns how many of `marks`, which rise, the package has reached: from what its oldest version has to what its newest has.
+    pub fn passed(self, marks: &[i32]) -> RangeInclusive<usize> {
         marks.partition_point(|&mark| mark <= self.oldest)..=marks.partition_point(|&mark| mark <= self.newest)
     }
 
-    // Several if releases share the version, and none if no release has it.
-    pub(crate) fn releases(self) -> impl Iterator<Item = Release> {
+    /// Returns the releases from Unreal 4.26 on that have one of them, or none if no release does.
+    pub fn releases(self) -> impl Iterator<Item = Release> {
         RELEASES.into_iter().filter(move |release| (self.oldest..=self.newest).contains(&release.1)).map(|release| release.0)
+    }
+
+    /// Fails with [`Refused::Version`] unless one of the [releases](Versions::releases) has one of them.
+    pub fn need_release(self) -> Result<(), Refused> {
+        if self.releases().next().is_some() { Ok(()) } else { Err(self.refused()) }
+    }
+
+    /// Fails with [`Refused::Version`] unless they are of Unreal 4.
+    pub fn need_four(self) -> Result<(), Refused> {
+        if self.five() { Err(self.refused()) } else { Ok(()) }
+    }
+
+    /// Fails with [`Refused::Version`] unless the package is of Unreal 4.26 or 4.27.
+    pub fn need_last_four(self) -> Result<(), Refused> {
+        if self == Versions::LAST_FOUR { Ok(()) } else { Err(self.refused()) }
+    }
+
+    fn refused(self) -> Refused {
+        Refused::Version(self.oldest.unsigned_abs())
     }
 }
 

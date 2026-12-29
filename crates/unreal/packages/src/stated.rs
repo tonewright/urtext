@@ -2,7 +2,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use crate::typed::{complete, Kind, Node, Nodes, Shape};
-use crate::{Name, Header};
+use crate::header::Header;
+use crate::object::Object;
+use crate::reference::Name;
 use std::borrow::Cow;
 use urtext_cursor::{Cursor, Refused};
 use urtext_mappings::Schema;
@@ -56,6 +58,11 @@ pub(crate) struct Of<'s> {
 }
 
 impl<'s> Of<'s> {
+    pub(crate) fn object(object: Object<'s>) -> Of<'s> {
+        let (package, named) = (object.header(), object.class().unwrap_or_default());
+        Of { schema: package.mappings.filter(|_| package.unversioned).and_then(|mappings| mappings.schema(named)), object: true, named }
+    }
+
     pub(crate) fn structure(schema: Option<Schema<'s>>, named: &'s str) -> Of<'s> {
         Of { schema, object: false, named }
     }

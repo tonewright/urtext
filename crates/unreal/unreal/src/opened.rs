@@ -4,15 +4,16 @@
 use std::fmt;
 use read_at::ReadAt;
 use urtext_mounted::{Mounted, Reader, Refused};
-use urtext_packages::{AnimSequence, Buffers, Clip, Header, Level, Lod, Package, Place, Unprep};
+use urtext_names::OBJECTS;
+use urtext_classes::{AnimSequence, Buffers, Clip, Level, Lod, Unprep};
+use urtext_packages::{Header, Package, Place};
 
 use crate::apart::{beside, part, Apart};
 use crate::Game;
 
 /// A package whose header is read. The header tells a caller whether the rest is worth reading.
 pub struct Opened<'w, S> {
-    /// The package's header.
-    pub header: Header<'w>,
+    pub(crate) header: Header<'w>,
     pub(crate) game: &'w Game<S>,
     // The whole package, if it came from a container and was read together with its header.
     pub(crate) whole: Option<&'w [u8]>,
@@ -36,6 +37,7 @@ pub(crate) struct Work<'w> {
 }
 
 /// A package whose objects are read, with access to the data it keeps in other files.
+#[non_exhaustive]
 pub struct Loaded<'w, S> {
     /// The package, whose objects can now be read.
     pub package: Package<'w>,
@@ -68,14 +70,19 @@ impl<S> fmt::Debug for Streams<'_, S> {
 }
 
 impl<'w, S: ReadAt> Opened<'w, S> {
+    /// The package's header.
+    pub fn header(&self) -> &Header<'w> {
+        &self.header
+    }
+
     /// Names what a container's package imports, by reading the header of each package it imports from. Imports from a
     /// package that no container holds stay unnamed. Does nothing for a pak's package, which names its imports itself.
     pub fn link(&mut self) -> Result<(), Refused> {
         self.game.link(&mut self.header, self.work.reader, self.work.linked)
     }
 
-    /// Reads the package's objects and [links](Opened::link) it. Fails with [`Refused::Short`] if a pak's has no
-    /// `.uexp`.
+    /// Reads the package's objects and [links](Opened::link) it. Fails with [`Refused::Missing`], which names the
+    /// file, if a pak's has no `.uexp`.
     pub fn load(mut self) -> Result<Loaded<'w, S>, Refused> {
         self.link()?;
         let Opened { header, game, whole, work: Work { reader, path, objects, bulk, optional, unprep, .. } } = self;
@@ -83,9 +90,9 @@ impl<'w, S: ReadAt> Opened<'w, S> {
         let held = match whole {
             Some(whole) => whole,
             None => {
-                let there = if files.chunk_of(path).is_some() { files.read(path, reader, objects)? } else { files.read(beside(path, ".uexp"), reader, objects)? };
-                if !there {
-                    return Err(Refused::Short);
+                let path = if files.chunk_of(path).is_some() { &path[..] } else { beside(path, OBJECTS) };
+                if !files.read(path, reader, objects)? {
+                    return Err(Refused::Missing(path.to_string().into()));
                 }
                 &objects[..]
             }

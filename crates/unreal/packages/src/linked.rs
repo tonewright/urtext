@@ -1,7 +1,8 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use crate::{Header, Reference, Scripts};
+use crate::reference::Reference;
+use crate::scripts::Scripts;
 use std::borrow::Cow;
 use std::collections::HashMap;
 use urtext_ids::{hashed, PackageId};
@@ -128,26 +129,29 @@ impl<'a> Links<'a> {
         wanted
     }
 
-    pub(crate) fn link(&mut self, id: PackageId, held: &Header, imports: impl Iterator<Item = u64>) {
+    // `exports` are those of the package, each with the hash that others import it by, and `told` gives an export's class and
+    // name.
+    pub(crate) fn link<'h, T>(&mut self, id: PackageId, path: Option<&str>, exports: impl Iterator<Item = (u64, T)>, told: &dyn Fn(T) -> (Option<&'h str>, Cow<'h, str>), imports: impl Iterator<Item = u64>) {
         let Some(&package) = self.numbered.get(&id) else { return };
         if self.wanted.is_none() {
             self.wanted = Some(self.sorted(imports));
         }
         let link = &mut self.packages[package as usize];
         link.linked = true;
-        link.path = link.path.take().or_else(|| held.path().map(str::to_string));
+        link.path = link.path.take().or_else(|| path.map(str::to_string));
         let of = if self.hashes.is_none() { ANY } else { package };
         let Some(wanted) = self.wanted.as_ref().and_then(|wanted| wanted.get(&of)) else { return };
-        for export in held.exports.iter().filter(|export| export.public != 0) {
-            let from = wanted.partition_point(|&(public, _)| public < export.public);
-            let mut objects = wanted[from..].iter().take_while(|&&(public, _)| public == export.public).peekable();
+        for (public, export) in exports {
+            let from = wanted.partition_point(|&(wanted, _)| wanted < public);
+            let mut objects = wanted[from..].iter().take_while(|&&(wanted, _)| wanted == public).peekable();
             // If two exports have the same hash, the first one is taken.
             if objects.peek().is_none_or(|(_, object)| self.found.contains_key(object)) {
                 continue;
             }
-            let told = self.told.len() as u32;
-            objects.for_each(|&(_, object)| _ = self.found.insert(object, told));
-            self.told.push(Told { package, class: held.class(export).map(str::to_string), name: held.spelled(export.name).into_owned() });
+            let at = self.told.len() as u32;
+            objects.for_each(|&(_, object)| _ = self.found.insert(object, at));
+            let (class, name) = told(export);
+            self.told.push(Told { package, class: class.map(str::to_string), name: name.into_owned() });
         }
     }
 }

@@ -196,6 +196,6 @@ fn saved_trees_read_the_same_objects() {
     let fedora = object(b"Fedora");
     let shown_by = |trees: &Trees| shown(Value::Struct(trees.get(&KIND).expect("is kept").object(&fedora).expect("reads")));
     assert_eq!(shown_by(&back), shown_by(&trees));
-    assert_eq!(Trees::saved(&saved[..saved.len() - 1]).err(), Some(Refused::Corrupt));
+    assert_eq!(Trees::saved(&saved[..saved.len() - 1]).err(), Some(Refused::Malformed("what was saved")));
     assert_eq!(Trees::saved(b"").err(), Some(Refused::Magic));
 }

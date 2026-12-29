@@ -116,18 +116,6 @@ fn a_chunk_is_the_last_containers_that_holds_it_and_what_a_package_imports_from_
 }
 
 #[test]
-fn what_is_read_once_is_kept_an_error_too_but_not_a_source_that_failed() {
-    let lock = std::sync::OnceLock::new();
-    let failed = Refused::Io(std::io::ErrorKind::ResourceBusy);
-    assert_eq!(crate::read_once(&lock, || Err(failed.clone())), Err(failed));
-    assert_eq!(crate::read_once(&lock, || Ok(Some(1))), Ok(Some(&1)));
-    assert_eq!(crate::read_once(&lock, || panic!("read twice")), Ok(Some(&1)));
-    let lock = std::sync::OnceLock::<Result<Option<u8>, _>>::new();
-    assert_eq!(crate::read_once(&lock, || Err(Refused::Magic)), Err(Refused::Magic));
-    assert_eq!(crate::read_once(&lock, || panic!("read twice")), Err(Refused::Magic));
-}
-
-#[test]
 fn a_package_is_found_by_the_name_the_game_gives_it_in_whichever_folder_that_lies_in_and_what_is_mounted_later_too() {
     let of = |paths: &[&'static str]| pak(&paths.iter().map(|&path| File { path, data: vec![1], compressed: false, encrypted: None }).collect::<Vec<_>>(), false, None).bytes;
     let mut mounted = Mounted::default();

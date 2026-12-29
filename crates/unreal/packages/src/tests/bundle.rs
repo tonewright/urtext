@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use crate::{Package, Departures, Header, PackageId, Place, Reference, Refused, Scripts, Shared};
+use super::scripts_of;
 use urtext_unreal_fixtures::{scripts, Bundle, Engine, Held, Shown};
 
 const OBJECTS: [&str; 4] = ["/Script/Engine", "/Script/Engine/Texture2D", "/Script/Engine/Default__Texture2D=/Script/Engine/Texture2D", "/Script/Engine/Default__Texture2D/Inner_2=/Script/Engine/Texture2D"];
@@ -32,10 +33,9 @@ fn imported<'a>(class: Option<&'a str>, package: &'a str, name: &'a str) -> Opti
 
 #[test]
 fn a_containers_package_of_every_engine_names_its_exports_their_classes_and_outers_and_finds_their_bytes() {
-    let (five, names, load) = scripts(&OBJECTS);
     let ids = PACKAGES.map(PackageId::of);
     for engine in Engine::ALL {
-        let scripts = if engine == Engine::Four { Scripts::read_apart(&names, &load) } else { Scripts::read(&five) }.expect("reads");
+        let scripts = scripts_of(engine, &OBJECTS);
         let bytes = top(engine).bytes();
         let package = read(&bytes, &scripts, &ids);
         let [top, ribbon] = package.exports() else { panic!("two exports") };
@@ -53,10 +53,9 @@ fn a_containers_package_of_every_engine_names_its_exports_their_classes_and_oute
 
 #[test]
 fn an_import_is_named_by_the_engines_objects_by_the_name_of_its_package_and_by_the_package_that_exports_it() {
-    let (five, names, load) = scripts(&OBJECTS);
     let ids = PACKAGES.map(PackageId::of);
     for engine in Engine::ALL {
-        let scripts = if engine == Engine::Four { Scripts::read_apart(&names, &load) } else { Scripts::read(&five) }.expect("reads");
+        let scripts = scripts_of(engine, &OBJECTS);
         let bytes = top(engine).bytes();
         let mut package = read(&bytes, &scripts, &ids);
         assert_eq!([-1, -2].map(|n| package.reference(n)), [None, None], "nothing, and a package");

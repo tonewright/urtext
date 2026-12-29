@@ -1,15 +1,16 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// Writes bits from the highest of each byte on.
-#[derive(Default)]
-pub(crate) struct Bits {
+/// Writes bits from the highest of each byte on, as Crunch reads them.
+#[derive(Debug, Default)]
+pub struct Bits {
     bytes: Vec<u8>,
     count: usize,
 }
 
 impl Bits {
-    pub(crate) fn put(&mut self, number: usize, wide: u32) {
+    /// Adds the lowest `wide` bits of `number`.
+    pub fn put(&mut self, number: usize, wide: u32) {
         for bit in (0..wide).rev() {
             if self.count.is_multiple_of(8) {
                 self.bytes.push(0);
@@ -19,7 +20,8 @@ impl Bits {
         }
     }
 
-    pub(crate) fn bytes(self) -> Vec<u8> {
+    /// Returns the bytes, the last filled up with zeros.
+    pub fn bytes(self) -> Vec<u8> {
         self.bytes
     }
 }

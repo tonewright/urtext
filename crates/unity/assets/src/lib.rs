@@ -9,6 +9,7 @@
 #![warn(missing_debug_implementations)]
 
 mod animation;
+mod bundle;
 mod channel;
 mod data;
 mod fields;
@@ -25,6 +26,7 @@ mod transform;
 mod vertices;
 
 pub use animation::{AnimationClip, At, Clip, EulerOrder, Event, Moves, Player, Property, Track};
+pub use bundle::AssetBundle;
 pub use channel::{Channel, NumberFormat};
 pub use data::Data;
 pub use material::{Material, TextureProperty};

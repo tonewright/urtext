@@ -13,6 +13,9 @@ use urtext_cursor::{Cursor, Refused};
 /// The engine's own limit on the characters of a name and of a path.
 pub const LONGEST_NAME: usize = 1024;
 
+/// The most bytes of a name or a path within that limit, as a character takes up to three.
+pub const LONGEST_NAME_BYTES: usize = 3 * LONGEST_NAME;
+
 /// A GUID, as the engine writes one. Paks and containers name their encryption key by a GUID, which is all zeros for
 /// the game's main key.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Default)]
@@ -57,9 +60,9 @@ pub trait Fields<'a> {
     /// The null at the end is dropped.
     fn fstring(&mut self) -> Result<Cow<'a, str>, Refused>;
 
-    /// Reads a name whose `length` in characters is already known: UTF-16 if `wide_` is set, otherwise one byte each.
+    /// Reads a name whose `length` in characters is already known: UTF-16 if `in_utf16` is set, otherwise one byte each.
     /// Fails with [`Refused::Malformed`] past the engine's limit of 1,024 characters.
-    fn text(&mut self, length: u16, wide_: bool) -> Result<Cow<'a, str>, Refused>;
+    fn text(&mut self, length: u16, in_utf16: bool) -> Result<Cow<'a, str>, Refused>;
 }
 
 impl<'a> Fields<'a> for Cursor<'a> {
@@ -100,12 +103,12 @@ impl<'a> Fields<'a> for Cursor<'a> {
         Ok(wide(bytes.split_last_chunk::<2>().map_or(&[][..], |(text, _)| text)))
     }
 
-    fn text(&mut self, length: u16, wide_: bool) -> Result<Cow<'a, str>, Refused> {
+    fn text(&mut self, length: u16, in_utf16: bool) -> Result<Cow<'a, str>, Refused> {
         let length = usize::from(length);
         if length > LONGEST_NAME {
             return Err(Refused::Malformed("a name's length"));
         }
-        Ok(if wide_ { wide(self.take(2 * length)?) } else { narrow(self.take(length)?) })
+        Ok(if in_utf16 { wide(self.take(2 * length)?) } else { narrow(self.take(length)?) })
     }
 }
 

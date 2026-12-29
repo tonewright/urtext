@@ -57,7 +57,8 @@ impl<'a> Payloads<'a> {
             Place::Uptnl(offset, len) => (self.uptnl, offset, len),
         };
         let Some(file) = file else { return Ok(None) };
-        offset.checked_add(len).and_then(|end| file.get(offset as usize..end as usize)).map(Some).ok_or(Refused::Short)
+        let [from, end] = [Some(offset), offset.checked_add(len)].map(|at| at.and_then(|at| usize::try_from(at).ok()).ok_or(Refused::Short));
+        file.get(from?..end?).map(Some).ok_or(Refused::Short)
     }
 }
 

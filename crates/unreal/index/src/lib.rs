@@ -18,9 +18,17 @@ pub use paths::{mount_point, Paths};
 
 use read_at::ReadAt;
 use urtext_cursor::Refused;
+use urtext_fields::Guid;
 
 /// The bytes that AES encrypts at a time. What is encrypted is padded to a multiple of them.
 pub const CIPHER_BLOCK: u64 = 16;
+
+/// Returns the first of `keys` that decrypts the index at `offset` of `source`, whose key is named `guid`. Fails with
+/// [`Refused::NoKey`] if none does.
+pub fn unlock(source: &dyn ReadAt, offset: u64, keys: &Keys, guid: Guid) -> Result<Key, Refused> {
+    let first = region(source, (offset, CIPHER_BLOCK), None)?;
+    keys.opening(first.first_chunk().expect("as long as asked")).cloned().ok_or_else(|| unopened(guid))
+}
 
 /// Reads the `size` bytes of `source` from `offset`, and decrypts them if a `key` is given. Fails with
 /// [`Refused::Malformed`] if they end past the source, or if `key` is given and `size` is not a multiple of [`CIPHER_BLOCK`].

@@ -8,14 +8,14 @@ body:
     id: engine
     attributes:
       label: Engine
-      description: The Unreal Engine version, and whether the game ships paks or IoStore containers.
+      description: The version of Unreal Engine or Unity, and for Unreal whether the game ships paks or IoStore containers.
     validations:
       required: true
   - type: textarea
     id: said
     attributes:
       label: What it said
-      description: The error, or what `urtext show` prints for the package, and what you expected.
+      description: The error, or for Unreal what `urtext show` prints for the package, and what you expected.
       render: text
     validations:
       required: true
@@ -28,4 +28,4 @@ body:
     id: beside
     attributes:
       label: What another tool reads
-      description: What FModel or CUE4Parse shows of the same object, if you have it.
+      description: What FModel, CUE4Parse or AnimeStudio shows of the same object, if you have it.

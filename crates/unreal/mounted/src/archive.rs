@@ -2,14 +2,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use crate::rank::{patch, rank};
-use crate::reader::Reader;
+use crate::reader::{Member, Ranged, Reader};
 use read_at::ReadAt;
 use std::collections::{HashMap, HashSet};
 use std::fmt;
 use std::sync::OnceLock;
-use urtext_cursor::Refused;
-use urtext_iostore::{part_name, ChunkId, Container, Header, ChunkKind};
-use urtext_pak::{PakDepartures, Keep, Keys, Pak};
+use urtext_cursor::{Once, Refused};
+use urtext_ids::{ChunkId, ChunkKind};
+use urtext_index::{Keep, Keys};
+use urtext_iostore::{part_name, Chunk, Container, Header};
+use urtext_pak::{Pak, PakDepartures};
 
 /// A pak or an IoStore container. Once it is [opened](Archive::open), a [`Mounted`](crate::Mounted) can take it.
 pub struct Archive<S> {
@@ -37,16 +39,30 @@ pub(crate) enum Layer<S> {
 }
 
 pub(crate) struct Shelf<S> {
-    pub(crate) parts: Vec<S>,
-    pub(crate) container: Container,
+    parts: Vec<S>,
+    container: Container,
     // Read when a package is first looked up. `None` if the container has no header chunk, or one of Unreal 4.
-    header: OnceLock<Result<Option<Header>, Refused>>,
+    header: Once<Header>,
 }
 
 /// Whether the file named `name` is a pak or a part of an IoStore container, which [`archives`] takes. A folder may hold
 /// others, which need not be opened.
 pub fn is_archive(name: &str) -> bool {
-    name.rsplit_once('.').is_some_and(|(_, end)| ["pak", "utoc", "ucas"].iter().any(|kind| end.eq_ignore_ascii_case(kind)))
+    Kind::of(name).is_some()
+}
+
+enum Kind {
+    Pak,
+    Toc,
+    Part,
+}
+
+impl Kind {
+    fn of(name: &str) -> Option<Kind> {
+        let (_, end) = name.rsplit_once('.')?;
+        let kinds = [("pak", Kind::Pak), ("utoc", Kind::Toc), ("ucas", Kind::Part)];
+        kinds.into_iter().find(|(kind, _)| end.eq_ignore_ascii_case(kind)).map(|(_, kind)| kind)
+    }
 }
 
 /// Sorts one folder's files, given by name, into paks and IoStore containers. A container is a `.utoc` file with the
@@ -58,15 +74,15 @@ pub fn is_archive(name: &str) -> bool {
 pub fn archives<S>(files: impl IntoIterator<Item = (String, S)>) -> Vec<Archive<S>> {
     let (mut heads, mut parts, mut containers) = (Vec::new(), HashMap::new(), HashSet::new());
     for (name, source) in files {
-        let lower = name.to_ascii_lowercase();
-        match lower.rsplit_once('.') {
-            Some((_, "pak")) => heads.push((rank(&name), name, source)),
-            Some((stem, "utoc")) => {
-                containers.insert(stem.to_string());
+        match Kind::of(&name) {
+            Some(Kind::Pak) => heads.push((rank(&name), name, source)),
+            Some(Kind::Toc) => {
+                let lower = name.to_ascii_lowercase();
+                containers.insert(lower[..lower.len() - ".utoc".len()].to_string());
                 heads.push((rank(&name), name, source));
             }
-            Some((_, "ucas")) => _ = parts.insert(lower, source),
-            _ => {}
+            Some(Kind::Part) => _ = parts.insert(name.to_ascii_lowercase(), source),
+            None => {}
         }
     }
     heads.sort_by(|a, b| a.0.cmp(&b.0));
@@ -99,7 +115,7 @@ impl<S> Archive<S> {
             (Index::Container(container), parts) => {
                 let mut parts = parts.unwrap_or_default();
                 parts.truncate(container.parts());
-                Layer::Container(Shelf { parts, container, header: OnceLock::new() })
+                Layer::Container(Shelf { parts, container, header: Once::default() })
             }
         })
     }
@@ -131,6 +147,7 @@ impl<S: ReadAt> Archive<S> {
     }
 }
 
+// What a mounted archive is asked, whichever format it has.
 impl<S> Layer<S> {
     pub(crate) fn path(&self, file: usize) -> &str {
         match self {
@@ -146,17 +163,79 @@ impl<S> Layer<S> {
         }
     }
 
+    // The files that it takes from the archives below it.
+    pub(crate) fn deleted(&self) -> impl Iterator<Item = &str> {
+        match self {
+            Layer::Pak(_, pak) => Some(pak.deleted()),
+            Layer::Container(_) => None,
+        }
+        .into_iter()
+        .flatten()
+    }
+
+    // A number that orders its files as they lie on disk.
     pub(crate) fn place(&self, file: usize) -> Option<u64> {
         match self {
-            Layer::Pak(_, pak) => Some(pak.entry(file).ok()?.data()),
+            Layer::Pak(_, pak) => pak.place(file).ok(),
             Layer::Container(shelf) => shelf.container.file(file).map(|chunk| chunk.place()),
+        }
+    }
+
+    pub(crate) fn chunk_id(&self, file: usize) -> Option<ChunkId> {
+        match self {
+            Layer::Pak(..) => None,
+            Layer::Container(shelf) => shelf.container.file(file).map(|chunk| chunk.id()),
+        }
+    }
+
+    pub(crate) fn find(&self, id: &ChunkId) -> Option<Shelved<'_, S>> {
+        match self {
+            Layer::Pak(..) => None,
+            Layer::Container(shelf) => shelf.container.find(id).map(|chunk| Shelved { shelf, chunk }),
         }
     }
 }
 
+impl<S: ReadAt> Layer<S> {
+    pub(crate) fn read(&self, file: usize, reader: &mut Reader, out: &mut Vec<u8>) -> Result<(), Refused> {
+        match self {
+            Layer::Pak(source, pak) => reader.paks.read(source, &pak.entry(file)?, out),
+            Layer::Container(shelf) => reader.containers.read(&shelf.parts, shelf.file(file)?, out),
+        }
+    }
+
+    pub(crate) fn member<'a>(&'a self, file: usize, reader: &'a mut Reader) -> Result<Member<'a, S>, Refused> {
+        Ok(Member(match self {
+            Layer::Pak(source, pak) => Ranged::Pak(urtext_pak::Member::new(&mut reader.paks, source, pak.entry(file)?)),
+            Layer::Container(shelf) => Ranged::Container(urtext_iostore::Member::new(&mut reader.containers, &shelf.parts, shelf.file(file)?)),
+        }))
+    }
+}
+
+// A chunk of a mounted container.
+pub(crate) struct Shelved<'a, S> {
+    shelf: &'a Shelf<S>,
+    chunk: Chunk<'a>,
+}
+
+impl<'a, S: ReadAt> Shelved<'a, S> {
+    pub(crate) fn read(&self, reader: &mut Reader, out: &mut Vec<u8>) -> Result<(), Refused> {
+        reader.containers.read(&self.shelf.parts, self.chunk, out)
+    }
+
+    pub(crate) fn member(self, reader: &'a mut Reader) -> Member<'a, S> {
+        Member(Ranged::Container(urtext_iostore::Member::new(&mut reader.containers, &self.shelf.parts, self.chunk)))
+    }
+
+    // The header of its container.
+    pub(crate) fn header(&self, reader: &mut Reader) -> Result<Option<&'a Header>, Refused> {
+        self.shelf.header.get(|| self.shelf.listing(reader))
+    }
+}
+
 impl<S: ReadAt> Shelf<S> {
-    pub(crate) fn header(&self, reader: &mut Reader) -> Result<Option<&Header>, Refused> {
-        read_once(&self.header, || self.listing(reader))
+    fn file(&self, n: usize) -> Result<Chunk<'_>, Refused> {
+        self.container.file(n).ok_or(Refused::Malformed("a file number"))
     }
 
     fn listing(&self, reader: &mut Reader) -> Result<Option<Header>, Refused> {
@@ -168,17 +247,4 @@ impl<S: ReadAt> Shelf<S> {
             read => read.map(Some),
         }
     }
-}
-
-/// Returns the value in `lock`, calling `read` to make it the first time. An error is kept too, except [`Refused::Io`],
-/// as the source may succeed the next time.
-pub fn read_once<T>(lock: &OnceLock<Result<Option<T>, Refused>>, read: impl FnOnce() -> Result<Option<T>, Refused>) -> Result<Option<&T>, Refused> {
-    let held = match lock.get() {
-        Some(held) => held,
-        None => match read() {
-            Err(Refused::Io(kind)) => return Err(Refused::Io(kind)),
-            read => lock.get_or_init(|| read),
-        },
-    };
-    Ok(held.as_ref().map_err(Clone::clone)?.as_ref())
 }

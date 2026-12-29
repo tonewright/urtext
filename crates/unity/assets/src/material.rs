@@ -56,9 +56,9 @@ impl<'v> Material<'v> {
         if object.type_name() != "Material" {
             return Ok(None);
         }
-        let queue = match object.need("m_CustomRenderQueue")? {
-            Value::Int(queue @ -1..=0x7fff_ffff) => queue.try_into().ok(),
-            _ => return Err(Refused::Malformed("m_CustomRenderQueue")),
+        let queue = match object.whole("m_CustomRenderQueue")? {
+            -1 => None,
+            queue => Some(u32::try_from(queue).map_err(|_| Refused::Malformed("m_CustomRenderQueue"))?),
         };
         let saved = Found::of(&object.part("m_SavedProperties")?);
         Ok(Some(Material {

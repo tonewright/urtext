@@ -3,12 +3,12 @@
 
 use read_at::ReadAt;
 use urtext_archive::Unpacker;
-use urtext_cursor::{sealed, Refused};
+use urtext_cursor::Refused;
+use urtext_sealed::sealed;
 use urtext_scrambled::ScrambleTables;
 use urtext_trees::Trees;
-use urtext_unity_fixtures::{scrambled, tables, Archive, Node, Packing, Serialized, Typed};
+use urtext_unity_fixtures::{scrambled, tables, Archive, Node, Packing, Serialized, Typed, Recorded};
 
-use super::Counted;
 use crate::files::{SerializedFile, WINDOW};
 use crate::index::{Place, FORM, MARK};
 use crate::{Asset, Catalogue, Page, Wanted};
@@ -143,7 +143,7 @@ fn a_saved_page_comes_back_and_one_that_does_not_add_up_is_refused() {
     let back = Page::saved(made.bytes()).expect("reads");
     assert_eq!(catalogue(&[&back]).assets().collect::<Vec<_>>(), catalogue(&[&made]).assets().collect::<Vec<_>>());
     assert_eq!((back.bytes(), back.source_len()), (made.bytes(), made.source_len()));
-    assert_eq!(Page::saved(&made.bytes()[..60]).err(), Some(Refused::Corrupt));
+    assert_eq!(Page::saved(&made.bytes()[..60]).err(), Some(Refused::Malformed("what was saved")));
     // After its size, it wants two classes, lacks no tree, is not loose, and has read every file.
     let body = &made.bytes()[12..];
     let archives = 8 + 1 + 4 + 8 + 4 + 4 + 4;
@@ -196,9 +196,9 @@ fn objects_that_alternate_between_two_blocks_do_not_decode_a_block_each() {
         let bytes = file.bytes();
         let block = bytes.len() - WINDOW * 2 - bundles as usize / 2 * bundle.len().next_multiple_of(8);
         let packed = Archive { block, ..Archive::of(vec![("CAB-1", bytes)]) }.bytes();
-        let source = Counted::new(&packed);
+        let source = Recorded::new(&packed[..]);
         Page::read("a.bundle", &source, &Wanted::new([142]).with_paths(), None, &Trees::default(), &mut Unpacker::default()).expect("reads");
-        source.reads()
+        source.reads().len()
     };
     assert_eq!(read(80), read(8));
 }
@@ -206,9 +206,9 @@ fn objects_that_alternate_between_two_blocks_do_not_decode_a_block_each() {
 #[test]
 fn small_archives_and_objects_without_a_name_cost_no_read_each() {
     let reads = |bytes: &[u8]| {
-        let (source, tables) = (Counted::new(bytes), ScrambleTables::new(&tables()).expect("are tables"));
+        let (source, tables) = (Recorded::new(bytes), ScrambleTables::new(&tables()).expect("are tables"));
         let page = Page::read("level0", &source, &Wanted::new(HATS), Some(&tables), &Trees::default(), &mut Unpacker::default()).expect("reads");
-        (page.assets(), source.reads())
+        (page.assets(), source.reads().len())
     };
     let small = scrambled(&Archive::hats(Some(Packing::Lz4), &[7; 90])).repeat(10);
     assert!(small.len() < WINDOW);

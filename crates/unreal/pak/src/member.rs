@@ -2,16 +2,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use std::fmt;
-use crate::{Entry, Extractor, Pak};
+use crate::{Entry, Extractor};
 use read_at::ReadAt;
 use urtext_cursor::{Ranges, Refused};
 
 /// An entry of a pak, read by range through [`Ranges`].
 pub struct Member<'a> {
     extractor: &'a mut Extractor,
-    pak: &'a Pak,
     source: &'a dyn ReadAt,
-    entry: Entry,
+    entry: Entry<'a>,
 }
 
 impl fmt::Debug for Member<'_> {
@@ -21,9 +20,9 @@ impl fmt::Debug for Member<'_> {
 }
 
 impl<'a> Member<'a> {
-    /// Creates a reader of `entry`. `source` holds `pak`.
-    pub fn new(extractor: &'a mut Extractor, pak: &'a Pak, source: &'a dyn ReadAt, entry: Entry) -> Self {
-        Member { extractor, pak, source, entry }
+    /// Creates a reader of `entry`. `source` holds its pak.
+    pub fn new(extractor: &'a mut Extractor, source: &'a dyn ReadAt, entry: Entry<'a>) -> Self {
+        Member { extractor, source, entry }
     }
 }
 
@@ -33,6 +32,6 @@ impl Ranges for Member<'_> {
     }
 
     fn range(&mut self, from: u64, len: usize, out: &mut Vec<u8>) -> Result<(), Refused> {
-        self.extractor.read_range(self.pak, self.source, &self.entry, from, len as u64, out)
+        self.extractor.read_range(self.source, &self.entry, from, len as u64, out)
     }
 }

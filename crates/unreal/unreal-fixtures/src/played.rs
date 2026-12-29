@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+use urtext_fixtures::clip;
+
 use crate::mesh::skeleton;
 use crate::{bulk, package_of, Bulk, Export, Import, Tagged, W};
 
@@ -29,7 +31,7 @@ const NOD: i32 = -6;
 /// The animation sequence `Hat_Nod` of the skeleton `/Game/Hat/Hat_Skeleton`, whose movement is made of clips that ACL
 /// packed.
 pub struct Played {
-    /// The names of two clips among [`clips::MADE`], one for the bones and one for the curves.
+    /// The names of two clips among those that [`clip`](crate::clip) returns, one for the bones and one for the curves.
     pub clips: [&'static str; 2],
     /// The names of the codecs of the bones and of the curves.
     pub codecs: [&'static str; 2],
@@ -55,8 +57,7 @@ impl Played {
     /// export from 0.5 for a quarter of a second. Track `n` of the clip moves bone `n + 1`, and the curves are `Curve_0`
     /// and on.
     pub fn package(&self) -> (Vec<u8>, Vec<u8>) {
-        let clips = clips::clips(clips::MADE);
-        let [moved, curved] = self.clips.map(|name| clips.iter().find(|clip| clip.name == name).expect("a clip of this name"));
+        let [moved, curved] = self.clips.map(|name| clip(name).0);
         let tracks = |bytes: &[u8]| bytes.get(16..20).map_or(0, |count| u32::from_le_bytes(count.try_into().expect("four bytes")) as usize);
         let names = names();
         let (tags, mut w) = (Tagged(&names), W::default());

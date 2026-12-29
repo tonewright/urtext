@@ -8,15 +8,15 @@
 #![warn(missing_debug_implementations)]
 
 mod archive;
-mod contents;
 mod head;
 mod kept;
 mod listing;
+mod member;
 mod unityfs;
 
 pub use archive::{Archive, Entry, Unscramble};
-pub use contents::{Contents, Member, Unpacker};
 pub use listing::Listing;
+pub use member::{Member, Unpacker};
 
 #[cfg(test)]
 mod tests;

@@ -6,7 +6,7 @@
 //! Decodes blocks compressed by Oodle's Kraken, Mermaid, Selkie and Leviathan. Older Oodle formats are not supported.
 //!
 //! A block is a row of quanta of 256 KB, each with a two-byte header that names its codec. A malformed block fails with
-//! [`Corrupt`], and never makes the decoder read or write outside its slices. Derived from oozextract (MIT,
+//! [`Refused::Corrupt`], and never makes the decoder read or write outside its slices. Derived from oozextract (MIT,
 //! `LICENSE-MIT`), itself a port of ooz (Copyright (C) 2016 Powzix, GPL-3.0-or-later).
 
 #![warn(missing_debug_implementations)]
@@ -39,17 +39,35 @@ const LZ: usize = 0x800000;
 // For the streams of a chunk. One that needs more is refused, and no file tried has one.
 const SCRATCH: usize = 4 * CHUNK;
 
-/// The error for a block that was not decoded. The text names the malformed part, or says that the codec is not known.
+/// The reason a block was not decoded.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Corrupt(pub &'static str);
+#[non_exhaustive]
+pub enum Refused {
+    /// It is packed by another codec of Oodle's, by the number that Oodle gives it.
+    Codec(u8),
+    /// The part of it that the text names is malformed.
+    Corrupt(&'static str),
+}
 
-impl std::fmt::Display for Corrupt {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "an Oodle block's {} is malformed", self.0)
+impl fmt::Display for Refused {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Refused::Codec(codec) => write!(f, "Oodle's codec {codec} is not supported"),
+            Refused::Corrupt(part) => write!(f, "an Oodle block's {part} is malformed"),
+        }
     }
 }
 
-impl std::error::Error for Corrupt {}
+impl std::error::Error for Refused {}
+
+impl From<Corrupt> for Refused {
+    fn from(Corrupt(part): Corrupt) -> Refused {
+        Refused::Corrupt(part)
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Corrupt(pub(crate) &'static str);
 
 pub(crate) type Res<T> = Result<T, Corrupt>;
 
@@ -137,9 +155,9 @@ impl Default for Decoder {
 }
 
 impl Decoder {
-    /// Decodes the block `src` into the whole of `dst`, whose length must be the block's decoded size. Returns the
-    /// number of bytes written, which is always `dst.len()`. Bytes of `src` after the block are ignored.
-    pub fn decode(&mut self, src: &[u8], dst: &mut [u8]) -> Result<usize, Corrupt> {
+    /// Decodes the block `src` into the whole of `dst`, whose length must be the block's decoded size. Bytes of `src`
+    /// after the block are ignored.
+    pub fn decode(&mut self, src: &[u8], dst: &mut [u8]) -> Result<(), Refused> {
         let (mut at, mut made, mut base, mut header) = (0, 0, 0, Header::default());
         while made < dst.len() {
             if made % QUANTUM == 0 {
@@ -158,7 +176,7 @@ impl Decoder {
             }
             made += left;
         }
-        Ok(made)
+        Ok(())
     }
 
     fn quantum(&mut self, header: &Header, src: &[u8], at: &mut usize, window: &mut [u8], pos: usize, left: usize) -> Res<()> {
@@ -224,10 +242,10 @@ struct Header {
 }
 
 impl Header {
-    fn read(src: &[u8], at: &mut usize) -> Res<Header> {
+    fn read(src: &[u8], at: &mut usize) -> Result<Header, Refused> {
         let (&b1, &b2) = (src.get(*at).ok_or(Corrupt("block header"))?, src.get(*at + 1).ok_or(Corrupt("block header"))?);
         check(b1 & 0xF == 0xC && (b1 >> 4) & 3 == 0, "block header")?;
-        let codec = Codec::named(b2 & 0x7F).ok_or(Corrupt("block header, of no codec known,"))?;
+        let codec = Codec::named(b2 & 0x7F).ok_or(Refused::Codec(b2 & 0x7F))?;
         *at += 2;
         Ok(Header { codec, restart: b1 >> 7 == 1, uncompressed: (b1 >> 6) & 1 == 1, checksums: b2 >> 7 == 1 })
     }

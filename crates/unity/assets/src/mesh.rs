@@ -4,7 +4,7 @@
 use urtext_cursor::Refused;
 use urtext_trees::Struct;
 
-use crate::fields::{floats, within, Needs};
+use crate::fields::{floats, within, Found, Needs};
 use crate::shape::{shapes, Shape};
 use crate::vertices::{Layout, Vertices};
 use crate::Data;
@@ -78,6 +78,7 @@ impl<'v> Mesh<'v> {
         if object.type_name() != "Mesh" {
             return Ok(None);
         }
+        let object = Found::of(object);
         let vertices = object.part("m_VertexData")?;
         let layout = within("m_VertexData", Layout::read(&vertices))?;
         if within("m_CompressedMesh", object.part("m_CompressedMesh")?.part("m_Vertices").and_then(|packed| packed.number("m_NumItems")))? > 0 {
@@ -88,16 +89,17 @@ impl<'v> Mesh<'v> {
             1 => true,
             _ => return Err(Refused::Malformed("m_IndexFormat")),
         };
+        let sections = within("m_SubMeshes", object.parts("m_SubMeshes")?.map(|part| section(&part?, wide)).collect())?;
         Ok(Some(Mesh {
             name: object.text("m_Name")?,
-            sections: within("m_SubMeshes", object.parts("m_SubMeshes")?.map(|part| section(&part?, wide)).collect())?,
+            sections,
             bone_hashes: object.packed("m_BoneNameHashes")?.iter().map(|&hash| u32::from_le_bytes(hash)).collect(),
             bind_poses: object.packed::<64>("m_BindPose")?.iter().map(|matrix| {
                 let all: [f32; 16] = floats(matrix);
                 std::array::from_fn(|row| std::array::from_fn(|column| all[row * 4 + column]))
             }).collect(),
-            shapes: within("m_Shapes", shapes(object))?,
-            data: Data::of(object, vertices.bytes("m_DataSize")?)?,
+            shapes: within("m_Shapes", shapes(&object))?,
+            data: Data::of(&object, vertices.bytes("m_DataSize")?)?,
             more_influences: !within("m_VariableBoneCountWeights", object.part("m_VariableBoneCountWeights")?.array("m_Data"))?.is_empty(),
             layout,
             indices: object.bytes("m_IndexBuffer")?,

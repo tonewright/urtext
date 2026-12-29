@@ -1,7 +1,8 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use crate::{name, object, Tagged, W, MATERIAL, NAMES};
+use crate::package::MATERIAL;
+use crate::{name, object, Tagged, W, NAMES};
 
 /// A section of a [`FixtureLod`].
 pub struct FixtureSection {

@@ -13,6 +13,7 @@ use std::collections::HashSet;
 use filed::Filed;
 use grouped::Grouped;
 use hashes::Hashes;
+use read_at::ReadAt;
 use urtext_cursor::{Cursor, Ranges, Refused};
 use urtext_ids::ChunkId;
 
@@ -38,9 +39,10 @@ pub trait ShaderCode: Ranges {
     fn group(&mut self, id: &ChunkId, out: &mut Vec<u8>) -> Result<(), Refused>;
 }
 
-impl ShaderCode for &[u8] {
+/// A library that is a file of its own, on disk or in memory.
+impl<S: ReadAt + ?Sized> ShaderCode for &S {
     fn group(&mut self, _: &ChunkId, _: &mut Vec<u8>) -> Result<(), Refused> {
-        Err(Refused::unsupported("a group of shaders, which only its container holds,"))
+        Err(Refused::Missing("the container of a group of shaders".into()))
     }
 }
 

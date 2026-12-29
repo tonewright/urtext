@@ -47,12 +47,20 @@ pub struct Player {
 
 impl<'a> Clip<'a> {
     pub(super) fn open(of: &'a AnimationClip<'a>, samples: &'a [u8]) -> Result<Clip<'a>, Refused> {
+        // A caller may have changed the tracks, which say how the numbers are cut up.
+        let width = match &of.movement {
+            Movement::Keyed(curves) => curves.iter().map(Keyed::width).sum(),
+            Movement::Built(built) => built.width(),
+        };
+        if width != of.tracks.iter().map(Track::width).sum() {
+            return Err(Refused::Malformed("an animation's tracks"));
+        }
         let (parts, transformed) = match &of.movement {
             Movement::Keyed(curves) => (Parts::Keyed(curves), 0),
             Movement::Built(built) => {
                 let packed = built.packed(&of.tracks, samples)?;
                 let transformed = packed.transforms() * 3;
-                let streamed = Streamed::read(built.streamed.0, built.streamed.1)?;
+                let streamed = Streamed::read(built.streamed, built.streamed_width)?;
                 (Parts::Built(Box::new(Opened { packed, streamed, dense: built.dense, constant: built.constant })), transformed)
             }
         };

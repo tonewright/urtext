@@ -5,12 +5,13 @@ use std::fmt;
 use crate::batch::{batch, run};
 use crate::linked::Links;
 use crate::versions::Versions;
-use crate::header::{spell, Import, Resource, UNVERSIONED};
+use crate::header::{Import, Resource};
 use crate::{Departures, Export, Name, Header, Scripts};
 use std::ops::Range;
 use urtext_cursor::{Cursor, Refused};
 use urtext_fields::Fields;
 use urtext_ids::PackageId;
+use urtext_names::numbered;
 
 const EXPORT: usize = 72;
 const RESOURCE: usize = 32;
@@ -167,7 +168,7 @@ fn five<'a>(bytes: &'a [u8], shared: Shared<'a>, departures: &'a Departures) -> 
         }
         c.seek(imported)?;
         for path in batch(&mut c)? {
-            let path = spell(&path, c.u32()?);
+            let path = numbered(&path, c.u32()?);
             package.linked_to(PackageId::of(&path), Some(path.into_owned()));
         }
     } else {
@@ -182,8 +183,7 @@ fn five<'a>(bytes: &'a [u8], shared: Shared<'a>, departures: &'a Departures) -> 
 }
 
 fn begun<'a>(names: Vec<std::borrow::Cow<'a, str>>, flags: u32, versions: Versions, links: Links<'a>, own: Name, departures: &'a Departures) -> Result<Header<'a>, Refused> {
-    let unversioned = flags & UNVERSIONED != 0;
-    let mut package = Header { path: None, names, imports: Vec::new(), exports: Vec::new(), header: 0, bulk_start: 0, unversioned, versions, paths_listed: false, links: Some(links), resources: Vec::new(), departures, mappings: None, longer: Default::default() };
+    let mut package = Header { names, links: Some(links), ..Header::begun(flags, versions, departures) };
     if own.index() >= package.names.len() {
         return Err(Refused::Malformed("a name"));
     }

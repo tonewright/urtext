@@ -44,6 +44,7 @@ pub enum Blocks {
 
 /// Why a texture is not decoded.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Refused {
     /// It does not begin as a texture packed by Crunch does.
     Mark,
@@ -160,19 +161,20 @@ impl<'a> Texture<'a> {
         self.levels.len()
     }
 
-    /// Decodes level `n`, from the largest at 0, into `out`: its blocks from the first row on. Returns `None` if there is no such
+    /// Decodes level `n`, from the largest at 0, into `out`: its blocks from the first row on. Returns `false` if there is no such
     /// level, and leaves `out` with bytes of no meaning if it fails.
-    pub fn level(&self, n: usize, out: &mut Vec<u8>) -> Option<Result<(), Refused>> {
-        let packed = *self.levels.get(n)?;
+    pub fn level(&self, n: usize, out: &mut Vec<u8>) -> Result<bool, Refused> {
+        let Some(&packed) = self.levels.get(n) else { return Ok(false) };
         let across = |pixels: u32| (pixels >> n).max(1).div_ceil(4) as usize;
         let (wide, high, size) = (across(self.width), across(self.height), self.blocks.size());
         // Every word of a block takes a bit or more. Without that rule a small file could ask for much memory.
-        let Some(len) = (wide * high).checked_mul(size).filter(|len| len / 8 <= packed.len().saturating_mul(8)) else { return Some(Err(LEVEL)) };
+        let len = (wide * high).checked_mul(size).filter(|len| len / 8 <= packed.len().saturating_mul(8)).ok_or(LEVEL)?;
         out.resize(len, 0);
-        Some(match &self.alpha {
-            None => self.rows([&self.colour], packed, wide, out),
-            Some(alpha) => self.rows([&self.colour, alpha], packed, wide, out),
-        })
+        match &self.alpha {
+            None => self.rows([&self.colour], packed, wide, out)?,
+            Some(alpha) => self.rows([&self.colour, alpha], packed, wide, out)?,
+        }
+        Ok(true)
     }
 
     // Decodes the blocks of a level, which each hold a word of every one of `channels`.

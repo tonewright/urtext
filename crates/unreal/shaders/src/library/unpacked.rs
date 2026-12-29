@@ -26,10 +26,10 @@ impl Unpacked {
             Some(codec) => self.fill(codec, packed, size).or_else(|_| self.fill(Codec::Lz4, packed, size)),
             None => self.fill(Codec::Lz4, packed, size),
         };
-        filled.map(|end| &self.made[..end])
+        filled.map(|()| &self.made[..size as usize])
     }
 
-    fn fill(&mut self, codec: Codec, packed: &[u8], size: u32) -> Result<usize, Refused> {
-        self.blocks.put(codec, packed, size.into(), 0..size.into(), &mut self.made, 0)
+    fn fill(&mut self, codec: Codec, packed: &[u8], size: u32) -> Result<(), Refused> {
+        self.blocks.whole(codec, packed, size.into(), &mut self.made).map(|_| ())
     }
 }

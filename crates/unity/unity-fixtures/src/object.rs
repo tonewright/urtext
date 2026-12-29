@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+use crate::out::Out;
 use crate::Node;
 
 /// The type tree of [`object`], which has a field of every form.
@@ -58,37 +59,12 @@ pub const OBJECT: [Node; 49] = [
 
 /// Returns an object stored by [`OBJECT`], with `name` as its name.
 pub fn object(name: &[u8]) -> Vec<u8> {
-    let mut bytes = Vec::new();
-    let mut put = |held: &[u8], aligned: bool| {
-        bytes.extend(held);
-        bytes.resize(if aligned { bytes.len().next_multiple_of(4) } else { bytes.len() }, 0);
-    };
-    let count = |count: u32| count.to_le_bytes();
-    put(&count(name.len() as u32), false);
-    put(name, true);
-    put(&[1, -3i8 as u8], false);
-    put(&40_000u16.to_le_bytes(), true);
-    put(&(-5i64).to_le_bytes(), false);
-    put(&(u64::MAX - 1).to_le_bytes(), false);
-    put(&1.5f32.to_le_bytes(), false);
-    put(&(-0.25f64).to_le_bytes(), false);
-    put(&[&count(0)[..], &0i64.to_le_bytes()].concat(), false);
-    put(&[&count(1)[..], &(-77i64).to_le_bytes()].concat(), false);
-    put(&[2f32, -4.0].map(f32::to_le_bytes).concat(), false);
-    put(&[&count(3)[..], &[7i16, -8, 9].map(i16::to_le_bytes).concat()].concat(), true);
-    put(&count(2), false);
-    put(&[1], true);
-    put(&[0], true);
-    put(&count(2), false);
-    for (first, second) in [("pearl", 6u32), ("", 7)] {
-        put(&count(first.len() as u32), false);
-        put(first.as_bytes(), true);
-        put(&count(second), false);
-    }
-    put(&count(5), false);
-    put(&[9, 8, 7, 6, 5], true);
-    put(&[1, 2, 3], true);
-    put(&count(4), false);
-    put(&(-1i32).to_le_bytes(), false);
-    bytes
+    let mut out = Out::default();
+    out.bytes(name).put([1, -3i8 as u8]).put(40_000u16.to_le_bytes()).put((-5i64).to_le_bytes()).put((u64::MAX - 1).to_le_bytes());
+    out.floats(&[1.5]).put((-0.25f64).to_le_bytes()).reference(0).word(1).put((-77i64).to_le_bytes()).floats(&[2.0, -4.0]);
+    out.word(3).put([7i16, -8, 9].map(i16::to_le_bytes).concat()).put([0; 2]);
+    out.word(2).put([1, 0, 0, 0]).put([0; 4]);
+    out.array(&[("pearl", 6), ("", 7)], |out, &(first, second)| _ = out.bytes(first).word(second));
+    out.bytes([9, 8, 7, 6, 5]).put([1, 2, 3, 0]).word(4).put((-1i32).to_le_bytes());
+    out.0
 }

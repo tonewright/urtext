@@ -4,7 +4,8 @@
 use urtext_ids::{hashed, PackageId};
 
 use crate::package::parted;
-use crate::{FIVE_NAMES, W};
+use crate::five::FIVE_NAMES;
+use crate::W;
 
 const SCRIPT: u64 = 1 << 62;
 const PACKAGE: u64 = 2 << 62;

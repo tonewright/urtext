@@ -3,9 +3,10 @@
 
 use std::fmt;
 use crate::batch::{batch, run};
-use crate::header::{spell, DEEPEST};
+use crate::reference::DEEPEST;
 use std::borrow::Cow;
 use urtext_cursor::{Cursor, Refused};
+use urtext_names::numbered;
 
 const ENTRY: usize = 32;
 const NOWHERE: u64 = u64::MAX;
@@ -67,7 +68,7 @@ impl Scripts {
                 0 => at,
                 number => {
                     most = most.checked_sub(text.len()).ok_or(Refused::Malformed("the total size of an object's names"))?;
-                    names.push(spell(text, number).into_owned());
+                    names.push(numbered(text, number).into_owned());
                     names.len() - 1
                 }
             };

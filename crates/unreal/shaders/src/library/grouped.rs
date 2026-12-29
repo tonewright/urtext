@@ -5,7 +5,7 @@ use super::arrays::{array, Arrays};
 use super::unpacked::Unpacked;
 use super::{held, Listed, ShaderCode};
 use urtext_cursor::{Cursor, Ranges, Refused};
-use urtext_ids::{ChunkId, ChunkKind};
+use urtext_ids::{ChunkId, ChunkKind, Numbering};
 
 // The version stated by a library in a container.
 pub(super) const VERSION: u32 = 1;
@@ -46,7 +46,7 @@ pub(super) fn read(file: &mut dyn Ranges) -> Result<(Listed, Grouped), Refused> 
     let mut head = Vec::new();
     let (mut c, hashes) = arrays.bytes(file, &mut head)?;
     let ids = array(&mut c, chunks, |c| match c.take(12)?.split_first_chunk() {
-        Some((name, &[kind])) if ChunkKind::told(kind, true) == ChunkKind::Shaders => Ok(ChunkId { name: *name, kind: ChunkKind::Shaders }),
+        Some((name, &[kind])) if ChunkKind::told(kind, Numbering::Five) == ChunkKind::Shaders => Ok(ChunkId { name: *name, kind: ChunkKind::Shaders }),
         _ => Err(Refused::Malformed("the chunk of a group of shaders")),
     })?;
     let spans = array(&mut c, maps, |c| Ok((c.u32()?, c.u32()?)))?;

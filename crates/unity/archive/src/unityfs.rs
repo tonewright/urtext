@@ -50,7 +50,7 @@ impl Archive {
         let Some(first) = [first, first.next_multiple_of(ALIGNMENT)].into_iter().find(|first| first + listing.stored() == stop) else {
             return Err(Refused::Malformed("an archive's length"));
         };
-        listing.archive(head.engine.clone(), 0, first, None)
+        listing.archive(head.engine.clone(), 0..head.len, first, None)
     }
 }
 

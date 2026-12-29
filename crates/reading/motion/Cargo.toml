@@ -16,7 +16,7 @@ urtext-cursor.workspace = true
 
 [dev-dependencies]
 # Clips that ACL packed, and what it decodes from them.
-clips.workspace = true
+urtext-fixtures.workspace = true
 
 [lints]
 workspace = true

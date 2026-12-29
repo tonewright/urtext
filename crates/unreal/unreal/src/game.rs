@@ -2,10 +2,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use std::fmt;
-use std::sync::OnceLock;
 
 use read_at::ReadAt;
-use urtext_mounted::{read_once, ChunkId, ChunkKind, Member, Mounted, PackageId, Ranges, Reader, Refused};
+use urtext_mounted::{ChunkId, ChunkKind, Member, Mounted, PackageId, Ranges, Reader, Refused};
+use urtext_names::{BULK, OPTIONAL_BULK};
+use urtext_cursor::Once;
 use urtext_packages::{Departures, Header, Mappings, Scripts, Shared};
 
 use crate::apart::Apart;
@@ -25,7 +26,7 @@ pub struct Game<S> {
     departures: Departures,
     mappings: Option<Mappings>,
     // The engine's own objects, read for the first package of a container. `None` if no container holds them.
-    scripts: OnceLock<Result<Option<Scripts>, Refused>>,
+    scripts: Once<Scripts>,
 }
 
 impl<S> fmt::Debug for Game<S> {
@@ -37,7 +38,7 @@ impl<S> fmt::Debug for Game<S> {
 impl<S: ReadAt> Game<S> {
     /// Creates a game from its mounted `files`. `departures` says how its packages differ from the stock engine's.
     pub fn new(files: Mounted<S>, departures: Departures) -> Game<S> {
-        Game { files, departures, mappings: None, scripts: OnceLock::new() }
+        Game { files, departures, mappings: None, scripts: Once::default() }
     }
 
     /// Sets the mappings, which give the properties of packages that were cooked without property names.
@@ -76,7 +77,7 @@ impl<S: ReadAt> Game<S> {
             Some(mappings) => read.with_mappings(mappings),
             None => read,
         };
-        let work = Work { reader, path: held, objects, linked, bulk: Apart::new(".ubulk", bulk), optional: Apart::new(".uptnl", optional), unprep };
+        let work = Work { reader, path: held, objects, linked, bulk: Apart::new(BULK, bulk), optional: Apart::new(OPTIONAL_BULK, optional), unprep };
         Ok(Some(Opened { header: read, game: self, whole: whole.then_some(&header[..]), work }))
     }
 
@@ -100,7 +101,7 @@ impl<S: ReadAt> Game<S> {
     }
 
     fn scripts(&self, reader: &mut Reader) -> Result<Option<&Scripts>, Refused> {
-        read_once(&self.scripts, || self.listing(reader))
+        self.scripts.get(|| self.listing(reader))
     }
 
     fn listing(&self, reader: &mut Reader) -> Result<Option<Scripts>, Refused> {

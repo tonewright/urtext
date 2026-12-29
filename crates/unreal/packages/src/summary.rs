@@ -103,20 +103,10 @@ impl<'a> Header<'a> {
             }
         };
         let mut package = Header {
-            path: None,
-            names: Vec::new(),
-            imports: Vec::new(),
-            exports: Vec::new(),
             header: u64::try_from(header).map_err(|_| Refused::Malformed("a header's size"))?,
             bulk_start: summary.bulk_start,
-            unversioned: summary.flags & UNVERSIONED != 0,
-            versions,
             paths_listed: summary.paths,
-            links: None,
-            resources: Vec::new(),
-            departures,
-            mappings: None,
-            longer: Default::default(),
+            ..Header::begun(summary.flags, versions, departures)
         };
         package.listed(&mut c, &summary)?;
         // Before Unreal 5 this is a folder that no engine reads, mostly `None`.

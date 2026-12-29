@@ -8,62 +8,50 @@ use urtext_trees::{Array, Reference, Struct, Value};
 pub(crate) trait Needs<'v> {
     fn need(&self, name: &'static str) -> Result<Value<'v>, Refused>;
 
-    fn number(&self, name: &'static str) -> Result<u32, Refused> {
-        match self.need(name)? {
+    // What `of` makes of a field, which gives `None` for one of another type.
+    fn typed<T>(&self, name: &'static str, of: impl FnOnce(Value<'v>) -> Option<T>) -> Result<T, Refused> {
+        of(self.need(name)?).ok_or(Refused::Malformed(name))
+    }
+
+    // A whole number, which must fit.
+    fn whole<T: TryFrom<i64> + TryFrom<u64>>(&self, name: &'static str) -> Result<T, Refused> {
+        self.typed(name, |value| match value {
             Value::Unsigned(n) => n.try_into().ok(),
             Value::Int(n) => n.try_into().ok(),
             _ => None,
-        }
-        .ok_or(Refused::Malformed(name))
+        })
+    }
+
+    fn number(&self, name: &'static str) -> Result<u32, Refused> {
+        self.whole(name)
     }
 
     fn float(&self, name: &'static str) -> Result<f32, Refused> {
-        match self.need(name)? {
-            Value::Float(float) => Ok(float),
-            _ => Err(Refused::Malformed(name)),
-        }
+        self.typed(name, |value| if let Value::Float(float) = value { Some(float) } else { None })
     }
 
     fn flag(&self, name: &'static str) -> Result<bool, Refused> {
-        match self.need(name)? {
-            Value::Bool(flag) => Ok(flag),
-            _ => Err(Refused::Malformed(name)),
-        }
+        self.typed(name, |value| if let Value::Bool(flag) = value { Some(flag) } else { None })
     }
 
     fn text(&self, name: &'static str) -> Result<&'v str, Refused> {
-        match self.need(name)? {
-            Value::Text(text) => Ok(text),
-            _ => Err(Refused::Malformed(name)),
-        }
+        self.typed(name, |value| if let Value::Text(text) = value { Some(text) } else { None })
     }
 
     fn bytes(&self, name: &'static str) -> Result<&'v [u8], Refused> {
-        match self.need(name)? {
-            Value::Bytes(bytes) => Ok(bytes),
-            _ => Err(Refused::Malformed(name)),
-        }
+        self.typed(name, |value| if let Value::Bytes(bytes) = value { Some(bytes) } else { None })
     }
 
     fn part(&self, name: &'static str) -> Result<Struct<'v>, Refused> {
-        match self.need(name)? {
-            Value::Struct(part) => Ok(part),
-            _ => Err(Refused::Malformed(name)),
-        }
+        self.typed(name, |value| if let Value::Struct(part) = value { Some(part) } else { None })
     }
 
     fn array(&self, name: &'static str) -> Result<Array<'v>, Refused> {
-        match self.need(name)? {
-            Value::Array(array) => Ok(array),
-            _ => Err(Refused::Malformed(name)),
-        }
+        self.typed(name, |value| if let Value::Array(array) = value { Some(array) } else { None })
     }
 
     fn reference(&self, name: &'static str) -> Result<Option<Reference>, Refused> {
-        match self.need(name)? {
-            Value::Object(reference) => Ok(reference),
-            _ => Err(Refused::Malformed(name)),
-        }
+        self.typed(name, |value| if let Value::Object(reference) = value { Some(reference) } else { None })
     }
 
     fn references(&self, name: &'static str) -> Result<Vec<Option<Reference>>, Refused> {
@@ -91,7 +79,7 @@ pub(crate) trait Needs<'v> {
     }
 
     fn vector<const N: usize>(&self, name: &'static str, of: [&str; N]) -> Result<[f32; N], Refused> {
-        vector(self.need(name)?, of).ok_or(Refused::Malformed(name))
+        self.typed(name, |value| vector(value, of))
     }
 
     // The elements of an array that are each stored in `N` bytes.

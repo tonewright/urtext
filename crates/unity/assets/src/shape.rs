@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use urtext_cursor::Refused;
-use urtext_trees::Struct;
 
 use crate::fields::{floats, Needs};
 
@@ -15,6 +14,8 @@ const MOVED: usize = 40;
 pub struct Shape<'v> {
     /// Its name.
     pub name: &'v str,
+    /// The CRC-32 of its name, by which the [track](crate::Moves::Shape) of an animation names it.
+    pub hash: u32,
     /// Its frames, by growing weight. Most have one.
     pub frames: Vec<Frame<'v>>,
 }
@@ -70,7 +71,7 @@ impl<'v> Frame<'v> {
 
 // The frames of all shapes lie one after another, as do the vertices of all frames. Without that rule a small file could
 // repeat its frames in every shape.
-pub(crate) fn shapes<'v>(object: &Struct<'v>) -> Result<Vec<Shape<'v>>, Refused> {
+pub(crate) fn shapes<'v>(object: &impl Needs<'v>) -> Result<Vec<Shape<'v>>, Refused> {
     let held = object.part("m_Shapes")?;
     let (mut vertices, weights) = (held.packed::<MOVED>("vertices")?, held.packed::<4>("fullWeights")?);
     let (all, mut frames) = (vertices.len(), Vec::new());
@@ -90,7 +91,8 @@ pub(crate) fn shapes<'v>(object: &Struct<'v>) -> Result<Vec<Shape<'v>>, Refused>
         let (first, count) = (shape.number("frameIndex")? as usize, shape.number("frameCount")? as usize);
         let own = first.checked_add(count).filter(|_| first == next).and_then(|end| frames.get(first..end)).ok_or(Refused::Malformed("frameIndex"))?;
         next += count;
-        shapes.push(Shape { name: shape.text("name")?, frames: own.to_vec() });
+        let name = shape.text("name")?;
+        shapes.push(Shape { name, hash: crc32fast::hash(name.as_bytes()), frames: own.to_vec() });
     }
     Ok(shapes)
 }

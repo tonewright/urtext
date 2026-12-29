@@ -10,7 +10,7 @@ use std::io::Read;
 use std::ops::Range;
 
 use lzma_rust2::LzmaReader;
-use urtext_cursor::Refused;
+use urtext_cursor::{room, Refused};
 use zlib_rs::{decompress_slice, Inflate, InflateConfig, InflateFlush, ReturnCode, Status};
 use zstd_safe::DCtx;
 
@@ -79,11 +79,18 @@ impl fmt::Debug for Blocks {
 }
 
 impl Blocks {
+    /// Decodes the whole block `packed`, whose decoded size is `size`, into the start of `out`, and returns it. `out` grows if it
+    /// is too short, and its bytes past the block are left as they are. Fails as [`Blocks::put`] does.
+    pub fn whole<'o>(&mut self, codec: Codec, packed: &[u8], size: u64, out: &'o mut Vec<u8>) -> Result<&'o [u8], Refused> {
+        let end = self.put(codec, packed, size, 0..size, out, 0)?;
+        Ok(&out[..end])
+    }
+
     /// Decodes the block `packed` and writes the bytes `part` of it to `out` at offset `at`. Returns the offset where
     /// they end. `out` grows if it is too short, and its bytes past the end are left as they are.
     ///
     /// `size` is the block's decoded size. Fails with [`Refused::Corrupt`] if the codec could not pack that many bytes
-    /// into `packed`, or if the block does not decode.
+    /// into `packed`, or if the block does not decode, and with [`Refused::Compression`] for a codec of Oodle's that is not read.
     pub fn put(&mut self, codec: Codec, packed: &[u8], size: u64, part: Range<u64>, out: &mut Vec<u8>, at: usize) -> Result<usize, Refused> {
         if size > codec.most(packed.len() as u64) || part.start > part.end || part.end > size {
             return Err(Refused::Corrupt);
@@ -104,10 +111,13 @@ impl Blocks {
     }
 
     /// Decodes `packed` into the whole of `out`. Fails with [`Refused::Corrupt`] if the block holds fewer bytes than
-    /// that, or more; a longer Oodle block may pass.
+    /// that, or more; a longer Oodle block may pass. Fails with [`Refused::Compression`] for a codec of Oodle's that is not read.
     pub fn decode(&mut self, codec: Codec, packed: &[u8], out: &mut [u8]) -> Result<(), Refused> {
         let filled = match codec {
-            Codec::Oodle => self.kraken.get_or_insert_default().decode(packed, out).is_ok_and(|made| made == out.len()),
+            Codec::Oodle => match self.kraken.get_or_insert_default().decode(packed, out) {
+                Err(kraken::Refused::Codec(codec)) => return Err(Refused::Compression(format!("Oodle (codec {codec})"))),
+                decoded => decoded.is_ok(),
+            },
             Codec::Lz4 => lz4_block::decode(packed, out).is_ok(),
             Codec::Lzma => unpack_lzma(packed, out).is_some(),
             Codec::Zlib => {
@@ -135,19 +145,10 @@ fn unpack_lzma(packed: &[u8], out: &mut [u8]) -> Option<()> {
     lzma.read_exact(out).ok()
 }
 
-/// Grows `out` to at least `len` bytes. Fails with [`Refused::Malformed`] if there is no memory for them.
-pub fn room(out: &mut Vec<u8>, len: usize) -> Result<(), Refused> {
-    if let Some(more) = len.checked_sub(out.len()) {
-        out.try_reserve(more).map_err(|_| Refused::Malformed("a block's size"))?;
-        out.resize(len, 0);
-    }
-    Ok(())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use urtext_block_fixtures::Packing;
+    use urtext_fixtures::Packing;
 
     const PACKED: [(Packing, Codec); 6] = [(Packing::Oodle, Codec::Oodle), (Packing::Lz4, Codec::Lz4), (Packing::Lzma, Codec::Lzma), (Packing::Zlib, Codec::Zlib), (Packing::Gzip, Codec::Gzip), (Packing::Zstd, Codec::Zstd)];
 
@@ -166,6 +167,12 @@ mod tests {
             }
             assert_eq!(blocks.decode(codec, &packed[..packed.len() / 2], &mut vec![0; data.len()]), Err(Refused::Corrupt), "{codec:?} cut");
         }
+    }
+
+    #[test]
+    fn a_block_of_an_older_codec_of_oodles_is_refused_by_its_number() {
+        let older = [0x8C, 5, 0x07, 0xFF, 0xFF, 0x5A];
+        assert_eq!(Blocks::default().decode(Codec::Oodle, &older, &mut [0; 9]), Err(Refused::Compression("Oodle (codec 5)".into())));
     }
 
     #[test]

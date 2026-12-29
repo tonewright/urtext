@@ -11,6 +11,8 @@ publish.workspace = true
 [dependencies]
 # Reads each number, checked, and says why a tree is refused.
 urtext-cursor.workspace = true
+# The form that the trees are saved in.
+urtext-sealed.workspace = true
 
 [dev-dependencies]
 # Makes the trees and objects its tests read.

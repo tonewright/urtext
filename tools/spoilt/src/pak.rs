@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use urtext_mounted::{archives, All, Mounted};
+use urtext_unreal::{archives, All, Mounted};
 use urtext_pak::{PakDepartures, Extractor, Keys, Pak};
 use urtext_unreal_fixtures::KEY;
 
@@ -20,8 +20,8 @@ pub fn pak(input: &[u8]) -> bool {
     let (mut extractor, mut whole, mut part) = (Extractor::default(), Vec::new(), Vec::new());
     for n in 0..pak.len().min(64) {
         let Ok(entry) = pak.entry(n) else { continue };
-        let ranged = extractor.read_range(&pak, &bytes, &entry, 3, 9, &mut part);
-        if entry.size() <= MOST_READ && extractor.read(&pak, &bytes, &entry, &mut whole).is_ok() {
+        let ranged = extractor.read_range(&bytes, &entry, 3, 9, &mut part);
+        if entry.size() <= MOST_READ && extractor.read(&bytes, &entry, &mut whole).is_ok() {
             assert_eq!(whole.len() as u64, entry.size());
             assert!(ranged.is_err() == (whole.len() < 12) && (ranged.is_err() || part == whole[3..12]));
         }

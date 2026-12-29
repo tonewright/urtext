@@ -14,10 +14,16 @@ publish.workspace = true
 [dependencies]
 # Where a caller's bytes come from.
 read-at.workspace = true
+# What is read when it is first asked for.
+urtext-cursor.workspace = true
 # The paks and containers a game's files lie in.
 urtext-mounted.workspace = true
+# The names that a game's packages leave out.
+urtext-mappings.workspace = true
 # A path as the game names it.
 urtext-names.workspace = true
+# What the objects of the engine's classes hold.
+urtext-classes.workspace = true
 # What a package holds.
 urtext-packages.workspace = true
 # What a shader library holds.

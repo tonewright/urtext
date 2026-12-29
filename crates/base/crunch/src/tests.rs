@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use crunch_fixtures::Packed;
+use crunch_fixtures::{Bits as Written, Packed};
 
 use crate::codes::Bits;
 use crate::palette::Palette;
@@ -9,8 +9,8 @@ use crate::{Blocks, Channel, Refused, Texture};
 
 fn level(bytes: &[u8], n: usize) -> Option<Result<Vec<u8>, Refused>> {
     let mut out = vec![9; 5];
-    let read = Texture::open(bytes).expect("opens").level(n, &mut out)?;
-    Some(read.map(|()| out))
+    let read = Texture::open(bytes).expect("opens").level(n, &mut out);
+    read.map(|there| there.then_some(out)).transpose()
 }
 
 #[test]
@@ -104,7 +104,7 @@ fn a_level_of_fewer_bits_than_words_takes_no_memory() {
         for (blocks, reserved) in [(most, true), (most + 1, false)] {
             bytes[12..14].copy_from_slice(&(4 * blocks as u16).to_be_bytes());
             let mut out = Vec::new();
-            assert_eq!(Texture::open(&bytes).expect("opens").level(0, &mut out), Some(Err(Refused::Corrupt("a level"))));
+            assert_eq!(Texture::open(&bytes).expect("opens").level(0, &mut out), Err(Refused::Corrupt("a level")));
             assert_eq!(out.capacity() > 0, reserved, "{blocks}");
         }
     }
@@ -114,9 +114,14 @@ fn a_level_of_fewer_bits_than_words_takes_no_memory() {
 fn the_original_form_is_refused_by_name() {
     // Tables of so many symbols, each with a code of 9 bits.
     let tables = |symbols: &[usize]| {
-        let table = |&symbols: &usize| format!("{symbols:014b}10101{}{}", "101".repeat(21), "01001".repeat(symbols));
-        let bits: String = symbols.iter().map(table).collect();
-        bits.as_bytes().chunks(8).map(|byte| byte.iter().enumerate().map(|(n, bit)| (bit - b'0') << (7 - n)).sum()).collect::<Vec<u8>>()
+        let mut bits = Written::default();
+        for &symbols in symbols {
+            bits.put(symbols, 14);
+            bits.put(21, 5);
+            (0..21).for_each(|_| bits.put(5, 3));
+            (0..symbols).for_each(|_| bits.put(9, 5));
+        }
+        bits.bytes()
     };
     // Its symbols are pairs of differences from -3 to 3, or from -7 to 7, and the least that a first selector takes is 0 and 0.
     let colour = |selectors| Palette::colour((&tables(&[32, 64]), 0), (&tables(&[selectors]), 0)).err();

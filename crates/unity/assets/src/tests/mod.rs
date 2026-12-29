@@ -192,7 +192,7 @@ fn a_blend_shape_moves_vertices_in_frames() {
     };
     mesh(&made, |mesh| {
         let shapes = mesh.expect("reads").shapes;
-        assert_eq!(shapes.iter().map(|shape| (shape.name, shape.frames.len())).collect::<Vec<_>>(), [("smile", 2), ("wink", 1)]);
+        assert_eq!(shapes.iter().map(|shape| (shape.name, shape.hash, shape.frames.len())).collect::<Vec<_>>(), [("smile", crc32fast::hash(b"smile"), 2), ("wink", crc32fast::hash(b"wink"), 1)]);
         assert!(shapes[0].frames[1].is_empty() && shapes[0].frames[0].normals && !shapes[0].frames[0].tangents);
         let wink = shapes[1].frames[0];
         assert_eq!((wink.weight, wink.len()), (100.0, 2));

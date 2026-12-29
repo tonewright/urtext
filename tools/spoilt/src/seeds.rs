@@ -290,7 +290,7 @@ fn shaders() -> Vec<u8> {
 
 // Animation clips with every form of a curve.
 fn moves() -> impl Iterator<Item = Vec<u8>> {
-    let clip = |name| clips::clips(clips::MADE).into_iter().find(|clip| clip.name == name).expect("made");
+    let clip = |name| urtext_unity_fixtures::clip(name).0;
     let count = |bytes: &[u8]| u32::from_le_bytes(bytes[16..20].try_into().expect("four bytes"));
     let (bones, curves) = (clip("one segment").transforms, clip("one float").floats);
     let (tracks, floats) = (count(bones), count(curves));

@@ -49,8 +49,8 @@ impl<'w> Apart<'w> {
 }
 
 pub(crate) fn part(held: &[u8], offset: u64, len: u64) -> Result<&[u8], Refused> {
-    let end = offset.checked_add(len).ok_or(Refused::Short)?;
-    held.get(offset as usize..end as usize).ok_or(Refused::Short)
+    let [from, end] = [Some(offset), offset.checked_add(len)].map(|at| at.and_then(|at| usize::try_from(at).ok()).ok_or(Refused::Short));
+    held.get(from?..end?).ok_or(Refused::Short)
 }
 
 pub(crate) fn beside<'p>(path: &'p mut String, end: &str) -> &'p str {

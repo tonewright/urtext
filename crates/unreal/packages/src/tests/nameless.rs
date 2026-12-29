@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use crate::{find_value, DataTable, Departures, Material, Mappings, Numbers, Header, Package, Property, Reference, Refused, Shared, TextureParameter, Value};
-use urtext_unreal_fixtures::{complete, nameless, scripts, Bundle, Engine, Held, Shown, Slot, Typed, Usmap, W};
+use crate::{find_value, DataTable, Departures, Mappings, Numbers, Header, Package, Property, Reference, Refused, Shared, Value};
+use urtext_unreal_fixtures::{complete, nameless, Bundle, Engine, Held, Shown, Slot, Typed, Usmap, W};
 
 const BYTE: Typed = Typed::Plain(0);
 const INT: Typed = Typed::Plain(2);
@@ -11,8 +11,7 @@ const TEXT: Typed = Typed::Plain(11);
 const OBJECT: Typed = Typed::Plain(4);
 const BLEND: Typed = Typed::Enum(&BYTE, "EBlend");
 const HAT: Typed = Typed::Struct("Hat");
-const PARAMETER: Typed = Typed::Struct("TextureParameterValue");
-const NAMES: [&str; 6] = ["None", "Felt", "/Game/Hats/T_Felt", "T_Felt", "BaseColor", "Row"];
+const NAMES: [&str; 5] = ["None", "Felt", "/Game/Hats/T_Felt", "T_Felt", "Row"];
 const LONG: &str = match std::str::from_utf8(&[b'A'; 500]) {
     Ok(name) => name,
     Err(_) => panic!(),
@@ -25,18 +24,11 @@ fn usmap_of(engine: Engine, slots: Vec<Slot>) -> Usmap {
 
 fn usmap(slots: Vec<Slot>) -> Usmap {
     let hat = vec![(0, 1, "Brim", INT), (1, 1, "Crown", INT)];
-    let parameter = vec![(0, 1, "ParameterInfo", Typed::Struct("MaterialParameterInfo")), (1, 1, "ParameterValue", OBJECT)];
     Usmap {
         enums: vec![("EBlend", vec![(0, "Opaque"), (1, "Masked"), (1, "Holed")])],
         structs: vec![
             ("Lamp", None, slots.iter().map(|slot| slot.0 + u16::from(slot.1)).max().unwrap_or(0), slots),
             ("Hat", None, 2, hat),
-            ("MaterialInstanceConstant", None, 4, vec![(0, 1, "Parent", OBJECT), (1, 1, "TextureParameterValues", Typed::Array(&PARAMETER)), (2, 1, "StaticParametersRuntime", Typed::Struct("Switches")), (3, 1, "BasePropertyOverrides", Typed::Struct("Overrides"))]),
-            ("Overrides", None, 2, vec![(0, 1, "bOverride_BlendMode", Typed::Plain(1)), (1, 1, "BlendMode", BLEND)]),
-            ("Switches", None, 1, vec![(0, 1, "StaticSwitchParameters", Typed::Array(&Typed::Struct("Switch")))]),
-            ("Switch", None, 2, vec![(0, 1, "ParameterInfo", Typed::Struct("MaterialParameterInfo")), (1, 1, "Value", Typed::Plain(1))]),
-            ("TextureParameterValue", None, 2, parameter),
-            ("MaterialParameterInfo", None, 1, vec![(0, 1, "Name", NAME)]),
             ("DataTable", None, 1, vec![(0, 1, "RowStruct", OBJECT)]),
         ],
         ..Usmap::default()
@@ -45,8 +37,7 @@ fn usmap(slots: Vec<Slot>) -> Usmap {
 
 // An empty `class` makes an object without a class.
 fn in_package<T>(engine: Engine, class: &'static str, usmap: Option<&Usmap>, data: &[u8], seen: impl FnOnce(&'static Package<'static>) -> T) -> T {
-    let (five, names, load) = scripts(&["/Script/Engine", "/Script/Engine/Lamp", "/Script/Engine/MaterialInstanceConstant", "/Script/Engine/DataTable", "/Script/Engine/Hat"]);
-    let scripts = if engine == Engine::Four { crate::Scripts::read_apart(&names, &load) } else { crate::Scripts::read(&five) }.expect("reads");
+    let scripts = super::scripts_of(engine, &["/Script/Engine", "/Script/Engine/Lamp", "/Script/Engine/DataTable", "/Script/Engine/Hat"]);
     let shown = |class: &'static str| Shown { name: "Made", outer: Held::Nothing, class: if class.is_empty() { Held::Nothing } else { Held::Script(class) }, public: None, flags: 0, data: data.to_vec() };
     let bundle = Bundle {
         engine,
@@ -122,7 +113,7 @@ fn every_kind_of_value_reads_to_its_end_by_its_mappings() {
         (Typed::Map(&BLEND, &BLEND), [int(0), int(1), name("Felt"), name("Row")].concat(), Value::Map(vec![(Value::Name("Felt".into()), Value::Name("Row".into()))])),
         (Typed::Optional(&BLEND), [int(1), name("Felt")].concat(), Value::Optional(Some(Box::new(Value::Name("Felt".into()))))),
         (Typed::Array(&Typed::Plain(23)), [int(2), vec![255, 1]].concat(), Value::Array(vec![Value::Int(-1), Value::Int(1)])),
-        (Typed::Array(&BYTE), [int(2), vec![8, 9]].concat(), Value::Bytes(vec![8, 9])),
+        (Typed::Array(&BYTE), [int(2), vec![8, 9]].concat(), Value::Bytes(&[8, 9])),
         (Typed::Array(&HAT), [int(2), hat(4), nameless(&[])].concat(), Value::Array(vec![brimmed(4), Value::Struct(vec![])])),
         (Typed::Set(&INT), [int(1), int(5), int(2), int(6), int(7)].concat(), Value::Array(vec![Value::Int(6), Value::Int(7)])),
         (Typed::Map(&NAME, &HAT), [int(0), int(1), name("Felt"), hat(3)].concat(), Value::Map(vec![(Value::Name("Felt".into()), brimmed(3))])),
@@ -230,22 +221,7 @@ fn a_value_nothing_says_the_end_of_is_refused_with_the_object_it_is_in() {
 }
 
 #[test]
-fn a_material_and_a_table_of_a_package_without_names_read_as_one_with_them() {
-    let texture = [nameless(&[(0, false), (1, false)]), nameless(&[(0, false)]), named("BaseColor").to_le_bytes().to_vec(), vec![0; 4], (-1i32).to_le_bytes().to_vec()].concat();
-    let instance = [nameless(&[(0, true), (1, false), (2, false)]), 1i32.to_le_bytes().to_vec(), texture].concat();
-    let switch = [nameless(&[(0, false), (1, false)]), nameless(&[(0, false)]), named("Felt").to_le_bytes().to_vec(), vec![0; 4], vec![1]].concat();
-    let instance = [instance, nameless(&[(0, false)]), 1i32.to_le_bytes().to_vec(), switch].concat();
-    let read = in_package(Engine::Five4, "/Script/Engine/MaterialInstanceConstant", Some(&usmap(vec![])), &instance, |package| package.find(Material::read));
-    let felt = Reference::Imported { class: None, package: "/Game/Hats/T_Felt".into(), name: "T_Felt".into() };
-    let read = read.expect("reads").expect("one");
-    assert_eq!(read.textures, [TextureParameter { name: "BaseColor".into(), texture: Some(felt), default: false }]);
-    assert_eq!(read.switches, [crate::Switch { name: "Felt".into(), on: true }]);
-    for (mode, stated, wanted) in [(vec![1, 1], false, "Masked"), (vec![1, 9], false, "9"), (vec![1], true, "BLEND_Opaque")] {
-        let overrides = [nameless(&[(3, false)]), nameless(&[(0, false), (1, stated)]), mode].concat();
-        let read = in_package(Engine::Five4, "/Script/Engine/MaterialInstanceConstant", Some(&usmap(vec![])), &overrides, |package| package.find(Material::read));
-        assert_eq!(read.expect("reads").expect("one").blend.as_deref(), Some(wanted));
-    }
-
+fn a_table_of_a_package_without_names_reads_as_one_with_them() {
     let row = [&named("Row").to_le_bytes()[..], &[0; 4], &nameless(&[(1, false)]), &9i32.to_le_bytes()].concat();
     let table = [&nameless(&[(0, false)])[..], &(-2i32).to_le_bytes(), &[0; 4], &1i32.to_le_bytes(), &row].concat();
     let read = in_package(Engine::Five4, "/Script/Engine/DataTable", Some(&usmap(vec![])), &table, |package| package.find(DataTable::read)).expect("reads").expect("a table").rows;

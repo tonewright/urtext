@@ -6,7 +6,7 @@
 use read_at::{Ahead, ReadAt};
 use urtext_scrambled::ScrambleTables;
 
-pub use urtext_archive::{Archive, Contents, Entry, Member, Unpacker};
+pub use urtext_archive::{Archive, Entry, Member, Unpacker};
 pub use urtext_cursor::{safe_path, Ranges};
 pub use urtext_serialized::{Object, SerializedFile};
 

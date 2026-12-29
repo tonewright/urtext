@@ -3,11 +3,11 @@
 
 use std::sync::LazyLock;
 
-use urtext_cursor::sealed;
-use urtext_unity::files::{archives, Archive, Contents, Ranges, SerializedFile, Unpacker};
+use urtext_sealed::sealed;
+use urtext_unity::files::{archives, Archive, Ranges, SerializedFile, Unpacker};
 use urtext_unity::assets::{Attribute, Data, Pose};
 use urtext_unity::animation::{At, Player};
-use urtext_unity::{AnimationClip, Hash128, Indexer, Kind, Material, Mesh, Page, ReadAt, Refused, ScrambleTables, Shader, SkinnedRenderer, Struct, Texture, Trees, Value, Wanted, Worker};
+use urtext_unity::{AnimationClip, Hash128, Indexer, Kind, Material, Mesh, Page, ReadAt, Refused, Rig, ScrambleTables, Shader, SkinnedRenderer, Struct, Texture, Trees, Value, Wanted, Worker};
 use urtext_unity_fixtures::{clip_layout, tables, MODEL};
 
 const MOST: u64 = 1 << 20;
@@ -96,7 +96,7 @@ pub fn skeleton(input: &[u8]) -> bool {
         let Ok(file) = game.open(asset.file, &mut worker) else { continue };
         let Ok(loaded) = game.load(&file, asset.id, &mut worker) else { continue };
         let Some(renderer) = loaded.fields().ok().and_then(|object| SkinnedRenderer::read(&object).ok()?) else { continue };
-        let Ok((skeleton, joints)) = game.skeleton(&file, &renderer.bones, &mut worker) else { continue };
+        let Ok(Rig { skeleton, joints, .. }) = game.skeleton(&file, &renderer.bones, &mut worker) else { continue };
         assert_eq!(joints.len(), renderer.bones.len());
         assert!(skeleton.joints().iter().enumerate().all(|(n, joint)| joint.parent.is_none_or(|parent| (parent as usize) < n)));
         assert_eq!(skeleton.joints_of(&[0, 1, 0xdead]).len(), 3);
@@ -194,9 +194,9 @@ fn read(input: &[u8], tables: Option<&ScrambleTables>) -> bool {
 }
 
 fn files(archive: &Archive, input: &[u8], unpacker: &mut Unpacker) -> bool {
-    let (mut contents, mut whole, mut half, mut read) = (Contents::new(archive, &input, unpacker), Vec::new(), Vec::new(), true);
+    let (mut whole, mut half, mut read) = (Vec::new(), Vec::new(), true);
     for entry in archive.entries().filter(|entry| entry.size() <= MOST) {
-        let (mut member, size) = (contents.member(entry), entry.size() as usize);
+        let (mut member, size) = (entry.open(&input, unpacker), entry.size() as usize);
         if member.range(0, size, &mut whole).is_err() {
             read = false;
             continue;

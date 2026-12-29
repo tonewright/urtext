@@ -22,7 +22,7 @@ pub const MOST_SAMPLES: usize = 1 << 20;
 pub enum At {
     /// This many seconds from the start, between the samples around it.
     Seconds(f32),
-    /// A sample, by its number from zero.
+    /// A sample, by its number from zero, of as many in a second as [`Packed::sample_rate`] says.
     Sample(usize),
 }
 
@@ -95,10 +95,14 @@ impl<'a> Packed<'a> {
         self.values.as_ref().map_or(0, Floats::tracks)
     }
 
-    /// Whether what the clip leaves out of a transform is no rotation, no translation and a scale of one. It is something else
-    /// in an additive animation, or if a skeleton has it.
-    pub fn is_plain(&self) -> bool {
-        self.transforms.as_ref().is_none_or(|transforms| transforms.header().has_plain_rest())
+    /// Returns it if what the clip leaves out of a transform is no rotation, no translation and a scale of one, and fails with
+    /// [`Refused::Unsupported`] if it is as in the skeleton. Do not ask it of an additive animation, which leaves out what adds
+    /// nothing.
+    pub fn with_plain_rest(self) -> Result<Packed<'a>, Refused> {
+        match self.transforms.as_ref().is_none_or(|transforms| transforms.header().has_plain_rest()) {
+            true => Ok(self),
+            false => Err(Refused::unsupported("an animation that leaves out what is as in its skeleton")),
+        }
     }
 
     /// The number of samples from its start to its end. Those of a loop end with the first again.
@@ -121,6 +125,16 @@ impl<'a> Packed<'a> {
         self.headers().map(Header::duration).fold(0.0, f32::max)
     }
 
+    // A moment of the animation in the one of its clips that has `header`. The two can have samples at other times.
+    fn moment(&self, header: &Header, at: At) -> At {
+        match at {
+            At::Sample(sample) if header.rate != self.sample_rate() => At::Seconds(sample as f32 / self.sample_rate()),
+            // A loop is stored without its last sample, which is the first again.
+            At::Sample(sample) if header.wraps() && sample >= header.samples => At::Sample(0),
+            at => at,
+        }
+    }
+
     fn headers(&self) -> impl Iterator<Item = &Header> {
         self.transforms.iter().map(Transforms::header).chain(self.values.iter().map(Floats::header))
     }
@@ -131,9 +145,9 @@ impl Player {
     pub fn transforms(&mut self, packed: &Packed, at: At) -> &[Transform] {
         self.transforms.resize(packed.transforms(), Transform::default());
         if let Some(clip) = &packed.transforms {
-            match at {
+            match packed.moment(clip.header(), at) {
                 At::Seconds(time) => self.players.0.pose(clip, time, &mut self.transforms),
-                At::Sample(sample) => self.players.0.sample(clip, stored(clip.header(), sample), &mut self.transforms),
+                At::Sample(sample) => self.players.0.sample(clip, sample, &mut self.transforms),
             }
         }
         &self.transforms
@@ -143,9 +157,9 @@ impl Player {
     pub fn values(&mut self, packed: &Packed, at: At) -> &[f32] {
         self.values.resize(packed.values(), 0.0);
         if let Some(clip) = &packed.values {
-            match at {
+            match packed.moment(clip.header(), at) {
                 At::Seconds(time) => self.players.1.pose(clip, time, &mut self.values),
-                At::Sample(sample) => self.players.1.sample(clip, stored(clip.header(), sample), &mut self.values),
+                At::Sample(sample) => self.players.1.sample(clip, sample, &mut self.values),
             }
         }
         &self.values
@@ -154,11 +168,6 @@ impl Player {
 
 fn held(bytes: &[u8]) -> Option<&[u8]> {
     (!bytes.is_empty()).then_some(bytes)
-}
-
-// A loop is stored without its last sample, which is the first again.
-fn stored(header: &Header, sample: usize) -> usize {
-    if header.wraps() && sample >= header.samples { 0 } else { sample }
 }
 
 fn refused(why: Error) -> Refused {

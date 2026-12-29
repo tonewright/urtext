@@ -37,15 +37,15 @@ Urtext ships no keys, opens no network connection and reads no running game.
 Build the program with Cargo:
 
 ```sh
-cargo install --locked --git https://github.com/tonewright/urtext --tag v0.2.0 urtext
+cargo install --locked --git https://github.com/tonewright/urtext --tag v0.2.1 urtext
 ```
 
 To use the library, add the crate of your engine to your `Cargo.toml`:
 
 ```toml
 [dependencies]
-urtext-unreal = { git = "https://github.com/tonewright/urtext", tag = "v0.2.0" }
-urtext-unity = { git = "https://github.com/tonewright/urtext", tag = "v0.2.0" }
+urtext-unreal = { git = "https://github.com/tonewright/urtext", tag = "v0.2.1" }
+urtext-unity = { git = "https://github.com/tonewright/urtext", tag = "v0.2.1" }
 ```
 
 Before 1.0 any minor version may change the interface, and the [changelog](CHANGELOG.md) says how to move. Urtext is not

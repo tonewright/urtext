@@ -12,6 +12,11 @@ def cargo(*words):
     return subprocess.run(["cargo", *words, "--locked"], check=True, capture_output=True, encoding="utf-8").stdout
 
 
+def texts_in(folder, *held):
+    named = ("LICENSE", "LICENCE", "COPYING", "NOTICE", "NOTICES")
+    return [at for each in held for at in sorted(folder.glob(each)) if at.is_file() and at.stem.upper().split("-")[0] in named]
+
+
 built = {tuple(line.split()[:2]) for line in cargo("tree", "-p", "urtext", "-e", "normal", "--prefix", "none", "--target", target).splitlines() if line}
 missing = []
 for package in json.loads(cargo("metadata", "--format-version", "1"))["packages"]:
@@ -20,7 +25,11 @@ for package in json.loads(cargo("metadata", "--format-version", "1"))["packages"
         continue
     root = pathlib.Path(package["manifest_path"]).parent
     # A crate that wraps a C library keeps its text a folder down.
-    texts = [at for held in ("*", "*/*") for at in sorted(root.glob(held)) if at.is_file() and at.stem.upper().split("-")[0] in ("LICENSE", "LICENCE", "COPYING", "NOTICE")]
+    texts = texts_in(root, "*", "*/*")
+    # One taken by its repository may keep its text at the top of that.
+    while not texts and (package["source"] or "").startswith("git+") and not (root / ".git").exists() and root != root.parent:
+        root = root.parent
+        texts = texts_in(root, "*")
     for text in texts:
         into = to / f"{name}-{version}" / text.relative_to(root)
         into.parent.mkdir(parents=True, exist_ok=True)

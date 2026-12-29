@@ -2,6 +2,11 @@
 
 Changes that matter to a program that links Urtext, newest first.
 
+## 0.2.1
+
+The program can be downloaded for each system. 0.2.0 was tagged, but has no release, as its licences could not be packed.
+The library is the same.
+
 ## 0.2.0
 
 This version reads Unity games, plays animations of both engines, and changes some names. How to move is at the end.

@@ -3,6 +3,10 @@
 You need Rust, installed with rustup, and a C compiler. You do not need a game: the tests make every file they read in
 memory. Read [the rules](CLAUDE.md) first, and [what belongs in Urtext](docs/DESIGN.md#what-belongs-in-urtext).
 
+For a read error, give the engine version and the output of `urtext version`. For Unreal, specify
+pak or IoStore and include the relevant `urtext show` error. Describe what another reader returns.
+Omit keys and game files.
+
 ## Checks
 
 While you work, run the tests of one crate: `cargo test --locked -p urtext-classes texture`. Before you open a pull

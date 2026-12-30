@@ -1,6 +1,6 @@
 <h1 align="center">Urtext</h1>
 
-<p align="center">Read the files of Unreal Engine and Unity games in Rust, without the engine.</p>
+<p align="center">Read Unreal Engine and Unity game files in Rust.</p>
 
 <p align="center">
   <a href="https://github.com/tonewright/urtext/actions/workflows/check.yml"><img src="https://github.com/tonewright/urtext/actions/workflows/check.yml/badge.svg?branch=main&amp;event=push" alt="Check Urtext"></a>
@@ -79,17 +79,24 @@ rewrites an argument that begins with `/`: write `Characters/` there, or set `MS
 
 ## Library
 
-Print the size of every mip of a texture in an Unreal game:
+For Unreal Engine, mount the archives in engine order so patches take precedence.
+Open the texture package with `Game::package` and read each mip with `Streams::pixels`.
+The example prints the format, dimensions and byte count for each level.
+
+<details>
+<summary><strong>Unreal Engine in Rust</strong> · Inspect the mip levels of a texture</summary>
+
+Use `urtext-unreal` from [Install](#install). Set the archive directory and package path
+to match your files. This example uses unencrypted archives and the stock engine layout.
+A missing mip prints `None`.
 
 ```rust,no_run
 use std::path::Path;
-use urtext_unreal::{archives, is_archive, All, Departures, Game, Key, Keys, Mounted, OnDisk, PakDepartures, Texture, Worker};
+use urtext_unreal::{archives, is_archive, All, Departures, Game, Keys, Mounted, OnDisk, PakDepartures, Texture, Worker};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    // The game's keys. If its files are not encrypted, use `Keys::default()`.
-    let keys: Keys = ["64 hexadecimal digits".parse::<Key>()?].into_iter().collect();
+    let keys = Keys::default();
 
-    // Mount its archives in the engine's order, so that a patch replaces what it patches.
     let mut files = Vec::new();
     for file in Path::new("Game/Content/Paks").read_dir()? {
         let (path, name) = file.map(|file| (file.path(), file.file_name().to_string_lossy().into_owned()))?;
@@ -119,8 +126,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 ```
 
-A Unity game is indexed first, and its objects are then found by class, name or path.
-[Using the library](docs/LIBRARY.md) has an example, and says which call to start with for each task in both engines.
+</details>
+
+For Unity, index the game first and look up objects by class, name or path.
+[Using the library](docs/LIBRARY.md) includes a Unity example and a table of entry points for each engine.
 
 ## Formats
 
